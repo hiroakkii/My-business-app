@@ -6,6 +6,7 @@
   'use strict';
   const P = window.PdLogic;
   const KEY = 'pdKanri.v1';
+  const MASTER_KEY = 'pdKanri.master';   // 患者マスタ（腹膜透析の患者を追加するときの候補。全患者が入る）
   const DIALYSATES = window.PD_DIALYSATES || [];
 
   const $ = (s, el) => (el || document).querySelector(s);
@@ -47,6 +48,62 @@
   }
   function cur() { return db.patients.find((p) => p.id === db.selectedId) || null; }
 
+  // ---------- 患者マスタ（Excel） ----------
+  let master = loadMaster();
+  function loadMaster() {
+    try {
+      const m = JSON.parse(localStorage.getItem(MASTER_KEY) || 'null');
+      return m && Array.isArray(m.list) ? m : { list: [], fileName: '', importedAt: '' };
+    } catch (e) { return { list: [], fileName: '', importedAt: '' }; }
+  }
+  function renderMaster() {
+    $('#master-status').textContent = master.list.length
+      ? '患者マスタ ' + master.list.length + '名（' + new Date(master.importedAt).toLocaleDateString('ja-JP') + ' 取込）'
+      : '患者マスタ未取込（取り込むと、患者の追加で候補が出ます）';
+    $('#dl-master-name').innerHTML = master.list.map((m) => '<option value="' + esc(m.name) + '">' + esc([m.id, m.kana].filter(Boolean).join(' ')) + '</option>').join('');
+    $('#dl-master-id').innerHTML = master.list.filter((m) => m.id).map((m) => '<option value="' + esc(m.id) + '">' + esc(m.name) + '</option>').join('');
+  }
+  $('#master-file').addEventListener('change', async (e) => {
+    const file = e.target.files[0];
+    e.target.value = '';
+    if (!file) return;
+    try {
+      const wb = XLSX.read(await file.arrayBuffer(), { type: 'array' });
+      const sheet = wb.SheetNames.find((n) => /患者/.test(n)) || wb.SheetNames[0];
+      const rows = XLSX.utils.sheet_to_json(wb.Sheets[sheet], { header: 1, defval: '', raw: false });
+      const r = P.parseMasterRows(rows);
+      if (r.error) throw new Error(r.error);
+      if (!r.list.length) throw new Error('取り込める患者がありませんでした。' + (r.excluded ? '（ID に WA／名前に [亘] の ' + r.excluded + ' 名は除外）' : ''));
+      master = { list: r.list, fileName: file.name, importedAt: new Date().toISOString() };
+      localStorage.setItem(MASTER_KEY, JSON.stringify(master));
+      // 登録済みの患者のふりがな・IDが空なら、マスタから補う
+      let filled = false;
+      db.patients.forEach((p) => {
+        const m = master.list.find((x) => (p.pid && x.id === p.pid) || (!p.pid && x.name === p.name));
+        if (!m) return;
+        if (!p.kana && m.kana) { p.kana = m.kana; filled = true; }
+        if (!p.pid && m.id) { p.pid = m.id; filled = true; }
+      });
+      if (filled) save();
+      render();
+      const missing = db.patients.filter((p) => !P.inMaster(p, master.list)).length;
+      alert('シート「' + sheet + '」から ' + r.list.length + ' 名を読み込みました。' +
+        (r.excluded ? '\n（ID に WA、または名前に [亘] が入っている ' + r.excluded + ' 名は除外しました）' : '') +
+        (missing ? '\n※ 腹膜透析の患者のうち ' + missing + ' 名が患者マスタにいません（患者リストに「マスタにない」と表示します）。' : ''));
+    } catch (err) {
+      alert('患者マスタを読み込めませんでした。\n' + err.message);
+    }
+  });
+  // 患者の追加: マスタの氏名・IDを選んだら、残りの欄を自動で入れる
+  $('#add-form [name=name]').addEventListener('input', (e) => {
+    const m = master.list.find((x) => x.name === e.target.value.trim());
+    if (m) { const f = $('#add-form'); f.pid.value = m.id; f.kana.value = m.kana; }
+  });
+  $('#add-form [name=pid]').addEventListener('input', (e) => {
+    const m = master.list.find((x) => x.id && x.id === e.target.value.trim());
+    if (m) { const f = $('#add-form'); f.name.value = m.name; f.kana.value = m.kana; }
+  });
+
   // ---------- 患者リスト ----------
   function renderPatients() {
     const q = $('#patient-search').value;
@@ -58,7 +115,9 @@
     $('#patient-count').textContent = db.patients.length + '名';
     $('#patient-list').innerHTML = list.map((p) => {
       const last = p.records.slice().sort((a, b) => b.date.localeCompare(a.date))[0];
-      return '<li data-id="' + esc(p.id) + '" class="' + (p.id === db.selectedId ? 'sel' : '') + '">' + esc(p.name) +
+      const gone = master.list.length && !P.inMaster(p, master.list)
+        ? '<span class="tag" title="取り込んだ患者マスタにいません（死亡・退院などの可能性）">マスタにない</span>' : '';
+      return '<li data-id="' + esc(p.id) + '" class="' + (p.id === db.selectedId ? 'sel' : '') + '">' + esc(p.name) + gone +
         '<span class="sub">' + esc([p.pid, last ? '最終報告 ' + P.fmtDate(last.date) : '記録なし'].filter(Boolean).join('　')) + '</span></li>';
     }).join('') || '<li class="empty">' + (db.patients.length ? '該当する患者はいません' : 'まだ患者がいません') + '</li>';
   }
@@ -336,12 +395,15 @@
     const css = getComputedStyle(document.documentElement);
     const c1 = css.getPropertyValue('--series-1').trim(), c2 = css.getPropertyValue('--series-2').trim(), cr = css.getPropertyValue('--ref').trim();
 
-    PdCharts.line($('#chart-fluid'), {
-      label: '初期排液とAPD総除水量の推移',
-      series: [{ name: '初期排液', color: c1, points: pts('drain') }, { name: 'APD総除水量', color: c2, points: pts('uf') }],
-      unit: 'mL', decimals: 0, zero: true,
-    });
+    // 初期排液と APD総除水量は量の桁が違うので、別々のグラフにする（除水量の上下が見やすいように）
+    // 横軸（期間）は4つのグラフでそろえる
     const span = t0 != null ? { from: t0, to: t1 } : {};
+    PdCharts.line($('#chart-drain'), Object.assign({
+      label: '初期排液の推移', series: [{ name: '初期排液', color: c1, points: pts('drain') }], unit: 'mL', decimals: 0,
+    }, span));
+    PdCharts.line($('#chart-uf'), Object.assign({
+      label: 'APD総除水量の推移', series: [{ name: 'APD総除水量', color: c2, points: pts('uf') }], unit: 'mL', decimals: 0, zero: true,
+    }, span));
     const segs = t0 != null ? P.weightSegments(p.initialWeights, t1 - t0 < P.DAY * 2 ? t0 - P.DAY * 3 : t0, t1 - t0 < P.DAY * 2 ? t1 + P.DAY * 3 : t1) : [];
     PdCharts.line($('#chart-weight'), Object.assign({
       label: '体重の推移と初期体重',
@@ -356,11 +418,11 @@
         return '初期体重との差　' + (d > 0 ? '+' : d < 0 ? '−' : '±') + fmt(Math.abs(d), 1) + ' kg';
       },
     }, span));
-    PdCharts.line($('#chart-bp'), {
+    PdCharts.line($('#chart-bp'), Object.assign({
       label: '血圧の推移',
       series: [{ name: '収縮期（上）', color: c1, points: pts('sbp') }, { name: '拡張期（下）', color: c2, points: pts('dbp') }],
       unit: 'mmHg', decimals: 0,
-    });
+    }, span));
   }
   $('#range').addEventListener('change', (e) => { db.range = e.target.value; save(); const p = cur(); if (p) renderCharts(p); });
   let resizeTimer = null;
@@ -382,6 +444,7 @@
 
   // ---------- 全体 ----------
   function render() {
+    renderMaster();
     renderPatients();
     const p = cur();
     $('#empty-main').hidden = !!p;
@@ -397,7 +460,10 @@
   }
 
   // 別のタブ・画面で変更されたら読み込み直す
-  window.addEventListener('storage', (e) => { if (e.key === KEY) { db = load(); render(); } });
+  window.addEventListener('storage', (e) => {
+    if (e.key === KEY) { db = load(); render(); }
+    if (e.key === MASTER_KEY) { master = loadMaster(); render(); }
+  });
 
   resetRecForm();
   render();

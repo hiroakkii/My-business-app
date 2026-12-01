@@ -20,6 +20,7 @@
   var CONFIG = {
     stock: { input: '#patient-file', success: /名を読み込みました/ },
     jisan: { input: '#masterIn', success: /患者名簿を取り込みました/ },
+    pd: { input: '#master-file', success: /名を読み込みました/ },
     order: {
       input: '#file-input', dialog: '#import-dialog', ok: '#btn-import-ok',
       summary: function () { return text('#preview-info') + ' ' + text('#mapping-warnings'); }

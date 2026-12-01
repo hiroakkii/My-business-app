@@ -22,14 +22,20 @@
     <div class="side-head">
       <b>患者リスト</b><span class="hint" id="patient-count"></span>
     </div>
+    <div class="master-box">
+      <label class="file-btn">患者マスタ取込（Excel）<input type="file" id="master-file" accept=".xlsx,.xlsm,.xls,.csv" hidden></label>
+      <span class="hint" id="master-status">患者マスタ未取込</span>
+    </div>
     <form id="add-form" class="add-form" autocomplete="off">
-      <input name="name" placeholder="患者氏名" required>
-      <input name="pid" placeholder="患者ID">
+      <input name="name" placeholder="患者氏名（マスタから候補が出ます）" list="dl-master-name" required>
+      <input name="pid" placeholder="患者ID" list="dl-master-id">
       <input name="kana" placeholder="ふりがな">
       <button type="submit" class="primary">＋ 患者を追加</button>
     </form>
     <input type="search" id="patient-search" placeholder="氏名・ID・ふりがなで検索" autocomplete="off">
     <ul id="patient-list" class="patient-list"></ul>
+    <datalist id="dl-master-name"></datalist>
+    <datalist id="dl-master-id"></datalist>
   </aside>
 
   <main id="main">
@@ -126,8 +132,12 @@
           </label>
         </div>
         <div class="chart-card">
-          <h3>初期排液・APD総除水量 <small>(mL)</small></h3>
-          <div class="chart" id="chart-fluid"></div>
+          <h3>初期排液 <small>(mL)</small></h3>
+          <div class="chart" id="chart-drain"></div>
+        </div>
+        <div class="chart-card">
+          <h3>APD総除水量 <small>(mL)</small></h3>
+          <div class="chart" id="chart-uf"></div>
         </div>
         <div class="chart-card">
           <h3>体重 <small>(kg)</small></h3>
@@ -143,6 +153,7 @@
 </div>
 <div id="tip" class="tip" hidden></div>
 
+<script src="vendor/xlsx.full.min.js"></script>
 <script src="dialysate-data.js"></script>
 <script src="pd-logic.js"></script>
 <script src="charts.js"></script>

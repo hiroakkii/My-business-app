@@ -146,7 +146,59 @@
     });
   }
 
-  const api = { DAY, parseISO, toISO, fmtDate, num, sortedWeights, initialWeightAt, weightSegments, niceTicks, timeTicks, rangeStart, pmdaUrl, safeLink, searchDialysates };
+  // ---- 患者マスタ（Excel） ----
+  // 見出しの言い方の違いを吸収する（他のアプリと同じ）
+  const MASTER_ALIASES = {
+    id: ['id', '患者id', '患者番号', 'カルテ番号', '患者コード', '診察券番号'],
+    name: ['名前', '患者名', '氏名', '患者氏名'],
+    kana: ['ふりがな', 'フリガナ', 'カナ', '患者カナ', '氏名カナ', 'カナ氏名', '患者名カナ', 'よみがな'],
+  };
+  function normHeader(h) {
+    return String(h == null ? '' : h).normalize('NFKC').replace(/[\s()（）]/g, '').toLowerCase();
+  }
+  // 患者マスタから除外する患者（業務アプリまとめ版の運用ルール）: ID に「WA」、名前に「[亘]」【亘】(亘) など
+  function isExcludedPatient(id, name) {
+    const n = (s) => String(s == null ? '' : s).normalize('NFKC').toUpperCase();
+    return n(id).includes('WA') || /[\[【(]\s*亘\s*[\]】)]/.test(n(name));
+  }
+  // rows: シートの行（配列の配列）。見出しの行は先頭10行から探す。{ list:[{id,name,kana}], excluded, headerRow } か { error }
+  function parseMasterRows(rows) {
+    let hr = -1, col = null;
+    for (let r = 0; r < Math.min(10, rows.length); r++) {
+      const c = {};
+      (rows[r] || []).forEach((h, i) => {
+        const n = normHeader(h);
+        Object.keys(MASTER_ALIASES).forEach((k) => {
+          if (c[k] == null && MASTER_ALIASES[k].some((a) => normHeader(a) === n)) c[k] = i;
+        });
+      });
+      if (c.name != null) { hr = r; col = c; break; }
+    }
+    if (hr < 0) return { error: '「名前」（患者名・氏名）の見出しが見つかりません。' };
+    const out = [], seen = new Set();
+    let excluded = 0;
+    for (let r = hr + 1; r < rows.length; r++) {
+      const row = rows[r] || [];
+      const cell = (k) => (col[k] == null ? '' : String(row[col[k]] == null ? '' : row[col[k]]).trim());
+      const name = cell('name');
+      if (!name) continue;
+      const id = cell('id');
+      if (isExcludedPatient(id, name)) { excluded++; continue; }
+      const key = id + '|' + name;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      out.push({ id, name, kana: cell('kana') });
+    }
+    return { list: out, excluded, headerRow: hr };
+  }
+  // 登録した患者が患者マスタにいるか（ID があれば ID で、無ければ氏名で照合）
+  function inMaster(patient, master) {
+    const k = (v) => String(v == null ? '' : v).normalize('NFKC').replace(/\s+/g, '');
+    const id = k(patient.pid), name = k(patient.name);
+    return master.some((m) => (id && k(m.id) === id) || (!id && k(m.name) === name));
+  }
+
+  const api = { DAY, parseISO, toISO, fmtDate, num, sortedWeights, initialWeightAt, weightSegments, niceTicks, timeTicks, rangeStart, pmdaUrl, safeLink, searchDialysates, isExcludedPatient, parseMasterRows, inMaster };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.PdLogic = api;
 })(typeof window !== 'undefined' ? window : globalThis);

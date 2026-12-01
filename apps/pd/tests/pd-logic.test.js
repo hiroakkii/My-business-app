@@ -85,3 +85,34 @@ test('透析液の検索', () => {
   assert.strictEqual(P.searchDialysates(list, '2L テルモ').length, 1);
   assert.strictEqual(P.searchDialysates(list, '').length, 2);
 });
+
+test('患者マスタの取込（見出しの行・除外・重複）', () => {
+  const rows = [
+    ['患者マスタ（架空）'],
+    [],
+    ['ID', '名前', 'ふりがな', '生年月日', '住所'],
+    ['T001', '試験 太郎', 'しけん たろう', '1950/01/01', '試験県'],
+    ['T002', '試験 花子', 'しけん はなこ'],
+    ['WA003', '見本 次郎', 'みほん じろう'],          // ID に WA → 除外
+    ['T004', '見本 三郎[亘]', 'みほん さぶろう'],       // 名前に [亘] → 除外
+    ['T005', '亘理 四郎', 'わたり しろう'],            // かっこ無しの亘理は対象外
+    ['T001', '試験 太郎', 'しけん たろう'],            // 重複
+    ['', ''],
+  ];
+  const r = P.parseMasterRows(rows);
+  assert.strictEqual(r.headerRow, 2);
+  assert.deepStrictEqual(r.list.map((x) => x.id), ['T001', 'T002', 'T005']);
+  assert.strictEqual(r.excluded, 2);
+  assert.strictEqual(r.list[0].kana, 'しけん たろう');
+  assert.ok(P.parseMasterRows([['番号', '住所']]).error);
+  // 患者番号・氏名・フリガナ の言い方でも読める
+  const r2 = P.parseMasterRows([['患者番号', '氏名', 'フリガナ'], ['T010', '架空 五郎', 'カクウ ゴロウ']]);
+  assert.deepStrictEqual(r2.list[0], { id: 'T010', name: '架空 五郎', kana: 'カクウ ゴロウ' });
+});
+
+test('登録した患者がマスタにいるか', () => {
+  const m = [{ id: 'T001', name: '試験 太郎' }, { id: '', name: '試験 花子' }];
+  assert.strictEqual(P.inMaster({ pid: 'Ｔ００１', name: '別名' }, m), true);
+  assert.strictEqual(P.inMaster({ pid: '', name: '試験　花子' }, m), true);
+  assert.strictEqual(P.inMaster({ pid: 'T009', name: '試験 太郎' }, m), false);
+});
