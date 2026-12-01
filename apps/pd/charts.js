@@ -99,25 +99,29 @@
       });
     });
 
-    // 透析休みの日: 横軸の上に「休」
-    offDays.forEach((t) => {
-      if (t < t0 || t > t1) return;
-      el('line', { x1: x(t), x2: x(t), y1: M.top, y2: H - M.bottom, stroke: 'var(--grid)', 'stroke-width': 6, opacity: 0.8 }, svg);
-      el('text', { x: x(t), y: H - M.bottom - 4, 'text-anchor': 'middle', class: 'off-label' }, svg).textContent = '休';
+    // 折れ線と点（点は背景色の縁取りで重なっても見えるように）。記録のない日・透析休みの日は前後の点をそのまま結ぶ
+    series.forEach((s) => {
+      if (s.points.length > 1) {
+        el('polyline', { points: s.points.map((p) => x(p.t) + ',' + y(p.v)).join(' '), fill: 'none', stroke: s.color, 'stroke-width': 2, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' }, svg);
+      }
+      s.points.forEach((p) => el('circle', { cx: x(p.t), cy: y(p.v), r: 4, fill: s.color, stroke: 'var(--surface-1)', 'stroke-width': 2 }, svg));
     });
 
-    // 折れ線と点（点は背景色の縁取りで重なっても見えるように）。透析休みの日をはさむところは線を切る
-    series.forEach((s) => {
-      const runs = [];
-      s.points.forEach((p, i) => {
-        const prevP = s.points[i - 1];
-        if (!i || offDays.some((t) => t > prevP.t && t < p.t)) runs.push([]);
-        runs[runs.length - 1].push(p);
-      });
-      runs.filter((r) => r.length > 1).forEach((r) => {
-        el('polyline', { points: r.map((p) => x(p.t) + ',' + y(p.v)).join(' '), fill: 'none', stroke: s.color, 'stroke-width': 2, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' }, svg);
-      });
-      s.points.forEach((p) => el('circle', { cx: x(p.t), cy: y(p.v), r: 4, fill: s.color, stroke: 'var(--surface-1)', 'stroke-width': 2 }, svg));
+    // 透析休みの日: 線がその日を通る所に白抜きの印と「休」。前後に点が無い（線が通らない）ときは横軸の上に「休」
+    offDays.forEach((t) => {
+      if (t < t0 || t > t1) return;
+      const s = series[0];
+      const i = s.points.findIndex((p) => p.t > t);
+      const a = i > 0 ? s.points[i - 1] : null, b = i >= 0 ? s.points[i] : null;
+      if (a && b) {
+        const v = a.v + (b.v - a.v) * (t - a.t) / (b.t - a.t);
+        const cx = x(t), cy = y(v);
+        el('circle', { cx, cy, r: 6, fill: 'var(--surface-1)', stroke: 'var(--ref)', 'stroke-width': 2, 'stroke-dasharray': '3 2' }, svg);
+        const up = cy - 16 >= M.top;
+        el('text', { x: cx, y: up ? cy - 11 : cy + 20, 'text-anchor': 'middle', class: 'off-label' }, svg).textContent = '休';
+      } else {
+        el('text', { x: x(t), y: H - M.bottom - 4, 'text-anchor': 'middle', class: 'off-label' }, svg).textContent = '休';
+      }
     });
 
     // 吹き出し（縦線＋その日の値）
