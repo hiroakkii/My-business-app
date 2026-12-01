@@ -28,6 +28,7 @@
 | 訪問リスト印刷 | `apps/visit-list` | hiroakkii/X-ray-management（`claude/confident-hypatia-9p17kr`） |
 | ワクチン接種管理 | `apps/vaccine` | **なし（このリポジトリが原本）** |
 | 持参薬管理 | `apps/jisan` | hiroakkii/Medication-Reconciliation（`main`） |
+| 腹膜透析管理 | `apps/pd` | **なし（このリポジトリが原本）** |
 
 - `apps/common/portal-import.js` … 一括取込・一括バックアップの記録用。各アプリの最後で読み込む（単独で開いたときは何もしない）。
 - `apps/vaccine/portal-fs-bridge.js` … タブの中でワクチン接種管理の保存先フォルダを使うための補助。
@@ -37,7 +38,7 @@
 
 ## しくみの要点
 
-- `file://` で開くと、まとめ画面と5アプリは**同じブラウザ内保存領域**を共有する（タブの中でも単独で開いても同じデータ）。
+- `file://` で開くと、まとめ画面と6アプリは**同じブラウザ内保存領域**を共有する（タブの中でも単独で開いても同じデータ）。
   ただし iframe 同士は別オリジン扱いなので、まとめ画面⇔アプリは `postMessage` でやり取りする。
 - 各アプリの保存先（一括バックアップ・削除の対象。他のツールのデータを消さないよう名前で限定）:
   - 在庫: localStorage `abx-stock-control-*`
@@ -45,6 +46,7 @@
   - 訪問リスト: localStorage `visitPatientList.*`
   - ワクチン: localStorage `vaccineKanri.*`、IndexedDB `vaccineKanri.fs`（保存先フォルダの記録。バックアップ対象外）
   - 持参薬: localStorage `jisan-yaku-*`、IndexedDB `jisan-yaku-db`
+  - 腹膜透析: localStorage `pdKanri.*`（患者マスタ取込なし。まとめ画面の一括取込の対象外: `APPS` の `noImport`）
 - 一括復元・削除は IndexedDB を**削除せず中身だけ入れ替える**（アプリが開いたままでも待たされないように）。
   持参薬管理・ワクチン接種管理は `onversionchange` で接続を閉じて譲る。
 - 全アプリに Content-Security-Policy あり。外部通信は訪問リスト印刷の国土地理院
@@ -83,6 +85,10 @@
   ツールバーの「残日数を一括 ○日分」（一包化の薬が使う時点の「一包化の残り」にも入れる。個別入力済みの値を置き換えるときは確認。
   残薬数入力済み・頓用・週1回などは除く）。患者の「一包化」を「あり」にすると一包化できる薬に自動でチェック
   （頓用・週1回・調剤指示が一包化不可/別包/ヒートのままは除く。「なし」で全て外す）。取込の「残14日分」は残日数へ。
+- 腹膜透析管理（新規）: 患者ごとに初期体重（最初の1回＋再介入時の変更履歴。記録日に有効な値と比較）、
+  透析液（`dialysate-data.js` = 薬価基準コード 342 の132品目。`tools/build_pd_dialysate.py` で持参薬の薬価データから生成。
+  PMDA リンク `rdSearch/02/コード?user=1`、貼り付けたリンクを優先）、報告の記録（初期排液・APD総除水量 mL、体重 kg、血圧 mmHg）、
+  SVG のグラフ3つ（`charts.js`。排液と除水量／体重＋初期体重の段の線／血圧の上下）。テスト `node --test apps/pd/tests/pd-logic.test.js`。
 - ワクチン接種管理: 絞り込みに「チェックマーク患者」（並び: すべて／予定日を過ぎた未接種／未接種（キャンセル除く）／
   接種予定日が未定／チェックマーク患者／接種済／キャンセル。「本日接種予定」は削除）、一括バックアップ後は「未保存」警告を出さない。
 

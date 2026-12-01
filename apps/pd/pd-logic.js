@@ -1,0 +1,152 @@
+/* 腹膜透析管理: 画面に依存しない計算（ブラウザでは window.PdLogic、テストでは require で使う） */
+(function (root) {
+  'use strict';
+
+  const DAY = 864e5;
+
+  // 'YYYY-MM-DD' → その日の 0時（ローカル時刻）の時刻値。読めなければ null
+  function parseISO(s) {
+    const m = String(s || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (!m) return null;
+    const d = new Date(+m[1], m[2] - 1, +m[3]);
+    return d.getMonth() === m[2] - 1 ? d.getTime() : null;
+  }
+
+  function toISO(t) {
+    const d = new Date(t);
+    return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  }
+
+  function fmtDate(s) {
+    const t = typeof s === 'number' ? s : parseISO(s);
+    if (t == null) return '';
+    const d = new Date(t);
+    return d.getFullYear() + '/' + String(d.getMonth() + 1).padStart(2, '0') + '/' + String(d.getDate()).padStart(2, '0');
+  }
+
+  // 入力欄の数値（全角・カンマ可）。空欄や読めないときは null
+  function num(v) {
+    const s = String(v == null ? '' : v).normalize('NFKC').replace(/,/g, '').trim();
+    if (s === '') return null;
+    const n = Number(s);
+    return isFinite(n) ? n : null;
+  }
+
+  // ---- 初期体重 ----
+  // history: [{ date:'YYYY-MM-DD', kg }]（何回変更してもよい）。日付順に並べて返す
+  function sortedWeights(history) {
+    return (history || []).filter((h) => parseISO(h.date) != null && num(h.kg) != null)
+      .slice().sort((a, b) => a.date.localeCompare(b.date) || String(a.createdAt || '').localeCompare(String(b.createdAt || '')));
+  }
+
+  // その日に使う初期体重（その日以前で最も新しいもの）。最初の登録日より前なら null
+  function initialWeightAt(history, date) {
+    let cur = null;
+    sortedWeights(history).forEach((h) => { if (h.date <= date) cur = h; });
+    return cur;
+  }
+
+  // グラフに引く初期体重の線: [{ t0, t1, kg }]（変更があれば段になる）。期間 [from, to] の中だけ
+  function weightSegments(history, from, to) {
+    const list = sortedWeights(history);
+    const segs = [];
+    list.forEach((h, i) => {
+      const s = parseISO(h.date);
+      const e = i + 1 < list.length ? parseISO(list[i + 1].date) : Infinity;
+      const t0 = Math.max(s, from), t1 = Math.min(e, to);
+      if (t1 >= t0) segs.push({ t0, t1, kg: num(h.kg), date: h.date });
+    });
+    return segs;
+  }
+
+  // ---- グラフの目盛り ----
+  // きりのよい目盛り（おおよそ count 本）
+  function niceTicks(min, max, count) {
+    if (!(isFinite(min) && isFinite(max))) return { min: 0, max: 1, step: 1, ticks: [0, 1] };
+    if (min === max) { const pad = Math.abs(min) * 0.05 || 1; min -= pad; max += pad; }
+    const raw = (max - min) / Math.max(1, count || 5);
+    const mag = Math.pow(10, Math.floor(Math.log10(raw)));
+    const f = raw / mag;
+    const step = (f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10) * mag;
+    const lo = Math.floor(min / step + 1e-9) * step;
+    const hi = Math.ceil(max / step - 1e-9) * step;
+    const ticks = [];
+    for (let v = lo; v <= hi + step / 2; v += step) ticks.push(Math.round(v / step) * step);
+    return { min: lo, max: hi, step, ticks };
+  }
+
+  // 日付の目盛り（1日・2日・…・1か月・3か月 などの区切りで、おおよそ count 本）
+  function timeTicks(t0, t1, count) {
+    const span = (t1 - t0) / DAY;
+    const want = Math.max(1, count || 6);
+    const dayOpts = [1, 2, 3, 7, 14];
+    for (const d of dayOpts) {
+      if (span / d <= want) {
+        const out = [];
+        let t = new Date(t0); t.setHours(0, 0, 0, 0);
+        let x = t.getTime();
+        if (x < t0) x += DAY;
+        for (; x <= t1; x += d * DAY) out.push(x);
+        return out;
+      }
+    }
+    const monOpts = [1, 2, 3, 6, 12, 24];
+    for (const mo of monOpts) {
+      if (span / (30.4 * mo) <= want || mo === 24) {
+        const out = [];
+        const s = new Date(t0);
+        let d = new Date(s.getFullYear(), s.getMonth(), 1);
+        if (d.getTime() < t0) d = new Date(s.getFullYear(), s.getMonth() + 1, 1);
+        while (d.getMonth() % mo !== 0) d = new Date(d.getFullYear(), d.getMonth() + 1, 1);
+        for (; d.getTime() <= t1; d = new Date(d.getFullYear(), d.getMonth() + mo, 1)) out.push(d.getTime());
+        return out;
+      }
+    }
+    return [t0, t1];
+  }
+
+  // 期間の絞り込み: 'all' | '1m' | '3m' | '6m' | '1y'。基準は最新の記録日（記録がなければ今日）
+  function rangeStart(range, latest) {
+    const months = { '1m': 1, '3m': 3, '6m': 6, '1y': 12 }[range];
+    if (!months) return -Infinity;
+    const d = new Date(latest);
+    return new Date(d.getFullYear(), d.getMonth() - months, d.getDate()).getTime();
+  }
+
+  // ---- 透析液 ----
+  // PMDA の医療用医薬品の添付文書等の一覧（YJコード）。薬価基準コードと YJコードが同じ品目はこのリンクで開ける
+  function pmdaUrl(code) {
+    const c = String(code || '').trim();
+    return /^[0-9A-Z]{12}$/i.test(c) ? 'https://www.pmda.go.jp/PmdaSearch/rdSearch/02/' + c.toUpperCase() + '?user=1' : '';
+  }
+
+  // 貼り付けたリンクが PMDA のものか（http/https 以外は使わない）
+  function safeLink(url) {
+    const s = String(url || '').trim();
+    return /^https?:\/\/[^\s"'<>]+$/i.test(s) ? s : '';
+  }
+
+  function searchNorm(s) {
+    let o = '';
+    for (const ch of String(s || '').normalize('NFKC').toLowerCase()) {
+      const c = ch.charCodeAt(0);
+      if (c >= 0x30a1 && c <= 0x30f6) o += String.fromCharCode(c - 0x60); // カタカナ → ひらがな
+      else if (!/[\s・\-ー]/.test(ch)) o += ch;
+    }
+    return o;
+  }
+
+  // 透析液の検索（空白区切りの語をすべて含むもの）。ひらがな／カタカナ、全角／半角の違いは無視
+  function searchDialysates(list, q) {
+    const terms = String(q || '').normalize('NFKC').split(/\s+/).map(searchNorm).filter(Boolean);
+    if (!terms.length) return list.slice();
+    return list.filter((d) => {
+      const hay = searchNorm([d.name, d.spec, d.maker, d.ing].join(' '));
+      return terms.every((t) => hay.includes(t));
+    });
+  }
+
+  const api = { DAY, parseISO, toISO, fmtDate, num, sortedWeights, initialWeightAt, weightSegments, niceTicks, timeTicks, rangeStart, pmdaUrl, safeLink, searchDialysates };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  else root.PdLogic = api;
+})(typeof window !== 'undefined' ? window : globalThis);

@@ -112,7 +112,7 @@ nav .reset[hidden]{display:none}
   <h2 id="data-title">バックアップ・データ削除</h2>
   <section>
     <h3>一括バックアップ</h3>
-    <p>5つのアプリのデータ（患者マスタ・登録データ・設定）を1つのファイルに保存します。
+    <p>6つのアプリのデータ（患者マスタ・登録データ・設定）を1つのファイルに保存します。
       パスワードを入れると暗号化して保存します（<b>忘れると復元できません</b>）。パスワードなしのファイルは誰でも中身を読めるので、保管場所に注意してください。<br>
       ※ 指示書の郵便番号データと、ワクチン接種管理の保存先フォルダの設定は含みません（復元後に設定し直してください）。</p>
     <div class="row">
@@ -169,7 +169,8 @@ nav .reset[hidden]{display:none}
     { id:'order',      label:'在宅移行初期管理料 指示書', src:'apps/order/index.html' },
     { id:'visit-list', label:'訪問リスト印刷',        src:'apps/visit-list/index.html' },
     { id:'vaccine',    label:'ワクチン接種管理',      src:'apps/vaccine/index.html' },
-    { id:'jisan',      label:'持参薬管理',           src:'apps/jisan/index.html' }
+    { id:'jisan',      label:'持参薬管理',           src:'apps/jisan/index.html' },
+    { id:'pd',         label:'腹膜透析管理',         src:'apps/pd/index.html', noImport: true }   // 患者マスタ取込なし（一括取込の対象外）
   ];
   var LAST_KEY = 'businessApp.portal.lastTab';
   var ORDER_KEY = 'businessApp.portal.tabOrder';
@@ -463,6 +464,7 @@ nav .reset[hidden]{display:none}
     var off = offList();
     bulkList.innerHTML = '';
     APPS.forEach(function(a){
+      if (a.noImport) return;
       var li = document.createElement('li');
       li.innerHTML = '<label><input type="checkbox"></label><span class="res"></span>';
       var cb = li.querySelector('input');
@@ -502,7 +504,7 @@ nav .reset[hidden]{display:none}
     bulkPick.disabled = bulkClose.disabled = true;
     bulkList.querySelectorAll('input').forEach(function(x){ x.disabled = true; });
     bulkFile.textContent = 'ファイル: ' + file.name;
-    APPS.forEach(function(a){ setRes(a.id, '', ids.indexOf(a.id) < 0 ? '（取り込まない）' : '待機中…'); });
+    APPS.forEach(function(a){ if (!a.noImport) setRes(a.id, '', ids.indexOf(a.id) < 0 ? '（取り込まない）' : '待機中…'); });
     // まだ開いていないタブのアプリも裏で読み込んでおく
     ids.forEach(function(id){ ensureFrame(APPS.find(function(a){ return a.id === id; })); });
     for (var k = 0; k < ids.length; k++) {
@@ -519,14 +521,15 @@ nav .reset[hidden]{display:none}
   });
 
   // ---- 一括バックアップ・復元・削除 ----
-  // パソコン内のファイルとして開くと、5つのアプリと このページは同じ保存領域を使うので、ここから直接読み書きできる。
+  // パソコン内のファイルとして開くと、6つのアプリと このページは同じ保存領域を使うので、ここから直接読み書きできる。
   // 同じ PC の別のツールのデータを消さないよう、各アプリが使う名前のものだけを対象にする。
   var DATA_APPS = {
     'stock':      { ls: ['abx-stock-control-'],   idb: [] },
     'order':      { ls: ['homeTransitionOrder.'], idb: ['homeTransitionOrder'] },  // IndexedDB は郵便番号データ
     'visit-list': { ls: ['visitPatientList.'],    idb: [] },
     'vaccine':    { ls: ['vaccineKanri.'],        idb: ['vaccineKanri.fs'] },      // IndexedDB は保存先フォルダの記録
-    'jisan':      { ls: ['jisan-yaku-'],          idb: ['jisan-yaku-db'] }
+    'jisan':      { ls: ['jisan-yaku-'],          idb: ['jisan-yaku-db'] },
+    'pd':         { ls: ['pdKanri.'],             idb: [] }
   };
   // バックアップに入れない IndexedDB（郵便番号データは公開データで読み込み直せる・フォルダの記録はファイルにできない）
   var IDB_NO_BACKUP = ['homeTransitionOrder', 'vaccineKanri.fs'];

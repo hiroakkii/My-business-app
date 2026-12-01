@@ -1,0 +1,404 @@
+/* 腹膜透析管理
+ * 患者ごとに 初期体重（履歴つき）・透析液・報告の記録（初期排液・APD総除水量・体重・血圧）を管理し、グラフにする。
+ * データはこのブラウザ（localStorage）に保存し、外部には送らない。
+ */
+(function () {
+  'use strict';
+  const P = window.PdLogic;
+  const KEY = 'pdKanri.v1';
+  const DIALYSATES = window.PD_DIALYSATES || [];
+
+  const $ = (s, el) => (el || document).querySelector(s);
+  const $$ = (s, el) => Array.from((el || document).querySelectorAll(s));
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  }
+  function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 8); }
+  function todayISO() { return P.toISO(Date.now()); }
+  function fmt(v, d) { return v == null ? '' : Number(v).toLocaleString('ja-JP', { minimumFractionDigits: d, maximumFractionDigits: d }); }
+
+  // ---------- 保存 ----------
+  let db = load();
+  function load() {
+    let d = null;
+    try { d = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) { d = null; }
+    d = d && typeof d === 'object' ? d : {};
+    return {
+      version: 1,
+      patients: Array.isArray(d.patients) ? d.patients.map(normPatient) : [],
+      selectedId: d.selectedId || '',
+      range: d.range || 'all',
+    };
+  }
+  function normPatient(p) {
+    return Object.assign({ id: uid(), name: '', pid: '', kana: '', note: '', initialWeights: [], dialysates: [], records: [] }, p, {
+      initialWeights: Array.isArray(p.initialWeights) ? p.initialWeights : [],
+      dialysates: Array.isArray(p.dialysates) ? p.dialysates : [],
+      records: Array.isArray(p.records) ? p.records : [],
+    });
+  }
+  function save() {
+    try {
+      localStorage.setItem(KEY, JSON.stringify(db));
+      $('#save-status').textContent = '保存しました ' + new Date().toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit' });
+    } catch (e) {
+      alert('データを保存できませんでした。ブラウザの設定（保存領域）をご確認ください。\n' + e.message);
+    }
+  }
+  function cur() { return db.patients.find((p) => p.id === db.selectedId) || null; }
+
+  // ---------- 患者リスト ----------
+  function renderPatients() {
+    const q = $('#patient-search').value;
+    const terms = String(q || '').normalize('NFKC').toLowerCase().split(/\s+/).filter(Boolean);
+    const norm = (s) => String(s || '').normalize('NFKC').toLowerCase().replace(/[ァ-ヶ]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0x60)).replace(/\s+/g, '');
+    const list = db.patients
+      .filter((p) => terms.every((t) => norm(p.name + p.pid + p.kana).includes(norm(t))))
+      .sort((a, b) => (a.kana || a.name).localeCompare(b.kana || b.name, 'ja'));
+    $('#patient-count').textContent = db.patients.length + '名';
+    $('#patient-list').innerHTML = list.map((p) => {
+      const last = p.records.slice().sort((a, b) => b.date.localeCompare(a.date))[0];
+      return '<li data-id="' + esc(p.id) + '" class="' + (p.id === db.selectedId ? 'sel' : '') + '">' + esc(p.name) +
+        '<span class="sub">' + esc([p.pid, last ? '最終報告 ' + P.fmtDate(last.date) : '記録なし'].filter(Boolean).join('　')) + '</span></li>';
+    }).join('') || '<li class="empty">' + (db.patients.length ? '該当する患者はいません' : 'まだ患者がいません') + '</li>';
+  }
+
+  $('#patient-list').addEventListener('click', (e) => {
+    const li = e.target.closest('li[data-id]');
+    if (!li) return;
+    db.selectedId = li.dataset.id;
+    save();
+    resetRecForm();
+    render();
+  });
+  $('#patient-search').addEventListener('input', renderPatients);
+
+  $('#add-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const f = e.target;
+    const name = f.name.value.trim();
+    if (!name) return;
+    const pid = f.pid.value.trim();
+    if (pid && db.patients.some((p) => p.pid === pid) && !confirm('患者ID「' + pid + '」の患者はすでに登録されています。追加しますか？')) return;
+    const p = normPatient({ id: uid(), name, pid, kana: f.kana.value.trim(), createdAt: new Date().toISOString() });
+    db.patients.push(p);
+    db.selectedId = p.id;
+    f.reset();
+    save();
+    resetRecForm();
+    render();
+  });
+
+  // ---------- 患者情報 ----------
+  $$('[data-p]').forEach((inp) => inp.addEventListener('input', () => {
+    const p = cur(); if (!p) return;
+    p[inp.dataset.p] = inp.value;
+    save();
+    renderPatients();
+  }));
+  $('#btn-delete-patient').addEventListener('click', () => {
+    const p = cur(); if (!p) return;
+    if (!confirm(p.name + ' さんのデータ（初期体重・透析液・報告の記録 ' + p.records.length + '件）をすべて削除します。元に戻せません。よろしいですか？')) return;
+    db.patients = db.patients.filter((x) => x !== p);
+    db.selectedId = '';
+    save();
+    render();
+  });
+
+  // ---------- 初期体重 ----------
+  let iwMode = 'first'; // first=最初の登録 / change=変更
+  function renderInitialWeight(p) {
+    const hist = P.sortedWeights(p.initialWeights);
+    const now = P.initialWeightAt(p.initialWeights, todayISO()) || hist[hist.length - 1];
+    const form = $('#iw-form');
+    if (!hist.length) {
+      $('#iw-current').innerHTML = '<p class="hint">まだ登録されていません。退院後、クリニックの介入を始めたときの体重を登録してください（最初の1回だけ）。</p>';
+      iwMode = 'first';
+    } else {
+      $('#iw-current').innerHTML = '<div class="iw-now">現在の初期体重 <b>' + fmt(P.num(now.kg), 1) + '</b> kg　<span class="hint">（' + esc(P.fmtDate(now.date)) + ' から）</span></div>';
+    }
+    const showForm = !hist.length || iwMode === 'change';
+    form.hidden = !showForm;
+    $('#iw-change').hidden = !hist.length || iwMode === 'change';
+    $('#iw-cancel').hidden = iwMode !== 'change';
+    $('#iw-note-label').hidden = !hist.length;
+    $('#iw-submit').textContent = hist.length ? 'この内容で変更' : '初期体重を登録';
+    $('#iw-hint').textContent = hist.length && iwMode === 'change'
+      ? '入院などのあと再介入したときの日付と体重を入れてください。それより前の記録は、これまでの初期体重と比べます。' : '';
+    if (showForm && !form.date.value) form.date.value = todayISO();
+    $('#iw-history').hidden = !hist.length;
+    $('#iw-history tbody').innerHTML = hist.slice().reverse().map((h, i) =>
+      '<tr><td>' + esc(P.fmtDate(h.date)) + (i === hist.length - 1 ? ' <small class="hint">（最初）</small>' : '') + '</td>' +
+      '<td class="num">' + fmt(P.num(h.kg), 1) + ' kg</td><td>' + esc(h.note || '') + '</td>' +
+      '<td class="no-print"><div class="ops"><button type="button" class="small danger" data-iw-del="' + esc(h.id) + '">削除</button></div></td></tr>').join('');
+  }
+
+  $('#iw-change').addEventListener('click', () => {
+    iwMode = 'change';
+    const f = $('#iw-form'); f.reset(); f.date.value = todayISO();
+    renderInitialWeight(cur());
+    f.kg.focus();
+  });
+  $('#iw-cancel').addEventListener('click', () => { iwMode = 'first'; $('#iw-form').reset(); renderInitialWeight(cur()); });
+  $('#iw-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const p = cur(); if (!p) return;
+    const f = e.target;
+    const kg = P.num(f.kg.value);
+    if (kg == null || kg <= 0 || kg > 300) { alert('体重を kg の数値で入力してください。'); return; }
+    if (P.parseISO(f.date.value) == null) { alert('日付を入力してください。'); return; }
+    const hist = P.sortedWeights(p.initialWeights);
+    if (hist.length && hist.some((h) => h.date === f.date.value) && !confirm(P.fmtDate(f.date.value) + ' の初期体重はすでにあります。同じ日付でもう1件追加しますか？（新しい方を使います）')) return;
+    if (hist.length && f.date.value < hist[0].date && !confirm('最初の初期体重（' + P.fmtDate(hist[0].date) + '）より前の日付です。よろしいですか？')) return;
+    p.initialWeights.push({ id: uid(), date: f.date.value, kg, note: hist.length ? f.note.value.trim() : '介入開始', createdAt: new Date().toISOString() });
+    iwMode = 'first';
+    f.reset();
+    save();
+    render();
+  });
+  $('#iw-history').addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-iw-del]');
+    const p = cur(); if (!b || !p) return;
+    const h = p.initialWeights.find((x) => x.id === b.dataset.iwDel); if (!h) return;
+    const only = p.initialWeights.length === 1;
+    if (!confirm(P.fmtDate(h.date) + ' の初期体重 ' + fmt(P.num(h.kg), 1) + ' kg を削除しますか？' + (only ? '\n（削除すると、初期体重を最初から登録し直せます）' : ''))) return;
+    p.initialWeights = p.initialWeights.filter((x) => x !== h);
+    save();
+    render();
+  });
+
+  // ---------- 透析液 ----------
+  $('#dx-total').textContent = DIALYSATES.length;
+  let dxHits = [], dxSel = -1;
+  function renderDxResults() {
+    const q = $('#dx-query').value.trim();
+    const box = $('#dx-results');
+    if (!q) { box.hidden = true; return; }
+    dxHits = P.searchDialysates(DIALYSATES, q).slice(0, 80);
+    dxSel = dxHits.length ? 0 : -1;
+    box.innerHTML = dxHits.map((d, i) =>
+      '<div class="it' + (i === dxSel ? ' sel' : '') + '" data-i="' + i + '"><div>' + esc(d.name) + '</div>' +
+      '<div class="l2">' + esc([d.spec, d.maker, d.price ? d.price + '円' : '', d.trans ? '経過措置 ' + d.trans : ''].filter(Boolean).join(' / ')) + '</div></div>'
+    ).join('') || '<div class="none">見つかりません（薬価基準の腹膜透析液から探しています）</div>';
+    box.hidden = false;
+  }
+  function addDialysate(d) {
+    const p = cur(); if (!p || !d) return;
+    if (p.dialysates.some((x) => x.code === d.code) && !confirm('「' + d.name + ' ' + d.spec + '」はすでに登録されています。もう1つ追加しますか？')) return;
+    p.dialysates.push({ id: uid(), code: d.code, name: d.name, spec: d.spec, maker: d.maker, link: '', memo: '' });
+    $('#dx-query').value = '';
+    $('#dx-results').hidden = true;
+    save();
+    renderDialysates(p);
+  }
+  $('#dx-query').addEventListener('input', renderDxResults);
+  $('#dx-query').addEventListener('keydown', (e) => {
+    if ($('#dx-results').hidden || e.isComposing) return;
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      dxSel = Math.max(0, Math.min(dxHits.length - 1, dxSel + (e.key === 'ArrowDown' ? 1 : -1)));
+      $$('#dx-results .it').forEach((it, i) => it.classList.toggle('sel', i === dxSel));
+      const s = $('#dx-results .sel'); if (s) s.scrollIntoView({ block: 'nearest' });
+    } else if (e.key === 'Enter') { e.preventDefault(); addDialysate(dxHits[dxSel]); }
+    else if (e.key === 'Escape') $('#dx-results').hidden = true;
+  });
+  $('#dx-results').addEventListener('mousedown', (e) => {
+    const it = e.target.closest('.it'); if (!it) return;
+    e.preventDefault();
+    addDialysate(dxHits[+it.dataset.i]);
+  });
+  document.addEventListener('mousedown', (e) => { if (!e.target.closest('.dx-search')) $('#dx-results').hidden = true; });
+
+  function renderDialysates(p) {
+    $('#dx-list').innerHTML = p.dialysates.map((d) => {
+      const url = P.safeLink(d.link) || P.pmdaUrl(d.code);
+      return '<li data-id="' + esc(d.id) + '">' +
+        '<div class="nm">' + esc(d.name) + '</div>' +
+        '<div class="meta">' + esc([d.spec, d.maker, d.code ? '薬価基準コード ' + d.code : ''].filter(Boolean).join(' / ')) + '</div>' +
+        '<div class="row">' +
+          (url ? '<a class="pmda" href="' + esc(url) + '" target="_blank" rel="noopener noreferrer" title="' + esc(url) + '">添付文書(PMDA)</a>' : '') +
+          '<input data-dx="memo" value="' + esc(d.memo) + '" placeholder="使い方のメモ（例: APD 夜間、日中1回）">' +
+          '<button type="button" class="small danger no-print" data-dx-del>削除</button>' +
+        '</div>' +
+        '<div class="row no-print"><input data-dx="link" value="' + esc(d.link) + '" placeholder="リンク（PMDAのページのアドレスを貼り付け。空欄なら自動のリンクを使います）"></div>' +
+        '</li>';
+    }).join('') || '<li class="empty">透析液はまだ登録されていません。</li>';
+  }
+  $('#dx-list').addEventListener('input', (e) => {
+    const inp = e.target.closest('input[data-dx]'); const p = cur(); if (!inp || !p) return;
+    const d = p.dialysates.find((x) => x.id === inp.closest('li').dataset.id); if (!d) return;
+    d[inp.dataset.dx] = inp.value.trim();
+    save();
+  });
+  $('#dx-list').addEventListener('change', (e) => {
+    const inp = e.target.closest('input[data-dx="link"]'); const p = cur(); if (!inp || !p) return;
+    if (inp.value.trim() && !P.safeLink(inp.value)) alert('リンクは https:// で始まるアドレスを貼り付けてください。');
+    renderDialysates(p);
+  });
+  $('#dx-list').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-dx-del]'); const p = cur(); if (!b || !p) return;
+    const d = p.dialysates.find((x) => x.id === b.closest('li').dataset.id); if (!d) return;
+    if (!confirm('「' + d.name + ' ' + d.spec + '」を透析液の一覧から外しますか？')) return;
+    p.dialysates = p.dialysates.filter((x) => x !== d);
+    save();
+    renderDialysates(p);
+  });
+
+  // ---------- 報告の記録 ----------
+  const recForm = $('#rec-form');
+  function resetRecForm() {
+    recForm.reset();
+    recForm.id.value = '';
+    recForm.date.value = todayISO();
+    recForm.classList.remove('editing');
+    $('#rec-submit').textContent = '記録を追加';
+    $('#rec-cancel').hidden = true;
+  }
+  function msg(text, err) {
+    const m = $('#rec-msg'); m.textContent = text; m.classList.toggle('err', !!err);
+  }
+  recForm.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const p = cur(); if (!p) return;
+    const f = recForm;
+    if (P.parseISO(f.date.value) == null) { msg('報告日を入力してください。', true); return; }
+    const vals = { drain: P.num(f.drain.value), uf: P.num(f.uf.value), weight: P.num(f.weight.value), sbp: P.num(f.sbp.value), dbp: P.num(f.dbp.value) };
+    const bad = ['drain', 'uf', 'weight', 'sbp', 'dbp'].filter((k) => f[k].value.trim() !== '' && vals[k] == null);
+    if (bad.length) { msg('数字で入力してください: ' + bad.map((k) => ({ drain: '初期排液', uf: 'APD総除水量', weight: '体重', sbp: '血圧（上）', dbp: '血圧（下）' }[k])).join('・'), true); return; }
+    if (Object.values(vals).every((v) => v == null) && !f.memo.value.trim()) { msg('初期排液・APD総除水量・体重・血圧のどれかを入力してください。', true); return; }
+    if ((vals.sbp == null) !== (vals.dbp == null)) { msg('血圧は上と下の両方を入力してください。', true); return; }
+    if (vals.weight != null && (vals.weight <= 0 || vals.weight > 300)) { msg('体重は kg で入力してください。', true); return; }
+    const rec = Object.assign({ date: f.date.value, memo: f.memo.value.trim() }, vals);
+    if (f.id.value) {
+      const r = p.records.find((x) => x.id === f.id.value);
+      if (r) Object.assign(r, rec, { updatedAt: new Date().toISOString() });
+      msg(P.fmtDate(rec.date) + ' の記録を直しました。');
+    } else {
+      if (p.records.some((x) => x.date === rec.date) && !confirm(P.fmtDate(rec.date) + ' の記録はすでにあります。もう1件追加しますか？\n（「キャンセル」で追加しません。直す場合は一覧の「編集」を使ってください）')) return;
+      p.records.push(Object.assign({ id: uid(), createdAt: new Date().toISOString() }, rec));
+      msg(P.fmtDate(rec.date) + ' の記録を追加しました。');
+    }
+    save();
+    resetRecForm();
+    render();
+  });
+  $('#rec-cancel').addEventListener('click', () => { resetRecForm(); msg(''); renderRecords(cur()); });
+
+  function renderRecords(p) {
+    const editing = recForm.id.value;
+    const rows = p.records.slice().sort((a, b) => b.date.localeCompare(a.date) || String(b.createdAt).localeCompare(String(a.createdAt)));
+    $('#rec-table tbody').innerHTML = rows.map((r) => {
+      const iw = P.initialWeightAt(p.initialWeights, r.date);
+      const diff = r.weight != null && iw ? r.weight - P.num(iw.kg) : null;
+      const diffTxt = diff == null ? '' : '<span class="' + (diff > 0 ? 'diff-up' : diff < 0 ? 'diff-down' : '') + '">' + (diff > 0 ? '+' : diff < 0 ? '−' : '±') + fmt(Math.abs(diff), 1) + ' kg</span>';
+      return '<tr data-id="' + esc(r.id) + '" class="' + (r.id === editing ? 'hl' : '') + '">' +
+        '<td>' + esc(P.fmtDate(r.date)) + '</td>' +
+        '<td class="num">' + (r.drain != null ? fmt(r.drain, 0) + ' mL' : '') + '</td>' +
+        '<td class="num">' + (r.uf != null ? fmt(r.uf, 0) + ' mL' : '') + '</td>' +
+        '<td class="num">' + (r.weight != null ? fmt(r.weight, 1) + ' kg' : '') + '</td>' +
+        '<td class="num">' + diffTxt + '</td>' +
+        '<td class="num">' + (r.sbp != null ? fmt(r.sbp, 0) + '/' + fmt(r.dbp, 0) + ' mmHg' : '') + '</td>' +
+        '<td>' + esc(r.memo || '') + '</td>' +
+        '<td class="no-print"><div class="ops"><button type="button" class="small" data-act="edit">編集</button><button type="button" class="small danger" data-act="del">削除</button></div></td></tr>';
+    }).join('') || '<tr><td colspan="8" class="empty">まだ記録がありません。上の欄に報告の内容を入力してください。</td></tr>';
+  }
+  $('#rec-table').addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-act]'); const p = cur(); if (!b || !p) return;
+    const r = p.records.find((x) => x.id === b.closest('tr').dataset.id); if (!r) return;
+    if (b.dataset.act === 'edit') {
+      recForm.id.value = r.id;
+      recForm.date.value = r.date;
+      ['drain', 'uf', 'weight', 'sbp', 'dbp'].forEach((k) => { recForm[k].value = r[k] == null ? '' : r[k]; });
+      recForm.memo.value = r.memo || '';
+      recForm.classList.add('editing');
+      $('#rec-submit').textContent = '直した内容を保存';
+      $('#rec-cancel').hidden = false;
+      msg(P.fmtDate(r.date) + ' の記録を編集しています。');
+      renderRecords(p);
+      recForm.scrollIntoView({ block: 'nearest' });
+    } else if (confirm(P.fmtDate(r.date) + ' の記録を削除しますか？')) {
+      p.records = p.records.filter((x) => x !== r);
+      if (recForm.id.value === r.id) resetRecForm();
+      save();
+      render();
+    }
+  });
+
+  // ---------- グラフ ----------
+  function renderCharts(p) {
+    const recs = p.records.filter((r) => P.parseISO(r.date) != null);
+    const latest = recs.length ? Math.max(...recs.map((r) => P.parseISO(r.date))) : P.parseISO(todayISO());
+    const from = P.rangeStart(db.range, latest);
+    const inRange = recs.filter((r) => P.parseISO(r.date) >= from);
+    const pts = (k) => inRange.filter((r) => r[k] != null).map((r) => ({ t: P.parseISO(r.date), v: r[k] }));
+    const t0 = inRange.length ? Math.min(...inRange.map((r) => P.parseISO(r.date))) : null;
+    const t1 = inRange.length ? Math.max(...inRange.map((r) => P.parseISO(r.date))) : null;
+    const css = getComputedStyle(document.documentElement);
+    const c1 = css.getPropertyValue('--series-1').trim(), c2 = css.getPropertyValue('--series-2').trim(), cr = css.getPropertyValue('--ref').trim();
+
+    PdCharts.line($('#chart-fluid'), {
+      label: '初期排液とAPD総除水量の推移',
+      series: [{ name: '初期排液', color: c1, points: pts('drain') }, { name: 'APD総除水量', color: c2, points: pts('uf') }],
+      unit: 'mL', decimals: 0, zero: true,
+    });
+    const span = t0 != null ? { from: t0, to: t1 } : {};
+    const segs = t0 != null ? P.weightSegments(p.initialWeights, t1 - t0 < P.DAY * 2 ? t0 - P.DAY * 3 : t0, t1 - t0 < P.DAY * 2 ? t1 + P.DAY * 3 : t1) : [];
+    PdCharts.line($('#chart-weight'), Object.assign({
+      label: '体重の推移と初期体重',
+      series: [{ name: '体重', color: c1, points: pts('weight') }],
+      refs: [{ name: '初期体重', color: cr, segments: segs.map((s) => ({ t0: s.t0, t1: s.t1, v: s.kg })) }],
+      unit: 'kg', decimals: 1,
+      extra: (t) => {
+        const r = inRange.find((x) => P.parseISO(x.date) === t && x.weight != null);
+        const iw = P.initialWeightAt(p.initialWeights, P.toISO(t));
+        if (!r || !iw) return '';
+        const d = r.weight - P.num(iw.kg);
+        return '初期体重との差　' + (d > 0 ? '+' : d < 0 ? '−' : '±') + fmt(Math.abs(d), 1) + ' kg';
+      },
+    }, span));
+    PdCharts.line($('#chart-bp'), {
+      label: '血圧の推移',
+      series: [{ name: '収縮期（上）', color: c1, points: pts('sbp') }, { name: '拡張期（下）', color: c2, points: pts('dbp') }],
+      unit: 'mmHg', decimals: 0,
+    });
+  }
+  $('#range').addEventListener('change', (e) => { db.range = e.target.value; save(); const p = cur(); if (p) renderCharts(p); });
+  let resizeTimer = null;
+  window.addEventListener('resize', () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(() => { const p = cur(); if (p) renderCharts(p); }, 150); });
+
+  // ---------- 印刷 ----------
+  $('#btn-print').addEventListener('click', () => window.print());
+  window.addEventListener('beforeprint', () => {
+    $('#print-date').textContent = '印刷日 ' + P.fmtDate(todayISO());
+    const p = cur(); if (!p) return;
+    // 用紙の幅（A4縦・余白10mm ≒ 700px）でグラフを描き直す
+    $$('.chart').forEach((c) => { c.style.width = '700px'; });
+    renderCharts(p);
+  });
+  window.addEventListener('afterprint', () => {
+    $$('.chart').forEach((c) => { c.style.width = ''; });
+    const p = cur(); if (p) renderCharts(p);
+  });
+
+  // ---------- 全体 ----------
+  function render() {
+    renderPatients();
+    const p = cur();
+    $('#empty-main').hidden = !!p;
+    $('#patient-view').hidden = !p;
+    $('#btn-print').disabled = !p;
+    if (!p) return;
+    $$('[data-p]').forEach((inp) => { if (document.activeElement !== inp) inp.value = p[inp.dataset.p] || ''; });
+    renderInitialWeight(p);
+    renderDialysates(p);
+    renderRecords(p);
+    $('#range').value = db.range;
+    renderCharts(p);
+  }
+
+  // 別のタブ・画面で変更されたら読み込み直す
+  window.addEventListener('storage', (e) => { if (e.key === KEY) { db = load(); render(); } });
+
+  resetRecForm();
+  render();
+})();
