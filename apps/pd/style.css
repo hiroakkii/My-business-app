@@ -35,7 +35,11 @@ input:focus, select:focus { outline: 2px solid var(--accent); outline-offset: -1
 .file-btn { display: block; text-align: center; border: 1px solid var(--line); border-radius: 5px; padding: 6px 12px; cursor: pointer; background: #fff; }
 .file-btn:hover { background: var(--accent-weak); border-color: var(--accent); }
 .patient-list .tag { display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: 9px; font-size: 11px; background: #fff1d6; color: #7a4b00; vertical-align: 1px; }
-.add-form { display: grid; gap: 6px; padding-bottom: 8px; border-bottom: 1px solid var(--line2); }
+.add-dialog { border: 1px solid var(--line); border-radius: 8px; padding: 18px 20px; width: min(420px, 94vw); }
+.add-dialog::backdrop { background: rgba(0, 0, 0, .35); }
+.add-dialog form { display: flex; flex-direction: column; gap: 10px; }
+.add-dialog .req { color: var(--danger); }
+.dialog-btns { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
 .patient-list { list-style: none; margin: 0; padding: 0; overflow: auto; border: 1px solid var(--line); border-radius: 6px; }
 .patient-list li { padding: 7px 10px; border-bottom: 1px solid var(--line2); cursor: pointer; }
 .patient-list li:last-child { border-bottom: none; }
