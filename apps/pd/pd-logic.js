@@ -24,6 +24,20 @@
     return d.getFullYear() + '/' + String(d.getMonth() + 1).padStart(2, '0') + '/' + String(d.getDate()).padStart(2, '0');
   }
 
+  // 日付の入力欄の文字 → 'YYYY-MM-DD'。読めなければ null
+  // 2026/12/1・2026-12-01・2026.12.1・20261201・2026年12月1日・12/1（今年）に対応
+  function dateFromInput(s, nowT) {
+    const t = String(s == null ? '' : s).normalize('NFKC').trim().replace(/\s+/g, '');
+    if (!t) return null;
+    let y, m, d, mm;
+    if ((mm = t.match(/^(\d{4})[\/\-.年](\d{1,2})[\/\-.月](\d{1,2})日?$/))) [, y, m, d] = mm;
+    else if ((mm = t.match(/^(\d{4})(\d{2})(\d{2})$/))) [, y, m, d] = mm;
+    else if ((mm = t.match(/^(\d{1,2})[\/\-.月](\d{1,2})日?$/))) { y = new Date(nowT == null ? Date.now() : nowT).getFullYear(); [, m, d] = mm; }
+    else return null;
+    const iso = y + '-' + String(m).padStart(2, '0') + '-' + String(d).padStart(2, '0');
+    return parseISO(iso) == null ? null : iso;
+  }
+
   // 入力欄の数値（全角・カンマ可）。空欄や読めないときは null
   function num(v) {
     const s = String(v == null ? '' : v).normalize('NFKC').replace(/,/g, '').trim();
@@ -107,6 +121,8 @@
 
   // 期間の絞り込み: 'all' | '1m' | '3m' | '6m' | '1y'。基準は最新の記録日（記録がなければ今日）
   function rangeStart(range, latest) {
+    const days = { '7d': 7, '14d': 14 }[range];
+    if (days) return latest - (days - 1) * DAY;   // 最新の日を含めて7日・14日
     const months = { '1m': 1, '3m': 3, '6m': 6, '1y': 12 }[range];
     if (!months) return -Infinity;
     const d = new Date(latest);
@@ -118,6 +134,23 @@
   function pmdaUrl(code) {
     const c = String(code || '').trim();
     return /^[0-9A-Z]{12}$/i.test(c) ? 'https://www.pmda.go.jp/PmdaSearch/rdSearch/02/' + c.toUpperCase() + '?user=1' : '';
+  }
+
+  // 規格（例: 2L1袋、1.5L1袋(排液用バッグ付)、5L1袋）から1袋の液量（L）。読めなければ null
+  function bagLiters(spec) {
+    const m = String(spec || '').normalize('NFKC').match(/^(\d+(?:\.\d+)?)\s*(L|mL)\s*1\s*袋/i);
+    if (!m) return null;
+    return /^ml$/i.test(m[2]) ? Number(m[1]) / 1000 : Number(m[1]);
+  }
+
+  // 1日の使用量の表示（例: 「1日 4袋（8L）」）。未入力なら ''
+  function dailyText(d) {
+    const q = num(d.dailyQty);
+    if (q == null) return '';
+    const unit = d.dailyUnit || '袋';
+    const L = unit === '袋' ? bagLiters(d.spec) : null;
+    const total = L != null ? Math.round(q * L * 100) / 100 : null;
+    return '1日 ' + q + unit + (total != null ? '（' + total + 'L）' : '');
   }
 
   // 貼り付けたリンクが PMDA のものか（http/https 以外は使わない）
@@ -198,7 +231,7 @@
     return master.some((m) => (id && k(m.id) === id) || (!id && k(m.name) === name));
   }
 
-  const api = { DAY, parseISO, toISO, fmtDate, num, sortedWeights, initialWeightAt, weightSegments, niceTicks, timeTicks, rangeStart, pmdaUrl, safeLink, searchDialysates, isExcludedPatient, parseMasterRows, inMaster };
+  const api = { DAY, parseISO, toISO, fmtDate, dateFromInput, num, sortedWeights, initialWeightAt, weightSegments, niceTicks, timeTicks, rangeStart, bagLiters, dailyText, pmdaUrl, safeLink, searchDialysates, isExcludedPatient, parseMasterRows, inMaster };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.PdLogic = api;
 })(typeof window !== 'undefined' ? window : globalThis);

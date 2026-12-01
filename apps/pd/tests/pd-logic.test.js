@@ -66,6 +66,8 @@ test('期間の絞り込み', () => {
   const latest = P.parseISO('2026-12-01');
   assert.strictEqual(P.rangeStart('all', latest), -Infinity);
   assert.strictEqual(P.toISO(P.rangeStart('3m', latest)), '2026-09-01');
+  assert.strictEqual(P.toISO(P.rangeStart('7d', latest)), '2026-11-25');   // 12/1 を含めて7日
+  assert.strictEqual(P.toISO(P.rangeStart('14d', latest)), '2026-11-18');
 });
 
 test('PMDA のリンク', () => {
@@ -115,4 +117,30 @@ test('登録した患者がマスタにいるか', () => {
   assert.strictEqual(P.inMaster({ pid: 'Ｔ００１', name: '別名' }, m), true);
   assert.strictEqual(P.inMaster({ pid: '', name: '試験　花子' }, m), true);
   assert.strictEqual(P.inMaster({ pid: 'T009', name: '試験 太郎' }, m), false);
+});
+
+test('透析液の1日の使用量', () => {
+  assert.strictEqual(P.bagLiters('2L1袋'), 2);
+  assert.strictEqual(P.bagLiters('1.5L1袋(排液用バッグ付)'), 1.5);
+  assert.strictEqual(P.bagLiters('２Ｌ１袋'), 2);
+  assert.strictEqual(P.bagLiters('1キット'), null);
+  assert.strictEqual(P.dailyText({ spec: '2L1袋', dailyQty: '4', dailyUnit: '袋' }), '1日 4袋（8L）');
+  assert.strictEqual(P.dailyText({ spec: '1.5L1袋', dailyQty: '3' }), '1日 3袋（4.5L）');   // 単位の初期値は袋
+  assert.strictEqual(P.dailyText({ spec: '2L1袋', dailyQty: '1', dailyUnit: '回' }), '1日 1回');
+  assert.strictEqual(P.dailyText({ spec: '1キット', dailyQty: '1', dailyUnit: '袋' }), '1日 1袋');
+  assert.strictEqual(P.dailyText({ spec: '2L1袋', dailyQty: '' }), '');
+});
+
+test('日付の入力欄（年/月/日）', () => {
+  const now = P.parseISO('2026-12-01');
+  assert.strictEqual(P.dateFromInput('2026/12/01', now), '2026-12-01');
+  assert.strictEqual(P.dateFromInput('2026/1/5', now), '2026-01-05');
+  assert.strictEqual(P.dateFromInput('2026-01-05', now), '2026-01-05');
+  assert.strictEqual(P.dateFromInput('２０２６／１２／１', now), '2026-12-01');
+  assert.strictEqual(P.dateFromInput('20261201', now), '2026-12-01');
+  assert.strictEqual(P.dateFromInput('2026年12月1日', now), '2026-12-01');
+  assert.strictEqual(P.dateFromInput('11/20', now), '2026-11-20');   // 年を省くと今年
+  assert.strictEqual(P.dateFromInput('2026/02/30', now), null);      // ない日付
+  assert.strictEqual(P.dateFromInput('12/01/2026', now), null);      // 月/日/年 は受け付けない
+  assert.strictEqual(P.dateFromInput('', now), null);
 });
