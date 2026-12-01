@@ -422,6 +422,11 @@
   });
   $('#rec-cancel').addEventListener('click', () => { resetRecForm(); msg(''); renderRecords(cur()); });
 
+  // 一覧の日付に付ける曜日（土曜は青、日曜は赤）
+  function wdTag(iso) {
+    const d = new Date(P.parseISO(iso)).getDay();
+    return '<span class="wd' + (d === 0 ? ' sun' : d === 6 ? ' sat' : '') + '">（' + '日月火水木金土'[d] + '）</span>';
+  }
   function renderRecords(p) {
     const editing = recForm.id.value;
     const rows = p.records.slice().sort((a, b) => b.date.localeCompare(a.date) || String(b.createdAt).localeCompare(String(a.createdAt)));
@@ -430,7 +435,7 @@
       const diff = r.weight != null && iw ? r.weight - P.num(iw.kg) : null;
       const diffTxt = diff == null ? '' : '<span class="' + (diff > 0 ? 'diff-up' : diff < 0 ? 'diff-down' : '') + '">' + (diff > 0 ? '+' : diff < 0 ? '−' : '±') + fmt(Math.abs(diff), 1) + ' kg</span>';
       return '<tr data-id="' + esc(r.id) + '" class="' + (r.id === editing ? 'hl' : '') + '">' +
-        '<td>' + esc(P.fmtDate(r.date)) + '</td>' +
+        '<td class="date-cell">' + esc(P.fmtDate(r.date)) + wdTag(r.date) + '</td>' +
         (r.off ? '<td class="off" colspan="2"><span>透析休み</span></td>'
           : '<td class="num">' + (r.drain != null ? fmt(r.drain, 0) + ' mL' : '') + '</td>' +
             '<td class="num">' + (r.uf != null ? fmt(r.uf, 0) + ' mL' : '') + '</td>') +
