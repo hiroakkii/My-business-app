@@ -87,6 +87,57 @@
     return out;
   }
 
+  // ---- 記録の絞り込み・並べ替え ----
+  // 数値で比べる項目。diff は「その日の初期体重との差」
+  const FILTER_KEYS = ['drain', 'uf', 'weight', 'diff', 'sbp', 'dbp'];
+  function weekdayOf(iso) { const t = parseISO(iso); return t == null ? null : new Date(t).getDay(); }
+  function fieldValue(r, key, history) {
+    if (key === 'diff') {
+      const iw = r.weight != null ? initialWeightAt(history, r.date) : null;
+      return iw ? Math.round((r.weight - num(iw.kg)) * 100) / 100 : null;
+    }
+    return r[key] == null ? null : r[key];
+  }
+  // filter: { wd: [0-6 の曜日]（空ならすべて）, off: '' | 'only' | 'exclude', ranges: { drain: { min, max }, ... } }
+  // 範囲を指定した項目に値が無い記録（透析休みの日の排液など）は表示しない
+  function filterRecords(records, filter, history) {
+    const f = filter || {};
+    const wd = f.wd && f.wd.length ? new Set(f.wd) : null;
+    const ranges = f.ranges || {};
+    return (records || []).filter((r) => {
+      if (wd && !wd.has(weekdayOf(r.date))) return false;
+      if (f.off === 'only' && !r.off) return false;
+      if (f.off === 'exclude' && r.off) return false;
+      return FILTER_KEYS.every((k) => {
+        const rg = ranges[k] || {};
+        const lo = num(rg.min), hi = num(rg.max);
+        if (lo == null && hi == null) return true;
+        const v = fieldValue(r, k, history);
+        if (v == null) return false;
+        return (lo == null || v >= lo) && (hi == null || v <= hi);
+      });
+    });
+  }
+  function filterActive(filter) {
+    const f = filter || {};
+    if (f.wd && f.wd.length) return true;
+    if (f.off) return true;
+    return FILTER_KEYS.some((k) => { const rg = (f.ranges || {})[k] || {}; return num(rg.min) != null || num(rg.max) != null; });
+  }
+  // 並べ替え。key が空なら報告日の新しい順。値の無いものは、どちらの向きでも最後
+  function sortRecords(records, key, dir, history) {
+    const list = (records || []).slice();
+    const byDateDesc = (a, b) => b.date.localeCompare(a.date) || String(b.createdAt || '').localeCompare(String(a.createdAt || ''));
+    if (!key) return list.sort(byDateDesc);
+    const d = dir === -1 ? -1 : 1;
+    return list.sort((a, b) => {
+      if (key === 'date') return d * a.date.localeCompare(b.date) || byDateDesc(a, b);
+      const x = fieldValue(a, key, history), y = fieldValue(b, key, history);
+      if (x == null || y == null) return x == null && y == null ? byDateDesc(a, b) : x == null ? 1 : -1;
+      return d * (x - y) || byDateDesc(a, b);
+    });
+  }
+
   // ---- グラフの目盛り ----
   // きりのよい目盛り（おおよそ count 本）
   function niceTicks(min, max, count) {
@@ -245,7 +296,7 @@
     return master.some((m) => (id && k(m.id) === id) || (!id && k(m.name) === name));
   }
 
-  const api = { DAY, parseISO, toISO, fmtDate, dateFromInput, num, sortedWeights, initialWeightAt, weightSegments, niceTicks, timeTicks, rangeStart, missingDates, bagLiters, dailyText, pmdaUrl, safeLink, searchDialysates, isExcludedPatient, parseMasterRows, inMaster };
+  const api = { DAY, parseISO, toISO, fmtDate, dateFromInput, num, sortedWeights, initialWeightAt, weightSegments, niceTicks, timeTicks, rangeStart, missingDates, filterRecords, filterActive, sortRecords, weekdayOf, bagLiters, dailyText, pmdaUrl, safeLink, searchDialysates, isExcludedPatient, parseMasterRows, inMaster };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.PdLogic = api;
 })(typeof window !== 'undefined' ? window : globalThis);
