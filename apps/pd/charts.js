@@ -38,8 +38,9 @@
     const tip = document.getElementById('tip');
     const series = opt.series.map((s) => Object.assign({}, s, { points: s.points.filter((p) => p.v != null).sort((a, b) => a.t - b.t) }));
     const all = series.flatMap((s) => s.points);
+    const offDays = (opt.offDays || []).slice().sort((a, b) => a - b);   // 透析休みの日（線を切り、「休」を表示）
     if (!all.length) {
-      box.innerHTML = '<div class="nodata">この期間の記録はありません。</div>';
+      box.innerHTML = '<div class="nodata">' + (offDays.length ? 'この期間は透析休みの日だけです。' : 'この期間の記録はありません。') + '</div>';
       return;
     }
     const refs = (opt.refs || []).filter((r) => r.segments.length);
@@ -98,7 +99,7 @@
       });
     });
 
-    // 折れ線と点（点は背景色の縁取りで重なっても見えるように）
+    // 折れ線と点（点は背景色の縁取りで重なっても見えるように）。記録のない日・透析休みの日は前後の点をそのまま結ぶ
     series.forEach((s) => {
       if (s.points.length > 1) {
         el('polyline', { points: s.points.map((p) => x(p.t) + ',' + y(p.v)).join(' '), fill: 'none', stroke: s.color, 'stroke-width': 2, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' }, svg);
@@ -106,11 +107,28 @@
       s.points.forEach((p) => el('circle', { cx: x(p.t), cy: y(p.v), r: 4, fill: s.color, stroke: 'var(--surface-1)', 'stroke-width': 2 }, svg));
     });
 
+    // 透析休みの日: 線がその日を通る所に白抜きの印と「休」。前後に点が無い（線が通らない）ときは横軸の上に「休」
+    offDays.forEach((t) => {
+      if (t < t0 || t > t1) return;
+      const s = series[0];
+      const i = s.points.findIndex((p) => p.t > t);
+      const a = i > 0 ? s.points[i - 1] : null, b = i >= 0 ? s.points[i] : null;
+      if (a && b) {
+        const v = a.v + (b.v - a.v) * (t - a.t) / (b.t - a.t);
+        const cx = x(t), cy = y(v);
+        el('circle', { cx, cy, r: 6, fill: 'var(--surface-1)', stroke: 'var(--ref)', 'stroke-width': 2, 'stroke-dasharray': '3 2' }, svg);
+        const up = cy - 16 >= M.top;
+        el('text', { x: cx, y: up ? cy - 11 : cy + 20, 'text-anchor': 'middle', class: 'off-label' }, svg).textContent = '休';
+      } else {
+        el('text', { x: x(t), y: H - M.bottom - 4, 'text-anchor': 'middle', class: 'off-label' }, svg).textContent = '休';
+      }
+    });
+
     // 吹き出し（縦線＋その日の値）
     const hover = el('g', { visibility: 'hidden' }, svg);
     const vline = el('line', { y1: M.top, y2: H - M.bottom, stroke: 'var(--axis)', 'stroke-width': 1 }, hover);
     const dots = series.map((s) => el('circle', { r: 6, fill: s.color, stroke: 'var(--surface-1)', 'stroke-width': 2 }, hover));
-    const days = Array.from(new Set(all.map((p) => p.t))).sort((a, b) => a - b);
+    const days = Array.from(new Set(all.map((p) => p.t).concat(offDays.filter((t) => t >= t0 && t <= t1)))).sort((a, b) => a - b);
     const hit = el('rect', { x: M.left, y: M.top, width: iw, height: ih, fill: 'transparent' }, svg);
     function show(ev) {
       const r = svg.getBoundingClientRect();
@@ -124,7 +142,8 @@
         const p = s.points.find((q) => q.t === best);
         dots[i].setAttribute('visibility', p ? 'visible' : 'hidden');
         if (p) { dots[i].setAttribute('cx', x(p.t)); dots[i].setAttribute('cy', y(p.v)); }
-        rows.push('<div><i style="background:' + s.color + '"></i>' + esc(s.name) + '　' + (p ? fmt(p.v, s.decimals != null ? s.decimals : opt.decimals) + ' ' + esc(opt.unit) : '－') + '</div>');
+        const off = !p && offDays.includes(best);
+        rows.push('<div><i style="background:' + s.color + '"></i>' + esc(s.name) + '　' + (p ? fmt(p.v, s.decimals != null ? s.decimals : opt.decimals) + ' ' + esc(opt.unit) : off ? '透析休み' : '－') + '</div>');
       });
       refs.forEach((rf) => {
         const sg = rf.segments.filter((q) => q.t0 <= best).pop();

@@ -73,6 +73,20 @@
     return segs;
   }
 
+  // ---- 記録の抜け ----
+  // 最初の記録日から最新の記録日までで、記録が1件もない日（'YYYY-MM-DD' の古い順）。透析休みの記録がある日は抜けではない
+  function missingDates(records) {
+    const have = new Set((records || []).map((r) => r.date).filter((d) => parseISO(d) != null));
+    if (have.size < 2) return [];
+    const ts = Array.from(have).map(parseISO).sort((a, b) => a - b);
+    const out = [];
+    for (let t = ts[0]; t <= ts[ts.length - 1]; t = new Date(new Date(t).getFullYear(), new Date(t).getMonth(), new Date(t).getDate() + 1).getTime()) {
+      const iso = toISO(t);
+      if (!have.has(iso)) out.push(iso);
+    }
+    return out;
+  }
+
   // ---- グラフの目盛り ----
   // きりのよい目盛り（おおよそ count 本）
   function niceTicks(min, max, count) {
@@ -231,7 +245,7 @@
     return master.some((m) => (id && k(m.id) === id) || (!id && k(m.name) === name));
   }
 
-  const api = { DAY, parseISO, toISO, fmtDate, dateFromInput, num, sortedWeights, initialWeightAt, weightSegments, niceTicks, timeTicks, rangeStart, bagLiters, dailyText, pmdaUrl, safeLink, searchDialysates, isExcludedPatient, parseMasterRows, inMaster };
+  const api = { DAY, parseISO, toISO, fmtDate, dateFromInput, num, sortedWeights, initialWeightAt, weightSegments, niceTicks, timeTicks, rangeStart, missingDates, bagLiters, dailyText, pmdaUrl, safeLink, searchDialysates, isExcludedPatient, parseMasterRows, inMaster };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.PdLogic = api;
 })(typeof window !== 'undefined' ? window : globalThis);
