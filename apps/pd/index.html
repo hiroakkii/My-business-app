@@ -110,9 +110,26 @@
           <button type="button" class="gap-toggle" id="gap-toggle" aria-expanded="false"></button>
           <div class="gap-list" id="gap-list" hidden></div>
         </div>
+        <div class="flt-bar no-print">
+          <button type="button" id="flt-toggle" aria-expanded="false">絞り込み ▾</button>
+          <span class="flt-summary" id="flt-summary"></span>
+          <span class="spacer"></span>
+          <span class="hint" id="flt-count"></span>
+          <button type="button" class="small" id="flt-clear" hidden>条件をクリア</button>
+        </div>
+        <div class="flt-panel no-print" id="flt-panel" hidden>
+          <div class="flt-row"><span class="flt-lbl">曜日</span>
+            <span class="flt-wd" id="flt-wd"><button type="button" data-wd="0">日</button><button type="button" data-wd="1">月</button><button type="button" data-wd="2">火</button><button type="button" data-wd="3">水</button><button type="button" data-wd="4">木</button><button type="button" data-wd="5">金</button><button type="button" data-wd="6">土</button></span>
+            <span class="hint">（押した曜日だけ表示。複数選べます）</span></div>
+          <div class="flt-row flt-ranges"><label class="flt-rg">初期排液<span><input data-rg="drain" data-b="min" inputmode="decimal" placeholder="以上"><em>〜</em><input data-rg="drain" data-b="max" inputmode="decimal" placeholder="以下"><small>mL</small></span></label><label class="flt-rg">APD総除水量<span><input data-rg="uf" data-b="min" inputmode="decimal" placeholder="以上"><em>〜</em><input data-rg="uf" data-b="max" inputmode="decimal" placeholder="以下"><small>mL</small></span></label><label class="flt-rg">体重<span><input data-rg="weight" data-b="min" inputmode="decimal" placeholder="以上"><em>〜</em><input data-rg="weight" data-b="max" inputmode="decimal" placeholder="以下"><small>kg</small></span></label><label class="flt-rg">初期体重との差<span><input data-rg="diff" data-b="min" inputmode="decimal" placeholder="以上"><em>〜</em><input data-rg="diff" data-b="max" inputmode="decimal" placeholder="以下"><small>kg</small></span></label><label class="flt-rg">血圧（上）<span><input data-rg="sbp" data-b="min" inputmode="decimal" placeholder="以上"><em>〜</em><input data-rg="sbp" data-b="max" inputmode="decimal" placeholder="以下"><small>mmHg</small></span></label><label class="flt-rg">血圧（下）<span><input data-rg="dbp" data-b="min" inputmode="decimal" placeholder="以上"><em>〜</em><input data-rg="dbp" data-b="max" inputmode="decimal" placeholder="以下"><small>mmHg</small></span></label>
+          </div>
+          <div class="flt-row"><label class="flt-lbl" for="flt-off">透析休み</label>
+            <select id="flt-off"><option value="">すべて表示</option><option value="exclude">透析休みの日を除く</option><option value="only">透析休みの日だけ</option></select>
+            <span class="hint">範囲を入れた項目に値が無い記録（例: 透析休みの日の排液）は表示しません。差は「−0.5」のようにマイナスも入れられます。</span></div>
+        </div>
         <div class="table-wrap">
           <table class="list" id="rec-table">
-            <thead><tr><th>報告日</th><th class="num">初期排液</th><th class="num">APD総除水量</th><th class="num">体重</th><th class="num">初期体重との差</th><th class="num">血圧</th><th>メモ</th><th class="no-print"></th></tr></thead>
+            <thead><tr><th data-sort="date">報告日</th><th class="num" data-sort="drain">初期排液</th><th class="num" data-sort="uf">APD総除水量</th><th class="num" data-sort="weight">体重</th><th class="num" data-sort="diff">初期体重との差</th><th class="num" data-sort="sbp">血圧</th><th>メモ</th><th class="no-print"></th></tr></thead>
             <tbody></tbody>
           </table>
         </div>

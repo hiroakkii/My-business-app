@@ -422,14 +422,79 @@
   });
   $('#rec-cancel').addEventListener('click', () => { resetRecForm(); msg(''); renderRecords(cur()); });
 
-  // 一覧の日付に付ける曜日（土曜は青、日曜は赤）
+  // 一覧の日付に付ける曜日
+  const WD = '日月火水木金土';
   function wdTag(iso) {
-    const d = new Date(P.parseISO(iso)).getDay();
-    return '<span class="wd' + (d === 0 ? ' sun' : d === 6 ? ' sat' : '') + '">（' + '日月火水木金土'[d] + '）</span>';
+    return '<span class="wd">（' + WD[P.weekdayOf(iso)] + '）</span>';
   }
+
+  // ---------- 一覧の並べ替え・絞り込み（画面を開いている間だけ有効。グラフには影響しない） ----------
+  const view = { sortKey: '', sortDir: 1, filter: { wd: [], off: '', ranges: {} } };
+  const RANGE_LABEL = { drain: ['初期排液', 'mL'], uf: ['APD総除水量', 'mL'], weight: ['体重', 'kg'], diff: ['初期体重との差', 'kg'], sbp: ['血圧（上）', 'mmHg'], dbp: ['血圧（下）', 'mmHg'] };
+  function filterSummary() {
+    const f = view.filter, parts = [];
+    if (f.wd.length) parts.push(f.wd.slice().sort().map((d) => WD[d]).join('・') + '曜');
+    Object.keys(RANGE_LABEL).forEach((k) => {
+      const rg = f.ranges[k] || {}, lo = P.num(rg.min), hi = P.num(rg.max);
+      if (lo == null && hi == null) return;
+      const [nm, u] = RANGE_LABEL[k];
+      parts.push(nm + ' ' + (lo != null && hi != null ? lo + '〜' + hi + u : lo != null ? lo + u + '以上' : hi + u + '以下'));
+    });
+    if (f.off) parts.push(f.off === 'only' ? '透析休みだけ' : '透析休みを除く');
+    return parts.join('、');
+  }
+  function renderFilterUi() {
+    const active = P.filterActive(view.filter);
+    $('#flt-summary').textContent = active ? '条件: ' + filterSummary() : '';
+    $('#flt-clear').hidden = !active;
+    $('#flt-toggle').classList.toggle('on', active);
+    $$('#flt-wd button').forEach((b) => b.classList.toggle('on', view.filter.wd.includes(+b.dataset.wd)));
+    $$('#flt-panel input[data-rg]').forEach((i) => i.classList.toggle('on', P.num(i.value) != null));
+    $$('#rec-table th[data-sort]').forEach((th) => {
+      const on = th.dataset.sort === view.sortKey;
+      th.classList.toggle('sort-asc', on && view.sortDir === 1);
+      th.classList.toggle('sort-desc', on && view.sortDir === -1);
+    });
+  }
+  $('#flt-toggle').addEventListener('click', () => {
+    const pnl = $('#flt-panel'); pnl.hidden = !pnl.hidden;
+    $('#flt-toggle').textContent = pnl.hidden ? '絞り込み ▾' : '絞り込み ▴';
+    $('#flt-toggle').setAttribute('aria-expanded', pnl.hidden ? 'false' : 'true');
+  });
+  $('#flt-wd').addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-wd]'); if (!b) return;
+    const d = +b.dataset.wd, wd = view.filter.wd;
+    view.filter.wd = wd.includes(d) ? wd.filter((x) => x !== d) : wd.concat(d);
+    renderRecords(cur());
+  });
+  $('#flt-panel').addEventListener('input', (e) => {
+    const i = e.target.closest('input[data-rg]'); if (!i) return;
+    const k = i.dataset.rg;
+    view.filter.ranges[k] = Object.assign({}, view.filter.ranges[k], { [i.dataset.b]: i.value });
+    renderRecords(cur());
+  });
+  $('#flt-off').addEventListener('change', (e) => { view.filter.off = e.target.value; renderRecords(cur()); });
+  $('#flt-clear').addEventListener('click', () => {
+    view.filter = { wd: [], off: '', ranges: {} };
+    $$('#flt-panel input[data-rg]').forEach((i) => { i.value = ''; });
+    $('#flt-off').value = '';
+    renderRecords(cur());
+  });
+  // 見出しを押すと並べ替え: 1回目 ▲（小さい順・古い順）→ 2回目 ▼ → 3回目 元の並び（新しい日付順）
+  $('#rec-table thead').addEventListener('click', (e) => {
+    const th = e.target.closest('th[data-sort]'); if (!th) return;
+    const k = th.dataset.sort;
+    if (view.sortKey !== k) { view.sortKey = k; view.sortDir = 1; }
+    else if (view.sortDir === 1) view.sortDir = -1;
+    else view.sortKey = '';
+    renderRecords(cur());
+  });
   function renderRecords(p) {
     const editing = recForm.id.value;
-    const rows = p.records.slice().sort((a, b) => b.date.localeCompare(a.date) || String(b.createdAt).localeCompare(String(a.createdAt)));
+    const shown = P.filterRecords(p.records, view.filter, p.initialWeights);
+    const rows = P.sortRecords(shown, view.sortKey, view.sortDir, p.initialWeights);
+    renderFilterUi();
+    $('#flt-count').textContent = P.filterActive(view.filter) ? '表示 ' + rows.length + ' 件 / 全 ' + p.records.length + ' 件' : '全 ' + p.records.length + ' 件';
     $('#rec-table tbody').innerHTML = rows.map((r) => {
       const iw = P.initialWeightAt(p.initialWeights, r.date);
       const diff = r.weight != null && iw ? r.weight - P.num(iw.kg) : null;
@@ -444,7 +509,7 @@
         '<td class="num">' + (r.sbp != null ? fmt(r.sbp, 0) + '/' + fmt(r.dbp, 0) + ' mmHg' : '') + '</td>' +
         '<td>' + esc(r.memo || '') + '</td>' +
         '<td class="no-print"><div class="ops"><button type="button" class="small" data-act="edit">編集</button><button type="button" class="small danger" data-act="del">削除</button></div></td></tr>';
-    }).join('') || '<tr><td colspan="8" class="empty">まだ記録がありません。上の欄に報告の内容を入力してください。</td></tr>';
+    }).join('') || '<tr><td colspan="8" class="empty">' + (p.records.length ? '条件に合う記録はありません。「条件をクリア」で全件を表示します。' : 'まだ記録がありません。上の欄に報告の内容を入力してください。') + '</td></tr>';
   }
   // 記録の抜け: 1行の注意だけ出し、押すと抜けている日付の一覧を開く。日付を押すとその日の入力欄にする
   function renderGaps(p) {

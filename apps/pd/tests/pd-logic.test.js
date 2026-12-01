@@ -151,3 +151,41 @@ test('記録の抜けている日', () => {
   assert.deepStrictEqual(P.missingDates([{ date: '2026-11-25' }]), []);
   assert.deepStrictEqual(P.missingDates([{ date: '2026-11-25' }, { date: '2026-11-26' }]), []);
 });
+
+test('記録の絞り込み', () => {
+  const h = [{ date: '2026-11-01', kg: 60 }];
+  const recs = [
+    { id: 'a', date: '2026-11-23', drain: 1800, uf: 400, weight: 60.5, sbp: 130, dbp: 80 },  // 月
+    { id: 'b', date: '2026-11-24', drain: 2000, uf: -100, weight: 61.2, sbp: 150, dbp: 90 }, // 火
+    { id: 'c', date: '2026-11-25', off: true, weight: 59.8, sbp: 125, dbp: 75 },               // 水（透析休み）
+    { id: 'd', date: '2026-11-30', drain: 1900, uf: 650, weight: 60.0, sbp: 140, dbp: 85 },  // 月
+  ];
+  const ids = (f) => P.filterRecords(recs, f, h).map((r) => r.id);
+  assert.deepStrictEqual(ids({}), ['a', 'b', 'c', 'd']);
+  assert.deepStrictEqual(ids({ wd: [1] }), ['a', 'd']);                       // 月曜だけ
+  assert.deepStrictEqual(ids({ wd: [1, 3] }), ['a', 'c', 'd']);
+  assert.deepStrictEqual(ids({ ranges: { drain: { min: '1850' } } }), ['b', 'd']);  // 休みの日（排液なし）は出ない
+  assert.deepStrictEqual(ids({ ranges: { uf: { max: '0' } } }), ['b']);
+  assert.deepStrictEqual(ids({ ranges: { sbp: { min: 130, max: 140 } } }), ['a', 'd']);
+  assert.deepStrictEqual(ids({ ranges: { diff: { min: '1' } } }), ['b']);         // 初期体重より 1kg 以上増
+  assert.deepStrictEqual(ids({ off: 'only' }), ['c']);
+  assert.deepStrictEqual(ids({ off: 'exclude', wd: [1, 2, 3] }), ['a', 'b', 'd']);
+  assert.strictEqual(P.filterActive({}), false);
+  assert.strictEqual(P.filterActive({ ranges: { weight: { min: '', max: '' } } }), false);
+  assert.strictEqual(P.filterActive({ ranges: { weight: { max: '61' } } }), true);
+});
+
+test('記録の並べ替え', () => {
+  const h = [{ date: '2026-11-01', kg: 60 }];
+  const recs = [
+    { id: 'a', date: '2026-11-23', drain: 1800, weight: 60.5 },
+    { id: 'b', date: '2026-11-24', drain: 2000, weight: 61.2 },
+    { id: 'c', date: '2026-11-25', off: true, weight: 59.8 },
+  ];
+  const ids = (k, d) => P.sortRecords(recs, k, d, h).map((r) => r.id);
+  assert.deepStrictEqual(ids(''), ['c', 'b', 'a']);            // 初期は新しい日付順
+  assert.deepStrictEqual(ids('date', 1), ['a', 'b', 'c']);
+  assert.deepStrictEqual(ids('drain', -1), ['b', 'a', 'c']);   // 値の無い休みの日は最後
+  assert.deepStrictEqual(ids('drain', 1), ['a', 'b', 'c']);
+  assert.deepStrictEqual(ids('diff', 1), ['c', 'a', 'b']);
+});
