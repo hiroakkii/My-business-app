@@ -144,3 +144,10 @@ test('日付の入力欄（年/月/日）', () => {
   assert.strictEqual(P.dateFromInput('12/01/2026', now), null);      // 月/日/年 は受け付けない
   assert.strictEqual(P.dateFromInput('', now), null);
 });
+
+test('記録の抜けている日', () => {
+  const recs = [{ date: '2026-11-25' }, { date: '2026-11-27' }, { date: '2026-11-28', off: true }, { date: '2026-12-02' }, { date: '2026-11-27' }];
+  assert.deepStrictEqual(P.missingDates(recs), ['2026-11-26', '2026-11-29', '2026-11-30', '2026-12-01']);   // 月をまたいでも
+  assert.deepStrictEqual(P.missingDates([{ date: '2026-11-25' }]), []);
+  assert.deepStrictEqual(P.missingDates([{ date: '2026-11-25' }, { date: '2026-11-26' }]), []);
+});

@@ -371,10 +371,24 @@
     recForm.reset();
     recForm.id.value = '';
     setDate(recForm.date, todayISO());
-    recForm.classList.remove('editing');
+    recForm.classList.remove('editing', 'filling');
+    applyOff();
     $('#rec-submit').textContent = '記録を追加';
     $('#rec-cancel').hidden = true;
   }
+  // 透析休み: 初期排液・APD総除水量の欄を使えなくする（体重・血圧はそのまま入力できる）
+  function applyOff() {
+    const on = recForm.off.checked;
+    ['drain', 'uf'].forEach((k) => {
+      const inp = recForm[k];
+      if (on) inp.value = '';
+      inp.disabled = on;
+      inp.placeholder = on ? '透析休み' : (k === 'drain' ? '例: 1850' : '例: 650');
+    });
+    recForm.off.closest('label').classList.toggle('on', on);
+  }
+  recForm.off.addEventListener('change', applyOff);
+
   function msg(text, err) {
     const m = $('#rec-msg'); m.textContent = text; m.classList.toggle('err', !!err);
   }
@@ -387,10 +401,12 @@
     const vals = { drain: P.num(f.drain.value), uf: P.num(f.uf.value), weight: P.num(f.weight.value), sbp: P.num(f.sbp.value), dbp: P.num(f.dbp.value) };
     const bad = ['drain', 'uf', 'weight', 'sbp', 'dbp'].filter((k) => f[k].value.trim() !== '' && vals[k] == null);
     if (bad.length) { msg('数字で入力してください: ' + bad.map((k) => ({ drain: '初期排液', uf: 'APD総除水量', weight: '体重', sbp: '血圧（上）', dbp: '血圧（下）' }[k])).join('・'), true); return; }
-    if (Object.values(vals).every((v) => v == null) && !f.memo.value.trim()) { msg('初期排液・APD総除水量・体重・血圧のどれかを入力してください。', true); return; }
+    const off = f.off.checked;
+    if (off) { vals.drain = null; vals.uf = null; }
+    if (!off && Object.values(vals).every((v) => v == null) && !f.memo.value.trim()) { msg('初期排液・APD総除水量・体重・血圧のどれかを入力するか、「透析休み」にチェックしてください。', true); return; }
     if ((vals.sbp == null) !== (vals.dbp == null)) { msg('血圧は上と下の両方を入力してください。', true); return; }
     if (vals.weight != null && (vals.weight <= 0 || vals.weight > 300)) { msg('体重は kg で入力してください。', true); return; }
-    const rec = Object.assign({ date, memo: f.memo.value.trim() }, vals);
+    const rec = Object.assign({ date, memo: f.memo.value.trim(), off }, vals);
     if (f.id.value) {
       const r = p.records.find((x) => x.id === f.id.value);
       if (r) Object.assign(r, rec, { updatedAt: new Date().toISOString() });
@@ -415,8 +431,9 @@
       const diffTxt = diff == null ? '' : '<span class="' + (diff > 0 ? 'diff-up' : diff < 0 ? 'diff-down' : '') + '">' + (diff > 0 ? '+' : diff < 0 ? '−' : '±') + fmt(Math.abs(diff), 1) + ' kg</span>';
       return '<tr data-id="' + esc(r.id) + '" class="' + (r.id === editing ? 'hl' : '') + '">' +
         '<td>' + esc(P.fmtDate(r.date)) + '</td>' +
-        '<td class="num">' + (r.drain != null ? fmt(r.drain, 0) + ' mL' : '') + '</td>' +
-        '<td class="num">' + (r.uf != null ? fmt(r.uf, 0) + ' mL' : '') + '</td>' +
+        (r.off ? '<td class="off" colspan="2"><span>透析休み</span></td>'
+          : '<td class="num">' + (r.drain != null ? fmt(r.drain, 0) + ' mL' : '') + '</td>' +
+            '<td class="num">' + (r.uf != null ? fmt(r.uf, 0) + ' mL' : '') + '</td>') +
         '<td class="num">' + (r.weight != null ? fmt(r.weight, 1) + ' kg' : '') + '</td>' +
         '<td class="num">' + diffTxt + '</td>' +
         '<td class="num">' + (r.sbp != null ? fmt(r.sbp, 0) + '/' + fmt(r.dbp, 0) + ' mmHg' : '') + '</td>' +
@@ -424,14 +441,40 @@
         '<td class="no-print"><div class="ops"><button type="button" class="small" data-act="edit">編集</button><button type="button" class="small danger" data-act="del">削除</button></div></td></tr>';
     }).join('') || '<tr><td colspan="8" class="empty">まだ記録がありません。上の欄に報告の内容を入力してください。</td></tr>';
   }
+  // 記録の抜け: 1行の注意だけ出し、押すと抜けている日付の一覧を開く。日付を押すとその日の入力欄にする
+  function renderGaps(p) {
+    const gaps = P.missingDates(p.records);
+    const box = $('#gap-box'), list = $('#gap-list'), tg = $('#gap-toggle');
+    box.hidden = !gaps.length;
+    if (!gaps.length) { list.hidden = true; return; }
+    const open = !list.hidden;
+    tg.textContent = '⚠ 記録のない日が ' + gaps.length + ' 日あります（' + (open ? 'クリックで閉じる' : 'クリックで一覧') + '）';
+    tg.setAttribute('aria-expanded', open ? 'true' : 'false');
+    list.innerHTML = '<p class="hint">最初の記録日から最新の記録日までで、記録のない日です。日付を押すと、その日の記録を入力できます（透析を休んだ日は「透析休み」にチェック）。</p>' +
+      gaps.map((d) => '<button type="button" data-gap="' + d + '">' + esc(P.fmtDate(d)) + '（' + '日月火水木金土'[new Date(P.parseISO(d)).getDay()] + '）</button>').join('');
+  }
+  $('#gap-toggle').addEventListener('click', () => { $('#gap-list').hidden = !$('#gap-list').hidden; renderGaps(cur()); });
+  $('#gap-list').addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-gap]'); if (!b) return;
+    resetRecForm();
+    setDate(recForm.date, b.dataset.gap);
+    recForm.classList.add('filling');
+    msg(P.fmtDate(b.dataset.gap) + ' の記録を入力して「記録を追加」を押してください。');
+    recForm.scrollIntoView({ block: 'nearest' });
+    recForm.drain.focus();
+  });
+
   $('#rec-table').addEventListener('click', (e) => {
     const b = e.target.closest('button[data-act]'); const p = cur(); if (!b || !p) return;
     const r = p.records.find((x) => x.id === b.closest('tr').dataset.id); if (!r) return;
     if (b.dataset.act === 'edit') {
       recForm.id.value = r.id;
       setDate(recForm.date, r.date);
+      recForm.off.checked = !!r.off;
+      applyOff();
       ['drain', 'uf', 'weight', 'sbp', 'dbp'].forEach((k) => { recForm[k].value = r[k] == null ? '' : r[k]; });
       recForm.memo.value = r.memo || '';
+      recForm.classList.remove('filling');
       recForm.classList.add('editing');
       $('#rec-submit').textContent = '直した内容を保存';
       $('#rec-cancel').hidden = false;
@@ -461,11 +504,12 @@
     // 初期排液と APD総除水量は量の桁が違うので、別々のグラフにする（除水量の上下が見やすいように）
     // 横軸（期間）は4つのグラフでそろえる
     const span = t0 != null ? { from: t0, to: t1 } : {};
+    const offDays = inRange.filter((r) => r.off).map((r) => P.parseISO(r.date));
     PdCharts.line($('#chart-drain'), Object.assign({
-      label: '初期排液の推移', series: [{ name: '初期排液', color: c1, points: pts('drain') }], unit: 'mL', decimals: 0,
+      label: '初期排液の推移', series: [{ name: '初期排液', color: c1, points: pts('drain') }], unit: 'mL', decimals: 0, offDays,
     }, span));
     PdCharts.line($('#chart-uf'), Object.assign({
-      label: 'APD総除水量の推移', series: [{ name: 'APD総除水量', color: c2, points: pts('uf') }], unit: 'mL', decimals: 0, zero: true,
+      label: 'APD総除水量の推移', series: [{ name: 'APD総除水量', color: c2, points: pts('uf') }], unit: 'mL', decimals: 0, zero: true, offDays,
     }, span));
     const segs = t0 != null ? P.weightSegments(p.initialWeights, t1 - t0 < P.DAY * 2 ? t0 - P.DAY * 3 : t0, t1 - t0 < P.DAY * 2 ? t1 + P.DAY * 3 : t1) : [];
     PdCharts.line($('#chart-weight'), Object.assign({
@@ -518,6 +562,7 @@
     renderInitialWeight(p);
     renderDialysates(p);
     renderRecords(p);
+    renderGaps(p);
     $('#range').value = db.range;
     renderCharts(p);
   }
