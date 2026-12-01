@@ -261,6 +261,9 @@
     $('#dx-results').hidden = true;
     save();
     renderDialysates(p);
+    // 選んだ透析液の「1日の使用量」をすぐ入力できるように
+    const li = $('#dx-list li:last-child');
+    if (li) { li.classList.add('need-daily'); const q = $('input[data-dx="dailyQty"]', li); q.focus(); li.scrollIntoView({ block: 'nearest' }); }
   }
   $('#dx-query').addEventListener('input', renderDxResults);
   $('#dx-query').addEventListener('keydown', (e) => {
@@ -286,6 +289,10 @@
       return '<li data-id="' + esc(d.id) + '">' +
         '<div class="nm">' + esc(d.name) + '</div>' +
         '<div class="meta">' + esc([d.spec, d.maker, d.code ? '薬価基準コード ' + d.code : ''].filter(Boolean).join(' / ')) + '</div>' +
+        '<div class="row daily"><span class="lbl">1日の使用量</span>' +
+          '<input class="qty" data-dx="dailyQty" inputmode="decimal" value="' + esc(d.dailyQty || '') + '" placeholder="例: 4">' +
+          '<select data-dx="dailyUnit">' + DAILY_UNITS.map((u) => '<option' + (u === (d.dailyUnit || '袋') ? ' selected' : '') + '>' + u + '</option>').join('') + '</select>' +
+          '<span class="calc">' + esc(liters(d)) + '</span></div>' +
         '<div class="row">' +
           (url ? '<a class="pmda" href="' + esc(url) + '" target="_blank" rel="noopener noreferrer" title="' + esc(url) + '">添付文書(PMDA)</a>' : '') +
           '<input data-dx="memo" value="' + esc(d.memo) + '" placeholder="使い方のメモ（例: APD 夜間、日中1回）">' +
@@ -294,11 +301,44 @@
         '<div class="row no-print"><input data-dx="link" value="' + esc(d.link) + '" placeholder="リンク（PMDAのページのアドレスを貼り付け。空欄なら自動のリンクを使います）"></div>' +
         '</li>';
     }).join('') || '<li class="empty">透析液はまだ登録されていません。</li>';
+    renderDxSummary(p);
+  }
+  const DAILY_UNITS = ['袋', '回', 'L', 'mL'];
+  // 1日の液量（袋で入れたとき、規格の液量から計算。例: 「＝ 8L」）
+  function liters(d) {
+    const q = P.num(d.dailyQty), L = P.bagLiters(d.spec);
+    return q != null && (d.dailyUnit || '袋') === '袋' && L != null ? '＝ ' + Math.round(q * L * 100) / 100 + 'L' : '';
+  }
+  // 一番下のまとめ: 透析液の種類と1日の使用量
+  function renderDxSummary(p) {
+    const box = $('#dx-summary');
+    if (!p.dialysates.length) { box.innerHTML = ''; return; }
+    let total = 0, counted = 0;
+    const rows = p.dialysates.map((d) => {
+      const t = P.dailyText(d);
+      const q = P.num(d.dailyQty), L = P.bagLiters(d.spec), u = d.dailyUnit || '袋';
+      if (q != null) {
+        if (u === '袋' && L != null) { total += q * L; counted++; }
+        else if (u === 'L') { total += q; counted++; }
+        else if (u === 'mL') { total += q / 1000; counted++; }
+      }
+      return '<tr><td>' + esc(d.name) + '<br><small class="hint">' + esc(d.spec) + '</small></td>' +
+        '<td class="amt' + (t ? '' : ' none') + '">' + esc(t || '未入力') + '</td><td>' + esc(d.memo || '') + '</td></tr>';
+    }).join('');
+    box.innerHTML = '<h3>使用中の透析液と1日の使用量</h3>' +
+      '<table><thead><tr><th>透析液</th><th>1日の使用量</th><th>メモ</th></tr></thead><tbody>' + rows + '</tbody></table>' +
+      (counted ? '<div class="total">1日の液量の合計 ' + Math.round(total * 100) / 100 + 'L' + (counted < p.dialysates.length ? '（使用量が未入力・液量が分からないものを除く）' : '') + '</div>' : '');
   }
   $('#dx-list').addEventListener('input', (e) => {
-    const inp = e.target.closest('input[data-dx]'); const p = cur(); if (!inp || !p) return;
-    const d = p.dialysates.find((x) => x.id === inp.closest('li').dataset.id); if (!d) return;
+    const inp = e.target.closest('[data-dx]'); const p = cur(); if (!inp || !p) return;
+    const li = inp.closest('li');
+    const d = p.dialysates.find((x) => x.id === li.dataset.id); if (!d) return;
     d[inp.dataset.dx] = inp.value.trim();
+    if (inp.dataset.dx === 'dailyQty' || inp.dataset.dx === 'dailyUnit') {
+      $('.daily .calc', li).textContent = liters(d);
+      li.classList.toggle('need-daily', P.num(d.dailyQty) == null);
+    }
+    renderDxSummary(p);
     save();
   });
   $('#dx-list').addEventListener('change', (e) => {
