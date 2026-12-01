@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<!-- 外部への通信を禁止（ブラウザが通信を止めます）。PMDA へのリンクは新しいタブで開くだけで、このページからは通信しません -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'none'; form-action 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>腹膜透析管理</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="app-header no-print">
+  <h1>腹膜透析管理</h1>
+  <span class="hint" id="save-status"></span>
+  <span class="spacer"></span>
+  <button type="button" id="btn-print" disabled>この患者を印刷</button>
+</header>
+
+<div class="layout">
+  <!-- 患者リスト -->
+  <aside class="panel side no-print">
+    <div class="side-head">
+      <b>患者リスト</b><span class="hint" id="patient-count"></span>
+    </div>
+    <div class="master-box">
+      <label class="file-btn">患者マスタ取込（Excel）<input type="file" id="master-file" accept=".xlsx,.xlsm,.xls,.csv" hidden></label>
+      <span class="hint" id="master-status">患者マスタ未取込</span>
+    </div>
+    <form id="add-form" class="add-form" autocomplete="off">
+      <input name="name" placeholder="患者氏名（マスタから候補が出ます）" list="dl-master-name" required>
+      <input name="pid" placeholder="患者ID" list="dl-master-id">
+      <input name="kana" placeholder="ふりがな">
+      <button type="submit" class="primary">＋ 患者を追加</button>
+    </form>
+    <input type="search" id="patient-search" placeholder="氏名・ID・ふりがなで検索" autocomplete="off">
+    <ul id="patient-list" class="patient-list"></ul>
+    <datalist id="dl-master-name"></datalist>
+    <datalist id="dl-master-id"></datalist>
+  </aside>
+
+  <main id="main">
+    <p class="empty-main" id="empty-main">左の「患者リスト」で患者を追加・選択してください。</p>
+
+    <div id="patient-view" hidden>
+      <!-- 印刷用の見出し -->
+      <div class="print-head print-only">
+        <h1>腹膜透析 記録</h1><span id="print-date"></span>
+      </div>
+
+      <!-- 患者 -->
+      <section class="panel">
+        <div class="patient-head">
+          <label class="f">患者氏名<input data-p="name"></label>
+          <label class="f">患者ID<input data-p="pid"></label>
+          <label class="f">ふりがな<input data-p="kana"></label>
+          <label class="f wide">メモ<input data-p="note" placeholder="例: CAPD＋APD 併用"></label>
+          <button type="button" class="danger no-print" id="btn-delete-patient">この患者を削除</button>
+        </div>
+      </section>
+
+      <div class="grid2">
+        <!-- 初期体重 -->
+        <section class="panel">
+          <h2>初期体重</h2>
+          <div id="iw-current"></div>
+          <form id="iw-form" class="inline-form no-print" autocomplete="off">
+            <label class="f">日付<input type="date" name="date" required></label>
+            <label class="f">体重<span class="unit-in"><input name="kg" inputmode="decimal" required placeholder="例: 60.5"><span>kg</span></span></label>
+            <label class="f wide" id="iw-note-label">理由<input name="note" placeholder="例: 入院後に再介入"></label>
+            <div class="form-btns">
+              <button type="submit" class="primary" id="iw-submit">初期体重を登録</button>
+              <button type="button" id="iw-cancel" hidden>やめる</button>
+            </div>
+          </form>
+          <p class="hint" id="iw-hint"></p>
+          <button type="button" id="iw-change" class="no-print" hidden>初期体重を変更（再介入など）</button>
+          <table class="list small" id="iw-history" hidden>
+            <thead><tr><th>適用開始日</th><th>初期体重</th><th>理由</th><th class="no-print"></th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </section>
+
+        <!-- 透析液 -->
+        <section class="panel">
+          <h2>透析液</h2>
+          <div class="dx-search no-print">
+            <input type="search" id="dx-query" placeholder="透析液を検索（例: だいあにーる 2L、ミッドペリック、エクストラニール）" autocomplete="off">
+            <div id="dx-results" class="dx-results" hidden></div>
+          </div>
+          <p class="hint no-print">薬価基準収載の腹膜透析液（<span id="dx-total"></span>品目）から選びます。「添付文書(PMDA)」で PMDA の添付文書のページを新しいタブで開きます。開けない品目は、PMDA で探したページのアドレスを「リンク」欄に貼り付けてください。</p>
+          <ul id="dx-list" class="dx-list"></ul>
+        </section>
+      </div>
+
+      <!-- 報告の記録 -->
+      <section class="panel">
+        <h2>報告の記録</h2>
+        <form id="rec-form" class="rec-form no-print" autocomplete="off">
+          <input type="hidden" name="id">
+          <label class="f">報告日<input type="date" name="date" required></label>
+          <label class="f">初期排液<span class="unit-in"><input name="drain" inputmode="decimal" placeholder="例: 1850"><span>mL</span></span></label>
+          <label class="f">APD総除水量<span class="unit-in"><input name="uf" inputmode="decimal" placeholder="例: 650"><span>mL</span></span></label>
+          <label class="f">体重<span class="unit-in"><input name="weight" inputmode="decimal" placeholder="例: 60.2"><span>kg</span></span></label>
+          <label class="f bp-f">血圧<span class="unit-in bp"><input name="sbp" inputmode="numeric" placeholder="上"><span>/</span><input name="dbp" inputmode="numeric" placeholder="下"><span>mmHg</span></span></label>
+          <label class="f wide">メモ<input name="memo" placeholder="例: むくみあり"></label>
+          <div class="form-btns">
+            <button type="submit" class="primary" id="rec-submit">記録を追加</button>
+            <button type="button" id="rec-cancel" hidden>編集をやめる</button>
+          </div>
+        </form>
+        <p class="rec-msg" id="rec-msg"></p>
+        <div class="table-wrap">
+          <table class="list" id="rec-table">
+            <thead><tr><th>報告日</th><th class="num">初期排液</th><th class="num">APD総除水量</th><th class="num">体重</th><th class="num">初期体重との差</th><th class="num">血圧</th><th>メモ</th><th class="no-print"></th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- グラフ -->
+      <section class="panel charts">
+        <div class="chart-bar">
+          <h2>グラフ</h2>
+          <label class="no-print">期間
+            <select id="range">
+              <option value="all">すべて</option>
+              <option value="1y">直近1年</option>
+              <option value="6m">直近6か月</option>
+              <option value="3m">直近3か月</option>
+              <option value="1m">直近1か月</option>
+            </select>
+          </label>
+        </div>
+        <div class="chart-card">
+          <h3>初期排液 <small>(mL)</small></h3>
+          <div class="chart" id="chart-drain"></div>
+        </div>
+        <div class="chart-card">
+          <h3>APD総除水量 <small>(mL)</small></h3>
+          <div class="chart" id="chart-uf"></div>
+        </div>
+        <div class="chart-card">
+          <h3>体重 <small>(kg)</small></h3>
+          <div class="chart" id="chart-weight"></div>
+        </div>
+        <div class="chart-card">
+          <h3>血圧 <small>(mmHg)</small></h3>
+          <div class="chart" id="chart-bp"></div>
+        </div>
+      </section>
+    </div>
+  </main>
+</div>
+<div id="tip" class="tip" hidden></div>
+
+<script src="vendor/xlsx.full.min.js"></script>
+<script src="dialysate-data.js"></script>
+<script src="pd-logic.js"></script>
+<script src="charts.js"></script>
+<script src="app.js"></script>
+<!-- まとめ版の「患者マスタ一括取込」用（単独で開いたときは何もしません） -->
+<script src="../common/portal-import.js" data-app="pd"></script>
+</body>
+</html>
