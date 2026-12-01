@@ -116,6 +116,21 @@ dialog h2{margin:0 0 6px;font-size:16px}
 dialog textarea{width:100%;height:220px;font:13px/1.5 inherit;border:1px solid var(--line);border-radius:5px;padding:8px;resize:vertical}
 dialog .row{display:flex;gap:8px;align-items:center;margin-top:10px;flex-wrap:wrap}
 #impMsg{font-size:12px;color:var(--ok);margin-top:8px;min-height:1.5em}
+dialog.kegg{width:min(900px,96vw)}
+dialog.kegg textarea#kgText{height:140px}
+dialog.kegg textarea#kgOut{height:110px;font-family:Consolas,monospace}
+.kg-table{margin-top:10px;max-height:40vh;overflow:auto}
+.kg-table table{min-width:0;width:100%;font-size:13px}
+.kg-table td{vertical-align:middle;padding:5px 6px}
+.kg-table td.src{color:var(--sub);max-width:20em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.kg-table td.code{font-family:Consolas,monospace;white-space:nowrap}
+.kg-table tr.ng td{background:#fff6e5}
+.kg-table tr.skip td{color:var(--sub);text-decoration:line-through}
+.kg-table .note{display:block;font-size:11px;color:#8a5200}
+.kg-table select{max-width:26em}
+.kg-out-head{display:flex;gap:10px;align-items:baseline;margin:10px 0 4px}
+a.btnlike{display:inline-block;border:1px solid var(--accent);border-radius:5px;padding:6px 12px;color:var(--accent);text-decoration:none;background:#fff}
+a.btnlike:hover{background:var(--accent-bg)}
 #impMsg.err{color:var(--warn)}
 td.c-calc{padding-top:9px;font-size:13px;line-height:1.4}
 .calc .main{font-weight:600}
@@ -245,6 +260,7 @@ td.c-calc{padding-top:9px;font-size:13px;line-height:1.4}
     <div class="toolbar noprint">
       <button class="primary" id="btnAdd">＋ 薬剤を追加</button>
       <button id="btnImport">Word/テキスト取込</button>
+      <button id="btnKegg" title="服用中の薬剤名から、KEGG MEDICUS の相互作用チェックに貼り付ける薬価基準収載医薬品コード（改行区切り）を作ります">相互作用チェック用コード</button>
       <select id="sortSel" style="width:auto" title="内用薬→外用薬の順に分け、それぞれ1日の服用回数順に並べ替えます">
         <option value="">用法順に並べ替え ▾</option>
         <option value="desc">回数の多い順</option>
@@ -270,6 +286,30 @@ td.c-calc{padding-top:9px;font-size:13px;line-height:1.4}
 </main>
 </td></tr></tbody><tfoot><tr><td><div class="sp"></div></td></tr></tfoot></table>
 </div>
+
+<dialog id="dlgKegg" class="kegg">
+  <h2>相互作用チェック用コード（KEGG MEDICUS）</h2>
+  <div class="foot">服用中の薬剤の一覧を貼り付けると、用法・用量・日数などを除いて薬剤名を判定し、<b>薬価基準収載医薬品コード</b>を改行区切りで作ります。
+    KEGG MEDICUS の医薬品相互作用チェックで「アップロード」を押して出る欄に貼り付けてください。</div>
+  <textarea id="kgText" placeholder="ここに薬剤の一覧を貼り付け（1行=1薬剤。例: アムロジピン錠5mg　1回1錠　1日1回朝食後　28日分）"></textarea>
+  <div class="row">
+    <button id="kgFromPatient">この患者の薬剤一覧から作る</button>
+    <span class="spacer"></span>
+    <button class="primary" id="kgGo">貼り付けた内容からコードを作る</button>
+  </div>
+  <div id="kgTable" class="kg-table"></div>
+  <div id="kgOutWrap" hidden>
+    <div class="kg-out-head"><b>コード（改行区切り）</b><span class="foot" id="kgNote"></span></div>
+    <textarea id="kgOut" readonly></textarea>
+  </div>
+  <div class="row">
+    <span id="kgMsg" class="foot"></span>
+    <span class="spacer"></span>
+    <button class="primary" id="kgCopy" disabled>コードをコピー</button>
+    <a class="btnlike" id="kgOpen" href="https://www.kegg.jp/medicus-bin/select_drug" target="_blank" rel="noopener noreferrer">KEGG MEDICUS を開く</a>
+    <button id="kgClose">閉じる</button>
+  </div>
+</dialog>
 
 <dialog id="dlgImport">
   <h2>Word・テキストから薬剤を取り込み</h2>
@@ -991,6 +1031,96 @@ async function readTextFile(file){
   if(s.includes('�')) s=new TextDecoder('shift_jis').decode(buf);
   return s;
 }
+/* ---------- 相互作用チェック用コード（KEGG MEDICUS に貼り付ける薬価基準収載医薬品コード） ---------- */
+// 薬剤名から候補（商品）を探す。matchDrug と同じ表記ゆれを試す
+function kgCandidates(name){
+  const seen=new Set(), out=[];
+  // 後発品の「〇〇錠5mg「メーカー」」は一般名（例: アムロジピンベシル酸塩5mg錠）で収載されていることがあるので、
+  // 「」を除いた名前と、名前の頭の部分＋含量（例: アムロジピン 5mg）でも探す
+  const plain=name.replace(/[「『][^」』]*[」』]/g,'').replace(/【[^】]*】/g,'').trim();
+  const head=(plain.normalize('NFKC').match(/^[\u30a1-\u30ffー]+|^[\u4e00-\u9fffぁ-ん]+/)||[''])[0].replace(/(?:OD|口腔内崩壊|徐放|腸溶)?(?:錠|カプセル|細粒|顆粒|散|シロップ|ドライシロップ|テープ|パップ|軟膏|クリーム|ゲル|液|注)$/,'');
+  const str=(plain.normalize('NFKC').match(/\d+(?:\.\d+)?\s*(?:mg|g|μg|µg|mL|%)/i)||[''])[0].replace(/\s+/g,'');
+  const vs=[name, name.replace(/(\d)\s*mg(?![a-zA-Z])/g,'$1'), name.replace(/[(（][^)）]*[)）]/g,''), plain];
+  if(head.length>=3&&str) vs.push(head+' '+str);
+  if(head.length>=3) vs.push(head);
+  vs.forEach(v=>{
+    const res=search(v); if(!res) return;
+    res.prods.forEach(p=>{ if(out.length<40&&!seen.has(p.code)){ seen.add(p.code); out.push(p); } });
+  });
+  // 当たりそうな順に並べる: 含量が同じ → 剤形（OD・口腔内崩壊錠かどうか）が同じ → 「メーカー」付きの後発品名なら一般名収載の品目を先に
+  const nn=name.normalize('NFKC');
+  const strRe=str?new RegExp('(?<![\\d.])'+str.replace(/[.%]/g,'\\$&'),'i'):null;
+  const od=/OD|口腔内崩壊/.test(nn), generic=/[「『]/.test(name);
+  const score=p=>{ const t=(p.name+' '+p.spec).normalize('NFKC');
+    return (strRe&&!strRe.test(t)?4:0)+((/OD|口腔内崩壊/.test(t))!==od?2:0)+(generic&&p.maker?1:0); };
+  return out.map((p,i)=>({p,i,s:score(p)})).sort((a,b)=>a.s-b.s||a.i-b.i).slice(0,12).map(x=>x.p);
+}
+let kgRows=[], codeIndex=null;
+function itemByCode(code){
+  if(!codeIndex){ codeIndex=new Map(); items.forEach(it=>codeIndex.set(it.code,it)); }
+  return codeIndex.get(code)||null;
+}
+function kgRow(src,name,code){
+  const p=code?itemByCode(code):matchDrug(name);
+  return {src,name,code:p?p.code:'',cands:p?[]:kgCandidates(name),skip:false};
+}
+function kgRender(){
+  const box=document.getElementById('kgTable');
+  if(!kgRows.length){ box.innerHTML=''; document.getElementById('kgOutWrap').hidden=true; document.getElementById('kgCopy').disabled=true; return; }
+  box.innerHTML='<table><thead><tr><th>貼り付けた内容</th><th>判定した薬剤</th><th>コード</th><th></th></tr></thead><tbody>'+kgRows.map((r,i)=>{
+    const p=r.code?itemByCode(r.code):null;
+    let mid;
+    if(p){
+      // 統一名で収載されている品目（メーカー名が無い）は、KEGG の YJコードと一致しないことがある
+      mid=esc(p.name)+' <span class="foot">'+esc(p.spec)+'</span>'+(p.maker?'':'<span class="note">一般名で収載されている品目のコードです。KEGG で見つからないときは、KEGG の検索欄で商品名を入れてください。</span>');
+    } else {
+      mid='<select data-kg="'+i+'"><option value="">'+(r.cands.length?'候補から選んでください（'+r.cands.length+'件）':'見つかりません')+'</option>'+
+        r.cands.map(c=>'<option value="'+esc(c.code)+'">'+esc(c.name+' / '+c.spec+(c.maker?' / '+c.maker:''))+'</option>').join('')+'</select>';
+    }
+    return '<tr class="'+(r.skip?'skip':!r.code?'ng':'')+'"><td class="src" title="'+esc(r.src)+'">'+esc(r.src)+'</td><td>'+mid+'</td>'+
+      '<td class="code">'+esc(r.code||'')+'</td><td><label style="white-space:nowrap;font-size:12px"><input type="checkbox" data-kgskip="'+i+'"'+(r.skip?' checked':'')+' style="width:auto"> 使わない</label>'+
+      (p&&!r.skip?' <button class="rm" data-kgre="'+i+'" title="候補から選び直す" style="font-size:12px">選び直す</button>':'')+'</td></tr>';
+  }).join('')+'</tbody></table>';
+  const used=kgRows.filter(r=>r.code&&!r.skip), codes=[...new Set(used.map(r=>r.code))];
+  const ng=kgRows.filter(r=>!r.code&&!r.skip).length;
+  document.getElementById('kgOut').value=codes.join('\n');
+  document.getElementById('kgOutWrap').hidden=!codes.length;
+  document.getElementById('kgCopy').disabled=!codes.length;
+  document.getElementById('kgNote').textContent=codes.length+'件'+(codes.length>40?'（KEGG に入れられるのは最大40件です）':'');
+  document.getElementById('kgMsg').textContent=ng?'コードが決まっていない薬剤が '+ng+' 件あります（黄色の行。候補から選ぶか「使わない」にチェック）。':'';
+}
+const kgDlg=document.getElementById('dlgKegg');
+document.getElementById('btnKegg').onclick=()=>{ kgDlg.showModal(); document.getElementById('kgText').focus(); };
+document.getElementById('kgClose').onclick=()=>kgDlg.close();
+document.getElementById('kgGo').onclick=()=>{
+  const lines=document.getElementById('kgText').value.split(/\r?\n/);
+  kgRows=[];
+  lines.forEach(line=>{ const r=parseImportLine(line); if(r) kgRows.push(kgRow(line.trim(),r.name,r.code)); });
+  if(!kgRows.length) document.getElementById('kgMsg').textContent='薬剤名を読み取れませんでした。1行に1薬剤ずつ貼り付けてください。';
+  kgRender();
+};
+document.getElementById('kgFromPatient').onclick=()=>{
+  kgRows=state.rows.filter(r=>r.name&&r.name.trim()).map(r=>kgRow(r.name,r.name,r.code));
+  if(!kgRows.length) document.getElementById('kgMsg').textContent='この患者には薬剤が登録されていません。';
+  kgRender();
+};
+document.getElementById('kgTable').addEventListener('change',e=>{
+  const sel=e.target.closest('select[data-kg]');
+  if(sel){ const r=kgRows[+sel.dataset.kg]; r.code=sel.value; kgRender(); return; }
+  const sk=e.target.closest('input[data-kgskip]');
+  if(sk){ kgRows[+sk.dataset.kgskip].skip=sk.checked; kgRender(); }
+});
+document.getElementById('kgTable').addEventListener('click',e=>{
+  const b=e.target.closest('button[data-kgre]'); if(!b) return;
+  const r=kgRows[+b.dataset.kgre]; r.cands=kgCandidates(r.name); if(!r.cands.length&&r.code) r.cands=[itemByCode(r.code)].filter(Boolean); r.code=''; kgRender();
+});
+document.getElementById('kgCopy').onclick=async()=>{
+  const ta=document.getElementById('kgOut'), text=ta.value; let ok=false;
+  try{ if(navigator.clipboard&&window.isSecureContext){ await navigator.clipboard.writeText(text); ok=true; } }catch(e){ ok=false; }
+  if(!ok){ ta.removeAttribute('readonly'); ta.focus(); ta.select(); try{ ok=document.execCommand('copy'); }catch(e){ ok=false; } ta.setAttribute('readonly',''); }
+  document.getElementById('kgMsg').textContent=ok?'コピーしました。KEGG MEDICUS の「アップロード」の欄に貼り付けてください（Ctrl + V）。':'コピーできませんでした。コードを選んで Ctrl + C でコピーしてください。';
+};
+
 const dlg=document.getElementById('dlgImport'), impMsg=document.getElementById('impMsg'), impText=document.getElementById('impText');
 function impSay(t,err){ impMsg.textContent=t; impMsg.className=err?'err':''; }
 document.getElementById('btnImport').onclick=()=>{ impSay(''); dlg.showModal(); impText.focus(); };
