@@ -130,3 +130,17 @@ test('透析液の1日の使用量', () => {
   assert.strictEqual(P.dailyText({ spec: '1キット', dailyQty: '1', dailyUnit: '袋' }), '1日 1袋');
   assert.strictEqual(P.dailyText({ spec: '2L1袋', dailyQty: '' }), '');
 });
+
+test('日付の入力欄（年/月/日）', () => {
+  const now = P.parseISO('2026-12-01');
+  assert.strictEqual(P.dateFromInput('2026/12/01', now), '2026-12-01');
+  assert.strictEqual(P.dateFromInput('2026/1/5', now), '2026-01-05');
+  assert.strictEqual(P.dateFromInput('2026-01-05', now), '2026-01-05');
+  assert.strictEqual(P.dateFromInput('２０２６／１２／１', now), '2026-12-01');
+  assert.strictEqual(P.dateFromInput('20261201', now), '2026-12-01');
+  assert.strictEqual(P.dateFromInput('2026年12月1日', now), '2026-12-01');
+  assert.strictEqual(P.dateFromInput('11/20', now), '2026-11-20');   // 年を省くと今年
+  assert.strictEqual(P.dateFromInput('2026/02/30', now), null);      // ない日付
+  assert.strictEqual(P.dateFromInput('12/01/2026', now), null);      // 月/日/年 は受け付けない
+  assert.strictEqual(P.dateFromInput('', now), null);
+});

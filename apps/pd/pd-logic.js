@@ -24,6 +24,20 @@
     return d.getFullYear() + '/' + String(d.getMonth() + 1).padStart(2, '0') + '/' + String(d.getDate()).padStart(2, '0');
   }
 
+  // 日付の入力欄の文字 → 'YYYY-MM-DD'。読めなければ null
+  // 2026/12/1・2026-12-01・2026.12.1・20261201・2026年12月1日・12/1（今年）に対応
+  function dateFromInput(s, nowT) {
+    const t = String(s == null ? '' : s).normalize('NFKC').trim().replace(/\s+/g, '');
+    if (!t) return null;
+    let y, m, d, mm;
+    if ((mm = t.match(/^(\d{4})[\/\-.年](\d{1,2})[\/\-.月](\d{1,2})日?$/))) [, y, m, d] = mm;
+    else if ((mm = t.match(/^(\d{4})(\d{2})(\d{2})$/))) [, y, m, d] = mm;
+    else if ((mm = t.match(/^(\d{1,2})[\/\-.月](\d{1,2})日?$/))) { y = new Date(nowT == null ? Date.now() : nowT).getFullYear(); [, m, d] = mm; }
+    else return null;
+    const iso = y + '-' + String(m).padStart(2, '0') + '-' + String(d).padStart(2, '0');
+    return parseISO(iso) == null ? null : iso;
+  }
+
   // 入力欄の数値（全角・カンマ可）。空欄や読めないときは null
   function num(v) {
     const s = String(v == null ? '' : v).normalize('NFKC').replace(/,/g, '').trim();
@@ -217,7 +231,7 @@
     return master.some((m) => (id && k(m.id) === id) || (!id && k(m.name) === name));
   }
 
-  const api = { DAY, parseISO, toISO, fmtDate, num, sortedWeights, initialWeightAt, weightSegments, niceTicks, timeTicks, rangeStart, bagLiters, dailyText, pmdaUrl, safeLink, searchDialysates, isExcludedPatient, parseMasterRows, inMaster };
+  const api = { DAY, parseISO, toISO, fmtDate, dateFromInput, num, sortedWeights, initialWeightAt, weightSegments, niceTicks, timeTicks, rangeStart, bagLiters, dailyText, pmdaUrl, safeLink, searchDialysates, isExcludedPatient, parseMasterRows, inMaster };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.PdLogic = api;
 })(typeof window !== 'undefined' ? window : globalThis);

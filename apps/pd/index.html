@@ -59,7 +59,7 @@
           <h2>初期体重</h2>
           <div id="iw-current"></div>
           <form id="iw-form" class="inline-form no-print" autocomplete="off">
-            <label class="f date-f">日付<input type="date" name="date" required></label>
+            <label class="f date-f">日付<span class="date-in"><input name="date" class="date-text" inputmode="numeric" placeholder="例: 2026/12/01" required><span class="cal-btn" title="カレンダーから選ぶ"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><rect x="1.5" y="2.5" width="13" height="12" rx="2" fill="none" stroke="currentColor"/><path d="M1.5 6h13M5 1v3M11 1v3" stroke="currentColor"/></svg><input type="date" class="cal-native" tabindex="-1" aria-label="カレンダーから選ぶ"></span></span></label>
             <label class="f">体重<span class="unit-in"><input name="kg" inputmode="decimal" required placeholder="例: 60.5"><span>kg</span></span></label>
             <label class="f wide" id="iw-note-label">理由<input name="note" placeholder="例: 入院後に再介入"></label>
             <div class="form-btns">
@@ -93,7 +93,7 @@
         <h2>報告の記録</h2>
         <form id="rec-form" class="rec-form no-print" autocomplete="off">
           <input type="hidden" name="id">
-          <label class="f date-f">報告日<input type="date" name="date" required></label>
+          <label class="f date-f">報告日<span class="date-in"><input name="date" class="date-text" inputmode="numeric" placeholder="例: 2026/12/01" required><span class="cal-btn" title="カレンダーから選ぶ"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><rect x="1.5" y="2.5" width="13" height="12" rx="2" fill="none" stroke="currentColor"/><path d="M1.5 6h13M5 1v3M11 1v3" stroke="currentColor"/></svg><input type="date" class="cal-native" tabindex="-1" aria-label="カレンダーから選ぶ"></span></span></label>
           <label class="f">初期排液<span class="unit-in"><input name="drain" inputmode="decimal" placeholder="例: 1850"><span>mL</span></span></label>
           <label class="f">APD総除水量<span class="unit-in"><input name="uf" inputmode="decimal" placeholder="例: 650"><span>mL</span></span></label>
           <label class="f">体重<span class="unit-in"><input name="weight" inputmode="decimal" placeholder="例: 60.2"><span>kg</span></span></label>
