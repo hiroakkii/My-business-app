@@ -132,6 +132,17 @@
   });
   $('#patient-search').addEventListener('input', renderPatients);
 
+  // 新規患者: ボタンで登録画面を開く
+  $('#btn-new-patient').addEventListener('click', () => {
+    const f = $('#add-form');
+    f.reset();
+    $('#add-hint').textContent = master.list.length
+      ? '患者氏名か患者IDを入力すると患者マスタの候補が出ます。選ぶと残りが自動で入ります。'
+      : '患者マスタを取り込むと、氏名やIDの候補が出るようになります。';
+    $('#add-dialog').showModal();
+    f.name.focus();
+  });
+  $('#add-cancel').addEventListener('click', () => $('#add-dialog').close());
   $('#add-form').addEventListener('submit', (e) => {
     e.preventDefault();
     const f = e.target;
@@ -143,6 +154,7 @@
     db.patients.push(p);
     db.selectedId = p.id;
     f.reset();
+    $('#add-dialog').close();
     save();
     resetRecForm();
     render();

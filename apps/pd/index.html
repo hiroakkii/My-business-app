@@ -26,12 +26,7 @@
       <label class="file-btn">患者マスタ取込（Excel）<input type="file" id="master-file" accept=".xlsx,.xlsm,.xls,.csv" hidden></label>
       <span class="hint" id="master-status">患者マスタ未取込</span>
     </div>
-    <form id="add-form" class="add-form" autocomplete="off">
-      <input name="name" placeholder="患者氏名（マスタから候補が出ます）" list="dl-master-name" required>
-      <input name="pid" placeholder="患者ID" list="dl-master-id">
-      <input name="kana" placeholder="ふりがな">
-      <button type="submit" class="primary">＋ 患者を追加</button>
-    </form>
+    <button type="button" class="primary" id="btn-new-patient">＋ 新規患者</button>
     <input type="search" id="patient-search" placeholder="氏名・ID・ふりがなで検索" autocomplete="off">
     <ul id="patient-list" class="patient-list"></ul>
     <datalist id="dl-master-name"></datalist>
@@ -39,7 +34,7 @@
   </aside>
 
   <main id="main">
-    <p class="empty-main" id="empty-main">左の「患者リスト」で患者を追加・選択してください。</p>
+    <p class="empty-main" id="empty-main">左の「＋ 新規患者」で患者を登録するか、患者リストから選んでください。</p>
 
     <div id="patient-view" hidden>
       <!-- 印刷用の見出し -->
@@ -152,6 +147,21 @@
   </main>
 </div>
 <div id="tip" class="tip" hidden></div>
+
+<!-- 新規患者の登録画面 -->
+<dialog id="add-dialog" class="add-dialog no-print">
+  <form id="add-form" autocomplete="off">
+    <h2>新規患者の登録</h2>
+    <p class="hint" id="add-hint"></p>
+    <label class="f"><span>患者氏名 <span class="req">*</span></span><input name="name" list="dl-master-name" required></label>
+    <label class="f">患者ID<input name="pid" list="dl-master-id"></label>
+    <label class="f">ふりがな<input name="kana"></label>
+    <div class="dialog-btns">
+      <button type="button" id="add-cancel">キャンセル</button>
+      <button type="submit" class="primary">登録</button>
+    </div>
+  </form>
+</dialog>
 
 <script src="vendor/xlsx.full.min.js"></script>
 <script src="dialysate-data.js"></script>
