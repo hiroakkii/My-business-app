@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<!-- 外部への通信を禁止（ブラウザが通信を止めます）。KEGG MEDICUS は新しいタブで開くだけで、このページからは何も送りません -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'none'; form-action 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>相互作用チェック用コード</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="app-header">
+  <h1>相互作用チェック用コード</h1>
+  <span class="hint" id="db-meta">薬価データ読込中…</span>
+</header>
+<main>
+  <section class="panel">
+    <h2>1. 服用中の薬剤を貼り付け</h2>
+    <p class="hint">処方の内容などをそのまま貼り付けてください（1行＝1薬剤）。番号・用量・用法・日数（例: 3T、3×1、毎食後、14日間）は除いて、薬剤名だけを使います。
+      貼り付けた内容は保存しません。</p>
+    <textarea id="src" spellcheck="false" placeholder="例:&#10;アムロジピン錠5mg「サワイ」　1回1錠　1日1回　朝食後　28日分&#10;(2) マグミット錠330mg	3T	3×1	毎食後"></textarea>
+    <div class="row">
+      <button type="button" class="primary" id="go">薬価基準収載医薬品コードを作る</button>
+      <button type="button" id="clear">消す</button>
+    </div>
+  </section>
+
+  <section class="panel" id="result" hidden>
+    <h2>2. 判定した薬剤を確認</h2>
+    <p class="hint">黄色の行は1つに決まらなかった薬剤です。候補から選ぶか、「名前を変えて探す」に一般名（例: バクロフェン 5mg）を入れてください。使わない行は「使わない」にチェック。</p>
+    <div class="table-wrap">
+      <table class="list" id="rows">
+        <thead><tr><th>貼り付けた内容</th><th>判定した薬剤</th><th>コード</th><th></th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+    <p class="msg" id="msg"></p>
+  </section>
+
+  <section class="panel" id="output" hidden>
+    <h2>3. コードをコピーして KEGG MEDICUS に貼り付け</h2>
+    <p class="hint">KEGG MEDICUS の医薬品相互作用チェックで「アップロード」を押して出る欄（添付文書番号、またはYJコードを改行区切りで入力）に貼り付けます。</p>
+    <div class="out-head"><b>コード（改行区切り）</b><span class="hint" id="out-count"></span></div>
+    <textarea id="out" readonly spellcheck="false"></textarea>
+    <div class="row">
+      <button type="button" class="primary" id="copy">コードをコピー</button>
+      <a class="btnlike" href="https://www.kegg.jp/medicus-bin/select_drug" target="_blank" rel="noopener noreferrer">KEGG MEDICUS を開く</a>
+      <span class="msg" id="copy-msg"></span>
+    </div>
+    <p class="hint note">※ このアプリが作るのは<b>薬価基準収載医薬品コード</b>です。メーカー名のある品目は、ふつう KEGG の YJコードと同じ番号です。
+      「一般名で収載」と表示した品目（後発品などを一般名でまとめたもの）は、実際の商品の YJコードと一致しないことがあります。
+      KEGG で見つからない薬は、KEGG の検索欄で商品名を入れて追加してください。</p>
+  </section>
+</main>
+
+<script src="drug-data.js"></script>
+<script src="kegg-logic.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
