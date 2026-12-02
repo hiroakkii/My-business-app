@@ -78,6 +78,18 @@
         <!-- 透析液 -->
         <section class="panel">
           <h2>透析液</h2>
+          <div class="menu-head">
+            <label class="f date-f">今のメニューの開始日<span class="date-in"><input id="menu-since" class="date-text" inputmode="numeric" placeholder="例: 2026/11/01"><span class="cal-btn" title="カレンダーから選ぶ"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><rect x="1.5" y="2.5" width="13" height="12" rx="2" fill="none" stroke="currentColor"/><path d="M1.5 6h13M5 1v3M11 1v3" stroke="currentColor"/></svg><input type="date" class="cal-native" tabindex="-1" aria-label="カレンダーから選ぶ"></span></span></label>
+            <button type="button" class="no-print" id="menu-change" title="変更前のメニューを期間つきで記録してから、透析液や使用量を変えます">メニューを変更（前のメニューを記録）</button>
+          </div>
+          <div class="menu-changing no-print" id="menu-changing" hidden>
+            <div class="mc-head"><b>メニューを変更しています</b>
+              <label class="f date-f">変更日<span class="date-in"><input id="menu-date" class="date-text" inputmode="numeric" placeholder="例: 2026/12/01"><span class="cal-btn" title="カレンダーから選ぶ"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><rect x="1.5" y="2.5" width="13" height="12" rx="2" fill="none" stroke="currentColor"/><path d="M1.5 6h13M5 1v3M11 1v3" stroke="currentColor"/></svg><input type="date" class="cal-native" tabindex="-1" aria-label="カレンダーから選ぶ"></span></span></label></div>
+            <p class="hint">下の透析液を追加・削除したり、1日の使用量を直したりしてから「変更を確定」を押してください。
+              変更前のメニューは「開始日〜変更日の前日」として記録します。</p>
+            <div class="form-btns"><button type="button" class="primary" id="menu-commit">変更を確定</button><button type="button" id="menu-cancel">やめる（元に戻す）</button></div>
+            <p class="rec-msg err" id="menu-msg"></p>
+          </div>
           <div class="dx-search no-print">
             <input type="search" id="dx-query" placeholder="透析液を検索（例: だいあにーる 2L、ミッドペリック、エクストラニール）" autocomplete="off">
             <div id="dx-results" class="dx-results" hidden></div>
@@ -85,6 +97,10 @@
           <p class="hint no-print">薬価基準収載の腹膜透析液（<span id="dx-total"></span>品目）から選びます。「添付文書(PMDA)」で PMDA の添付文書のページを新しいタブで開きます。開けない品目は、PMDA で探したページのアドレスを「リンク」欄に貼り付けてください。</p>
           <ul id="dx-list" class="dx-list"></ul>
           <div id="dx-summary" class="dx-summary"></div>
+          <div class="menu-hist" id="menu-hist-box" hidden>
+            <button type="button" class="menu-hist-toggle" id="menu-hist-toggle" aria-expanded="false"></button>
+            <div class="menu-hist-list" id="menu-hist" hidden></div>
+          </div>
         </section>
       </div>
 

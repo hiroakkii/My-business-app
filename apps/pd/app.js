@@ -49,7 +49,8 @@
     };
   }
   function normPatient(p) {
-    return Object.assign({ id: uid(), name: '', pid: '', kana: '', note: '', initialWeights: [], dialysates: [], records: [] }, p, {
+    return Object.assign({ id: uid(), name: '', pid: '', kana: '', note: '', initialWeights: [], dialysates: [], records: [], menuSince: '', menuHistory: [] }, p, {
+      menuHistory: Array.isArray(p.menuHistory) ? p.menuHistory : [],
       initialWeights: Array.isArray(p.initialWeights) ? p.initialWeights : [],
       dialysates: Array.isArray(p.dialysates) ? p.dialysates : [],
       records: Array.isArray(p.records) ? p.records : [],
@@ -142,6 +143,10 @@
   $('#patient-list').addEventListener('click', (e) => {
     const li = e.target.closest('li[data-id]');
     if (!li) return;
+    if (menuEdit && li.dataset.id !== db.selectedId) {
+      if (!confirm('透析液のメニューの変更が確定されていません。\n「OK」で変更をやめて（元のメニューに戻して）ほかの患者に移ります。')) return;
+      cancelMenuEdit();
+    }
     db.selectedId = li.dataset.id;
     save();
     resetRecForm();
@@ -275,6 +280,7 @@
     const p = cur(); if (!p || !d) return;
     if (p.dialysates.some((x) => x.code === d.code) && !confirm('「' + d.name + ' ' + d.spec + '」はすでに登録されています。もう1つ追加しますか？')) return;
     p.dialysates.push({ id: uid(), code: d.code, name: d.name, spec: d.spec, maker: d.maker, link: '', memo: '' });
+    if (!p.menuSince && !menuEdit) p.menuSince = todayISO();   // 最初のメニューの開始日（直せます）
     $('#dx-query').value = '';
     $('#dx-results').hidden = true;
     save();
@@ -320,7 +326,90 @@
         '</li>';
     }).join('') || '<li class="empty">透析液はまだ登録されていません。</li>';
     renderDxSummary(p);
+    renderMenu(p);
   }
+
+  // ---------- 透析液のメニューの変更と履歴 ----------
+  // 変更中: { pid: 患者, snap: 変更前のメニュー }。確定すると前のメニューを「開始日〜変更日の前日」として記録する
+  let menuEdit = null;
+  function menuItemText(x) {
+    return x.name + ' ' + x.spec;
+  }
+  function renderMenu(p) {
+    const since = $('#menu-since');
+    if (document.activeElement !== since) setDate(since, p.menuSince || '');
+    const editing = !!(menuEdit && menuEdit.pid === p.id);
+    $('#menu-changing').hidden = !editing;
+    $('#menu-change').hidden = editing || !p.dialysates.length;
+    $('#dx-list').classList.toggle('changing', editing);
+    // 過去のメニュー（ふだんは閉じておく）
+    const hist = p.menuHistory.slice().sort((a, b) => String(b.to).localeCompare(String(a.to)));
+    const box = $('#menu-hist-box'), list = $('#menu-hist'), tg = $('#menu-hist-toggle');
+    box.hidden = !hist.length;
+    if (!hist.length) { list.hidden = true; return; }
+    tg.textContent = '過去のメニュー（' + hist.length + '件）' + (list.hidden ? ' ▾' : ' ▴');
+    tg.setAttribute('aria-expanded', list.hidden ? 'false' : 'true');
+    list.innerHTML = hist.map((h) => {
+      const days = P.spanDays(h.from, h.to);
+      return '<div class="mh"><div class="mh-head"><span class="mh-period">' + esc(h.from ? P.fmtDate(h.from) : '（開始日不明）') + ' 〜 ' + esc(P.fmtDate(h.to)) + '</span>' +
+        (days ? '<span class="hint">（' + days + '日間）</span>' : '') + '<span class="spacer"></span>' +
+        '<button type="button" class="small danger no-print" data-mh-del="' + esc(h.id) + '">この記録を削除</button></div>' +
+        '<ul>' + (h.items.length ? h.items.map((x) => '<li>' + esc(menuItemText(x)) + '<span class="amt">' + esc(P.dailyText(x) || '1日の使用量 未入力') + '</span>' +
+          (x.memo ? ' <span class="hint">' + esc(x.memo) + '</span>' : '') + '</li>').join('') : '<li class="hint">透析液なし</li>') + '</ul></div>';
+    }).join('');
+  }
+  $('#menu-since').addEventListener('change', () => {
+    const p = cur(); if (!p) return;
+    const iso = getDate($('#menu-since'));
+    if ($('#menu-since').value.trim() && !iso) return;   // 読めない日付（欄が赤くなる）
+    const lastTo = p.menuHistory.map((h) => h.to).sort().pop();
+    if (iso && lastTo && iso <= lastTo && !confirm('開始日が、過去のメニューの終わり（' + P.fmtDate(lastTo) + '）以前になっています。よろしいですか？')) { setDate($('#menu-since'), p.menuSince); return; }
+    p.menuSince = iso || '';
+    save();
+  });
+  $('#menu-change').addEventListener('click', () => {
+    const p = cur(); if (!p) return;
+    menuEdit = { pid: p.id, snap: JSON.parse(JSON.stringify(p.dialysates)) };
+    setDate($('#menu-date'), todayISO());
+    $('#menu-msg').textContent = '';
+    renderMenu(p);
+    $('#dx-query').focus();
+  });
+  function cancelMenuEdit() {
+    const p = db.patients.find((x) => menuEdit && x.id === menuEdit.pid);
+    if (p) p.dialysates = menuEdit.snap;
+    menuEdit = null;
+    save();
+  }
+  $('#menu-cancel').addEventListener('click', () => {
+    cancelMenuEdit();
+    const p = cur(); if (p) renderDialysates(p);
+  });
+  $('#menu-commit').addEventListener('click', () => {
+    const p = cur(); if (!p || !menuEdit) return;
+    const date = getDate($('#menu-date'));
+    const m = $('#menu-msg');
+    if (!date) { m.textContent = '変更日を「2026/12/01」のように 年/月/日 で入力してください。'; return; }
+    if (p.menuSince && date <= p.menuSince) { m.textContent = '変更日は、今のメニューの開始日（' + P.fmtDate(p.menuSince) + '）より後の日付にしてください。'; return; }
+    if (P.sameMenu(menuEdit.snap, p.dialysates)) { m.textContent = 'メニューが変わっていません。透析液や1日の使用量を変えてから確定してください（やめる場合は「やめる」）。'; return; }
+    p.menuHistory.push({ id: uid(), from: p.menuSince || '', to: P.dayBefore(date), items: P.menuItems(menuEdit.snap), recordedAt: new Date().toISOString() });
+    p.menuSince = date;
+    menuEdit = null;
+    save();
+    renderDialysates(p);
+  });
+  $('#menu-hist-toggle').addEventListener('click', () => {
+    $('#menu-hist').hidden = !$('#menu-hist').hidden;
+    const p = cur(); if (p) renderMenu(p);
+  });
+  $('#menu-hist').addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-mh-del]'); const p = cur(); if (!b || !p) return;
+    const h = p.menuHistory.find((x) => x.id === b.dataset.mhDel); if (!h) return;
+    if (!confirm((h.from ? P.fmtDate(h.from) : '（開始日不明）') + ' 〜 ' + P.fmtDate(h.to) + ' のメニューの記録を削除しますか？')) return;
+    p.menuHistory = p.menuHistory.filter((x) => x !== h);
+    save();
+    renderMenu(p);
+  });
   const DAILY_UNITS = ['袋', '回', 'L', 'mL'];
   // 1日の液量（袋で入れたとき、規格の液量から計算。例: 「＝ 8L」）
   function liters(d) {

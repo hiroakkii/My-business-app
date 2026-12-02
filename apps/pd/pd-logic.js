@@ -218,6 +218,29 @@
     return '1日 ' + q + unit + (total != null ? '（' + total + 'L）' : '');
   }
 
+  // ---- 透析液のメニューの履歴 ----
+  // 前の日（'YYYY-MM-DD'）
+  function dayBefore(iso) {
+    const t = parseISO(iso);
+    if (t == null) return '';
+    const d = new Date(t);
+    return toISO(new Date(d.getFullYear(), d.getMonth(), d.getDate() - 1).getTime());
+  }
+  // 期間の日数（両端を含む）。どちらか不明なら null
+  function spanDays(from, to) {
+    const a = parseISO(from), b = parseISO(to);
+    return a == null || b == null ? null : Math.round((b - a) / DAY) + 1;
+  }
+  // 記録用にメニューの中身だけを写す
+  function menuItems(dialysates) {
+    return (dialysates || []).map((d) => ({ code: d.code || '', name: d.name || '', spec: d.spec || '', dailyQty: d.dailyQty || '', dailyUnit: d.dailyUnit || '袋', memo: d.memo || '' }));
+  }
+  // 2つのメニューが同じか（並び順は問わない。リンクは比べない）
+  function sameMenu(a, b) {
+    const key = (list) => menuItems(list).map((x) => [x.code, x.name, x.spec, x.dailyQty, x.dailyUnit, x.memo].join('|')).sort().join('#');
+    return key(a) === key(b);
+  }
+
   // 貼り付けたリンクが PMDA のものか（http/https 以外は使わない）
   function safeLink(url) {
     const s = String(url || '').trim();
@@ -296,7 +319,7 @@
     return master.some((m) => (id && k(m.id) === id) || (!id && k(m.name) === name));
   }
 
-  const api = { DAY, parseISO, toISO, fmtDate, dateFromInput, num, sortedWeights, initialWeightAt, weightSegments, niceTicks, timeTicks, rangeStart, missingDates, filterRecords, filterActive, sortRecords, weekdayOf, bagLiters, dailyText, pmdaUrl, safeLink, searchDialysates, isExcludedPatient, parseMasterRows, inMaster };
+  const api = { DAY, parseISO, toISO, fmtDate, dateFromInput, num, sortedWeights, initialWeightAt, weightSegments, niceTicks, timeTicks, rangeStart, dayBefore, spanDays, menuItems, sameMenu, missingDates, filterRecords, filterActive, sortRecords, weekdayOf, bagLiters, dailyText, pmdaUrl, safeLink, searchDialysates, isExcludedPatient, parseMasterRows, inMaster };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.PdLogic = api;
 })(typeof window !== 'undefined' ? window : globalThis);

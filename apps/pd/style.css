@@ -157,6 +157,20 @@ table.list tr.hl td { background: #fff8e8; }
 .dx-list .daily select { width: auto; }
 .dx-list .daily .calc { color: var(--muted); font-size: 13px; white-space: nowrap; }
 .dx-list li.need-daily .daily { outline: 2px solid #f0d9a8; background: #fff8e8; }
+.menu-head { display: flex; align-items: flex-end; gap: 10px; flex-wrap: wrap; margin-bottom: 8px; }
+.menu-head label.f.date-f { width: 13em; }
+.menu-changing { border: 2px solid #f0d9a8; background: #fff8e8; border-radius: 6px; padding: 8px 10px; margin-bottom: 8px; }
+.menu-changing .mc-head { display: flex; align-items: flex-end; gap: 12px; flex-wrap: wrap; }
+.menu-changing label.f.date-f { width: 11.5em; }
+.dx-list.changing li { border-color: #e0b866; }
+.menu-hist { margin-top: 10px; }
+.menu-hist-toggle { font-size: 13px; }
+.menu-hist-list { margin-top: 6px; display: flex; flex-direction: column; gap: 6px; }
+.menu-hist-list .mh { border: 1px solid var(--line); border-radius: 6px; padding: 6px 10px; background: #fafbfc; }
+.menu-hist-list .mh-head { display: flex; align-items: center; gap: 8px; }
+.menu-hist-list .mh-period { font-weight: bold; font-variant-numeric: tabular-nums; }
+.menu-hist-list ul { margin: 4px 0 0; padding-left: 1.2em; font-size: 13px; }
+.menu-hist-list .amt { font-weight: bold; margin-left: 6px; }
 .dx-summary { margin-top: 12px; border-top: 2px solid var(--line); padding-top: 8px; }
 .dx-summary h3 { margin-bottom: 4px; }
 .dx-summary table { width: 100%; border-collapse: collapse; font-size: 13px; }

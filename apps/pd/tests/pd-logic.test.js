@@ -189,3 +189,18 @@ test('記録の並べ替え', () => {
   assert.deepStrictEqual(ids('drain', 1), ['a', 'b', 'c']);
   assert.deepStrictEqual(ids('diff', 1), ['c', 'a', 'b']);
 });
+
+test('透析液のメニューの履歴に使う計算', () => {
+  assert.strictEqual(P.dayBefore('2026-12-01'), '2026-11-30');
+  assert.strictEqual(P.dayBefore('2026-03-01'), '2026-02-28');
+  assert.strictEqual(P.dayBefore(''), '');
+  assert.strictEqual(P.spanDays('2026-11-01', '2026-11-30'), 30);
+  assert.strictEqual(P.spanDays('', '2026-11-30'), null);
+  const a = [{ id: 'x', code: 'C1', name: '透析液A', spec: '2L1袋', dailyQty: '3', dailyUnit: '袋', memo: '', link: 'https://example' }, { code: 'C2', name: '透析液B', spec: '2L1袋', dailyQty: '1' }];
+  const items = P.menuItems(a);
+  assert.deepStrictEqual(Object.keys(items[0]).sort(), ['code', 'dailyQty', 'dailyUnit', 'memo', 'name', 'spec']);   // リンクなどは写さない
+  assert.strictEqual(items[1].dailyUnit, '袋');
+  assert.strictEqual(P.sameMenu(a, [a[1], a[0]]), true);                                    // 並び順は問わない
+  assert.strictEqual(P.sameMenu(a, [a[0], Object.assign({}, a[1], { dailyQty: '2' })]), false); // 使用量が違う
+  assert.strictEqual(P.sameMenu(a, [a[0]]), false);
+});
