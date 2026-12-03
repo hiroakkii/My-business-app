@@ -14,6 +14,8 @@
 ## 構成
 
 - `index.html` … まとめ画面。上部タブで各アプリを iframe で切り替える。
+  - タブの一番左の「アプリ一覧」: 全アプリを開く・「タブに表示」の切り替え（`businessApp.portal.hiddenTabs`。保存が無いときは
+    `DEFAULT_HIDDEN`＝画像編集だけ隠す）・「別のタブで開く」。隠したアプリを開いている間は点線のタブで一時表示
   - タブのドラッグ並べ替え（`businessApp.portal.tabOrder` に保存）、最後に開いたタブの記憶
   - **患者マスタ一括取込**: 1つの Excel を各アプリの取込欄に渡し、確認画面の OK まで自動で進める
   - **バックアップ・データ削除**: 全アプリのブラウザ内データ（localStorage・IndexedDB）を1ファイルに一括バックアップ
@@ -30,6 +32,7 @@
 | 持参薬管理 | `apps/jisan` | hiroakkii/Medication-Reconciliation（`main`） |
 | 腹膜透析管理 | `apps/pd` | **なし（このリポジトリが原本）** |
 | 相互作用チェック | `apps/kegg` | **なし（このリポジトリが原本）** |
+| 画像編集 | `apps/image-edit` | hiroakkii/image-editing（`claude/keen-gauss-596ymk`。既定ブランチ） |
 
 - `apps/common/portal-import.js` … 一括取込・一括バックアップの記録用。各アプリの最後で読み込む（単独で開いたときは何もしない）。
 - `apps/vaccine/portal-fs-bridge.js` … タブの中でワクチン接種管理の保存先フォルダを使うための補助。
@@ -48,6 +51,7 @@
   - ワクチン: localStorage `vaccineKanri.*`、IndexedDB `vaccineKanri.fs`（保存先フォルダの記録。バックアップ対象外）
   - 持参薬: localStorage `jisan-yaku-*`、IndexedDB `jisan-yaku-db`
   - 腹膜透析: localStorage `pdKanri.v1`（患者・記録）、`pdKanri.master`（患者マスタ。追加時の候補）
+  - 画像編集: localStorage `mosaic-*`（設定・吹き出しの登録）、IndexedDB `image-edit`（フォルダの記録。バックアップ対象外）
 - 一括復元・削除は IndexedDB を**削除せず中身だけ入れ替える**（アプリが開いたままでも待たされないように）。
   持参薬管理・ワクチン接種管理は `onversionchange` で接続を閉じて譲る。
 - 全アプリに Content-Security-Policy あり。外部通信は訪問リスト印刷の国土地理院
@@ -107,6 +111,9 @@
   から選ぶか、一般名で探し直す（商品名が薬価データに無い統一名収載品があるため）。`drug-data.js` は `tools/build_drug_data.py`
   で持参薬の薬価データから生成。一般名収載のコードは KEGG の YJコードと一致しないことがある旨を表示。KEGG には確認環境から接続できず未確認。
   テスト `node --test apps/kegg/tests/kegg-logic.test.js`。
+- 画像編集（hiroakkii/image-editing をそのまま取り込み。患者マスタ取込なし `noImport`）: まとめ版で変えたのは
+  CSP の追加と、タブの中（`window.self !== window.top`）ではフォルダの指定・保存先フォルダを使わない（`canPickFolder`）ことだけ。
+  タブの中では「開く」は通常のファイル選択、保存はダウンロード。フォルダ機能は「アプリ一覧」の「別のタブで開く」で使える。
 - ワクチン接種管理: 絞り込みに「チェックマーク患者」（並び: すべて／予定日を過ぎた未接種／未接種（キャンセル除く）／
   接種予定日が未定／チェックマーク患者／接種済／キャンセル。「本日接種予定」は削除）、一括バックアップ後は「未保存」警告を出さない。
 

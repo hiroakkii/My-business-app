@@ -1,0 +1,337 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <!-- 外部への通信を禁止（業務アプリまとめ版で追加。画像はこのパソコンの中だけで処理します） -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' data: blob:; media-src 'self' blob:; worker-src 'self'; manifest-src 'self'; form-action 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <meta name="theme-color" content="#ffffff">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="画像編集">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/icon-180.png">
+  <title>画像編集</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="topbar">
+    <button id="openBtn" class="btn open" type="button" aria-label="画像を開く">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7.5A2.5 2.5 0 0 1 5.5 5H10l2 2h6.5A2.5 2.5 0 0 1 21 9.5v7a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 16.5z"/><path d="M12 10.5v5M9.5 13h5"/></svg><span class="lbl">開く</span>
+    </button>
+    <button id="openDirBtn" class="icon" type="button" title="最初に開くフォルダ" aria-label="最初に開くフォルダの設定" hidden>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7.5A2.5 2.5 0 0 1 5.5 5H10l2 2h6.5A2.5 2.5 0 0 1 21 9.5v7a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 16.5z"/><path d="m12 9.6.9 1.9 2 .3-1.5 1.4.4 2-1.8-1-1.8 1 .4-2-1.5-1.4 2-.3z"/></svg>
+    </button>
+    <button id="fileInfoBtn" class="fileinfo" type="button" aria-expanded="false" aria-controls="strip" disabled>
+      <span id="fileName" class="filename">画像未選択</span>
+      <span class="filemeta"><span id="fileCount" class="filecount" hidden></span><span id="fileMeta"></span></span>
+    </button>
+    <button id="undoBtn" class="icon" type="button" aria-label="元に戻す" title="元に戻す" disabled>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>
+    </button>
+    <button id="redoBtn" class="icon" type="button" aria-label="やり直す" title="やり直す" disabled>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 14 5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/></svg>
+    </button>
+    <button id="saveBtn" class="btn accent" type="button" disabled>保存</button>
+    <input type="file" id="fileInput" multiple accept="image/*,.png,.jpg,.jpeg,.heic,.heif,.webp" hidden>
+  </header>
+
+  <main id="stage" class="stage">
+    <canvas id="view"></canvas>
+    <div id="empty" class="empty">
+      <p class="empty-title">「開く」から画像を選択</p>
+      <p class="empty-sub">写真ライブラリ・ファイルのどちらからでも開けます。<br>画像はこの端末の中だけで処理され、外部に送信されません。</p>
+    </div>
+    <button id="edgePrev" class="edge-nav prev" type="button" aria-label="前の画像" hidden>
+      <span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></span>
+    </button>
+    <button id="edgeNext" class="edge-nav next" type="button" aria-label="次の画像" hidden>
+      <span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></span>
+    </button>
+    <div class="zoomctl" id="zoomCtl" hidden>
+      <button id="fitBtn" type="button">全体</button>
+      <span id="zoomLabel">100%</span>
+      <button id="oneBtn" type="button">等倍</button>
+    </div>
+  <section class="strip" id="strip" aria-label="読み込んだ画像の一覧" hidden>
+      <div class="strip-head">
+        <span id="stripCount" class="strip-count">1 / 1</span>
+        <div class="meter-wrap" title="読み込める量（枚数・合計サイズ）">
+          <div class="meter" id="meter"><div id="meterBar"></div></div>
+          <span id="meterText" class="meter-text"></span>
+        </div>
+        <button id="copyBtn" class="btn small" type="button" disabled>他にも適用</button>
+        <button id="batchBtn" class="btn small accent" type="button" disabled>まとめて保存</button>
+      </div>
+      <div class="strip-row">
+        <button id="prevBtn" class="icon small" type="button" aria-label="前の画像">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
+        </button>
+        <div id="thumbs" class="thumbs"></div>
+        <button id="nextBtn" class="icon small" type="button" aria-label="次の画像">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
+        </button>
+      </div>
+      <div class="strip-foot">
+        <label class="sort">並び順
+          <select id="sortSelect">
+            <option value="name">名前順（1→2→3・a→b→c）</option>
+            <option value="name-desc">名前の逆順</option>
+            <option value="added">選んだ順</option>
+          </select>
+        </label>
+        <button id="removeSavedBtn" class="btn small" type="button" disabled>保存済みを外す</button>
+        <button id="removeAllBtn" class="btn small danger" type="button">すべて外す</button>
+      </div>
+    </section>
+  </main>
+
+
+  <section class="panel" aria-label="編集ツール">
+    <div id="hidePanel" class="subpanel">
+    <div class="tools" id="toolSeg" role="radiogroup" aria-label="範囲の指定方法">
+      <button type="button" data-tool="pan"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 13V5.5a1.5 1.5 0 0 1 3 0V12"/><path d="M11 11.5V4a1.5 1.5 0 0 1 3 0v8"/><path d="M14 6.5a1.5 1.5 0 0 1 3 0V13"/><path d="M17 9a1.5 1.5 0 0 1 3 0v5a7 7 0 0 1-7 7h-1a7 7 0 0 1-5.6-2.8L4 14.5a1.6 1.6 0 0 1 2.4-2L8 14"/></svg>移動</button>
+      <button type="button" data-tool="lasso"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12c0-4 3.5-7 8-7s7 2.5 7 5.5S16.5 16 12 16c-2 0-3.5-.4-4.5-1"/><path d="M7.5 15c-1.5 1.2-1.2 3.5.8 4.2 1.2.4 1.7 1.3 1.2 2.3"/></svg>なぞる</button>
+      <button type="button" data-tool="rect"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="6" width="16" height="12" rx="1.5" stroke-dasharray="3 2.5"/></svg>四角</button>
+      <button type="button" data-tool="ellipse"><svg viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="12" rx="8.5" ry="6" stroke-dasharray="3 2.5"/></svg>楕円</button>
+    </div>
+    <div class="pills" id="effectSeg" role="radiogroup" aria-label="編集の種類">
+      <button type="button" data-effect="mosaic">モザイク</button>
+      <button type="button" data-effect="blur">ぼかし</button>
+      <button type="button" data-effect="fill">塗りつぶし</button>
+    </div>
+    <div class="row" id="strengthRow">
+      <label for="strengthNum" id="strengthLabel">ブロックの大きさ</label>
+      <input type="range" id="strengthRange" aria-labelledby="strengthLabel">
+      <input type="number" id="strengthNum" inputmode="numeric" step="1">
+      <span class="unit">px</span>
+    </div>
+    <div class="row" id="colorRow" hidden>
+      <label for="colorInput">色</label>
+      <div class="swatches">
+        <button type="button" class="swatch" data-color="#000000" style="background:#000" aria-label="黒"></button>
+        <button type="button" class="swatch" data-color="#ffffff" style="background:#fff" aria-label="白"></button>
+        <button type="button" class="swatch" data-color="#808080" style="background:#808080" aria-label="グレー"></button>
+        <input type="color" id="colorInput" value="#000000" aria-label="任意の色">
+      </div>
+    </div>
+    <div class="row actions">
+      <p class="hint" id="hint"></p>
+      <button id="clearSelBtn" class="btn" type="button" disabled>解除</button>
+      <button id="applyBtn" class="btn accent" type="button" disabled>適用</button>
+    </div>
+    </div>
+
+    <div id="cropPanel" class="subpanel" hidden>
+      <div class="crop-size" aria-live="polite">
+        <span class="crop-size-label">トリミング後</span>
+        <b id="cropSize">—</b>
+        <span id="cropOrig" class="crop-orig"></span>
+      </div>
+      <div class="row">
+        <label for="cropW">大きさ</label>
+        <input type="number" id="cropW" inputmode="numeric" min="8" aria-label="幅">
+        <span class="unit">×</span>
+        <input type="number" id="cropH" inputmode="numeric" min="8" aria-label="高さ">
+        <span class="unit">px</span>
+      </div>
+      <div class="pills wrap" id="cropAspect" role="radiogroup" aria-label="比率">
+        <button type="button" data-v="free">自由</button>
+        <button type="button" data-v="orig">元の比率</button>
+        <button type="button" data-v="1:1">1:1</button>
+        <button type="button" data-v="4:3">4:3</button>
+        <button type="button" data-v="3:4">3:4</button>
+        <button type="button" data-v="16:9">16:9</button>
+        <button type="button" data-v="9:16">9:16</button>
+        <button type="button" data-v="4:5">4:5</button>
+      </div>
+      <div class="row actions">
+        <p class="hint" id="cropHint">枠の角・辺をドラッグで大きさを変更、内側で移動、外側をドラッグで新しく囲む</p>
+        <button id="cropResetBtn" class="btn" type="button" disabled>全体に戻す</button>
+      </div>
+    </div>
+
+    <div id="writePanel" class="subpanel" hidden>
+      <div class="tools five" id="addRow">
+        <button type="button" data-add="text"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6V4h14v2M12 4v16M9 20h6"/></svg>文字</button>
+        <button type="button" data-add="bubble"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6.5A2.5 2.5 0 0 1 6.5 4h11A2.5 2.5 0 0 1 20 6.5v7a2.5 2.5 0 0 1-2.5 2.5H10l-5 4v-4.2A2.5 2.5 0 0 1 4 13.5z"/></svg>吹き出し</button>
+        <button type="button" data-add="arrow"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19 19 5M10 5h9v9"/></svg>矢印</button>
+        <button type="button" data-add="frame"><svg viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="12" rx="9" ry="7"/></svg>枠</button>
+        <button type="button" data-add="stamp"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.5 2.9 1-6.1L3.1 9.5l6.1-.9z"/></svg>スタンプ</button>
+      </div>
+      <p class="hint" id="writeHint"></p>
+      <div id="propPanel" class="props" hidden>
+        <div class="subtabs" id="pTabs" data-for="bubble" aria-label="設定の切り替え">
+          <button type="button" data-tab="text">文字</button>
+          <button type="button" data-tab="shape">吹き出しの形・色</button>
+        </div>
+        <textarea id="pText" rows="2" placeholder="文字を入力" data-for="text bubble" data-tab="text"></textarea>
+        <div class="row wrap" data-for="text bubble" data-tab="text">
+          <select id="pFont" aria-label="フォント">
+            <option value="gothic">ゴシック</option>
+            <option value="mincho">明朝</option>
+            <option value="maru">丸ゴシック</option>
+          </select>
+          <label class="mini">サイズ<input type="number" id="pSize" inputmode="numeric" min="4" max="2000"></label>
+          <button type="button" class="tog" id="pBold">太字</button>
+          <button type="button" class="tog" id="pVertical">縦書き</button>
+          <button type="button" class="tog" id="pAlign">中央揃え</button>
+        </div>
+        <div class="row" data-for="text bubble" data-tab="text"><label>文字色</label><div class="pal" data-prop="color"></div></div>
+        <div class="row" data-for="text bubble" data-tab="text"><label>縁取り</label><div class="pal" data-prop="outline" data-none="1"></div></div>
+        <div class="seg small" id="pShape" data-for="bubble" data-tab="shape" aria-label="吹き出しの形">
+          <button type="button" data-v="round">角丸</button>
+          <button type="button" data-v="ellipse">楕円</button>
+          <button type="button" data-v="rect">四角</button>
+          <button type="button" data-v="shout">叫び</button>
+          <button type="button" data-v="thought">思考</button>
+        </div>
+        <div id="shapeDetail" data-for="bubble" data-tab="shape" class="shape-detail">
+          <div class="seg small" id="pStyle" aria-label="形の種類"></div>
+          <div class="row slider"><label id="pNLabel" for="pNNum">トゲの数</label><input type="range" id="pN" aria-labelledby="pNLabel"><input type="number" id="pNNum" inputmode="numeric"></div>
+          <div class="row slider" id="pDepthRow"><label id="pDepthLabel" for="pDepthNum">トゲの長さ</label><input type="range" id="pDepth" aria-labelledby="pDepthLabel"><input type="number" id="pDepthNum" inputmode="numeric"><span class="unit">%</span></div>
+          <div class="row slider"><label for="pIrrNum">不揃いさ</label><input type="range" id="pIrr" min="0" max="100" aria-label="不揃いさ"><input type="number" id="pIrrNum" inputmode="numeric" min="0" max="100"><span class="unit">%</span></div>
+          <button type="button" class="btn" id="pReseed">形を変える（同じ設定で描き直す）</button>
+        </div>
+        <div class="row" data-for="bubble" data-tab="shape"><button type="button" class="btn wide-btn" id="pPresetBtn">吹き出しの登録・呼び出し</button></div>
+        <div class="row" data-for="bubble" data-tab="shape"><label>塗り</label><div class="pal" data-prop="fill"></div></div>
+        <div class="row" data-for="bubble" data-tab="shape"><label>線</label><div class="pal" data-prop="line"></div></div>
+        <div class="row" data-for="bubble" data-tab="shape"><label>線の太さ</label><input type="number" id="pLineWidth" inputmode="numeric" min="0" max="200"><span class="unit">px</span></div>
+        <div class="seg small" id="pFrameShape" data-for="frame" aria-label="枠の形">
+          <button type="button" data-v="rect">四角</button>
+          <button type="button" data-v="round">角丸</button>
+          <button type="button" data-v="ellipse">楕円</button>
+        </div>
+        <div class="row" data-for="arrow frame"><label>色</label><div class="pal" data-prop="color"></div></div>
+        <div class="row" data-for="arrow frame">
+          <label>太さ</label><input type="number" id="pWidth" inputmode="numeric" min="1" max="500"><span class="unit">px</span>
+          <button type="button" class="tog" id="pDouble" data-for="arrow">両矢印</button>
+        </div>
+        <div class="stamps" id="pStamps" data-for="stamp"></div>
+        <div class="row objactions">
+          <button type="button" class="btn" id="pDup">複製</button>
+          <button type="button" class="btn" id="pFront">前面へ</button>
+          <button type="button" class="btn danger" id="pDelete">削除</button>
+          <button type="button" class="btn" id="pDone">選択解除</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <nav class="tabbar" id="modeSeg" role="radiogroup" aria-label="編集メニュー">
+    <button type="button" data-mode="hide">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 12h18M9 5v14M15 5v14"/></svg>隠す
+    </button>
+    <button type="button" data-mode="write">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4l5 5L9 20H4v-5z"/><path d="M13 6l5 5"/></svg>書き込む
+    </button>
+    <button type="button" data-mode="crop">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 2v14a2 2 0 0 0 2 2h14"/><path d="M18 22V8a2 2 0 0 0-2-2H2"/></svg>トリミング
+    </button>
+  </nav>
+
+  <dialog id="saveDlg">
+    <form method="dialog" class="dlg">
+      <h2>保存</h2>
+      <label for="nameInput" class="dlg-label">ファイル名</label>
+      <div class="namefield">
+        <input id="nameInput" type="text" autocomplete="off" autocapitalize="off" spellcheck="false">
+        <span id="extLabel">.png</span>
+      </div>
+      <button type="button" id="resetNameBtn" class="link">元の名前に戻す</button>
+      <ul id="formatNote" class="note"></ul>
+      <button type="button" id="folderSaveBtn" class="btn accent wide" hidden>フォルダに保存</button>
+      <button type="button" id="shareBtn" class="btn accent wide">写真・ファイルに保存（共有メニュー）</button>
+      <button type="button" id="downloadBtn" class="btn wide">ダウンロード</button>
+      <button value="cancel" class="btn ghost wide">閉じる</button>
+    </form>
+  </dialog>
+
+  <dialog id="copyDlg">
+    <form method="dialog" class="dlg">
+      <h2>他の画像にも適用</h2>
+      <p id="copySummary" class="dlg-text"></p>
+      <label class="check"><input type="checkbox" id="copyOps"> 隠す編集（モザイクなど）<span id="copyOpsN"></span></label>
+      <label class="check"><input type="checkbox" id="copyAnnos"> 書き込み（文字・吹き出しなど）<span id="copyAnnosN"></span></label>
+      <label class="check"><input type="checkbox" id="copyCrop"> トリミング<span id="copyCropN"></span></label>
+      <button type="button" id="copyAllBtn" class="link">すべて選択／解除</button>
+      <div id="copyList" class="copy-list"></div>
+      <p class="dlg-text small">同じサイズの画像は最初から選ばれています。適用した後、位置がずれた画像は開いて「元に戻す」で取り消せます。</p>
+      <button type="button" id="copyApplyBtn" class="btn accent wide">適用</button>
+      <button value="cancel" class="btn ghost wide">閉じる</button>
+    </form>
+  </dialog>
+
+  <dialog id="batchDlg">
+    <form method="dialog" class="dlg">
+      <h2>まとめて保存</h2>
+      <p id="batchSummary" class="dlg-text"></p>
+      <label class="check"><input type="checkbox" id="includeUnedited"> 未編集の画像も含めて、全部を一覧の並び順で保存する</label>
+      <label class="check" id="includeSavedRow"><input type="checkbox" id="includeSaved"> 保存済みの画像も含める</label>
+      <div class="progress"><div id="batchProgress"></div></div>
+      <p id="batchStatus" class="dlg-text"></p>
+      <ul class="note">
+        <li>元のファイル名・形式で保存します（PNGは劣化なし、JPEG・HEICは品質95%）</li>
+        <li>メタデータは削除されます</li>
+      </ul>
+      <button type="button" id="batchFolderBtn" class="btn accent wide" hidden>すべてフォルダに保存</button>
+      <button type="button" id="batchShareBtn" class="btn accent wide" disabled>準備中…</button>
+      <button type="button" id="batchDownloadBtn" class="btn wide" disabled>ダウンロード</button>
+      <button value="cancel" class="btn ghost wide">閉じる</button>
+    </form>
+  </dialog>
+
+  <dialog id="presetDlg">
+    <form method="dialog" class="dlg">
+      <h2>吹き出しの登録・呼び出し</h2>
+      <div class="preset-save">
+        <input id="presetName" type="text" autocomplete="off" placeholder="名前（例：叫び・爆発）" aria-label="登録する名前">
+        <button type="button" id="presetSaveBtn" class="btn accent">登録</button>
+      </div>
+      <p class="dlg-text small">選択中の吹き出しの形（種類・トゲやふくらみの数・長さ・不揃いさ）、色、線、文字の書式、大きさを記録します。文字の内容と位置は記録しません。</p>
+      <h3 class="dlg-h3">登録した吹き出し</h3>
+      <div id="presetUser" class="preset-grid"></div>
+      <p id="presetEmpty" class="dlg-text small">まだ登録されていません。</p>
+      <h3 class="dlg-h3">見本（形だけを変えます）</h3>
+      <div id="presetBuiltin" class="preset-grid"></div>
+      <p class="dlg-text small">登録した吹き出しはこの端末のブラウザに保存されます。機種変更などに備えて「書き出し」で保存しておけます。</p>
+      <div class="row">
+        <button type="button" id="presetExportBtn" class="btn">書き出し</button>
+        <button type="button" id="presetImportBtn" class="btn">読み込み</button>
+        <input type="file" id="presetFile" accept="application/json,.json" hidden>
+      </div>
+      <button value="cancel" class="btn ghost wide">閉じる</button>
+    </form>
+  </dialog>
+
+  <dialog id="openDirDlg">
+    <form method="dialog" class="dlg">
+      <h2>フォルダの設定</h2>
+      <h3 class="dlg-h3">最初に開くフォルダ</h3>
+      <p class="dlg-text">「開く」を押したときに、最初に表示するフォルダを指定できます。</p>
+      <p class="dlg-text"><span class="dlg-label">いま指定しているフォルダ</span><br><b id="openDirName">指定なし（前回開いた場所）</b></p>
+      <button type="button" id="openDirPickBtn" class="btn accent wide">フォルダを指定する</button>
+      <button type="button" id="openDirClearBtn" class="btn wide">指定を解除する（前回開いた場所から開く）</button>
+
+      <h3 class="dlg-h3">保存先（保存画面の「フォルダに保存」）</h3>
+      <div class="save-target" role="radiogroup" aria-label="保存先">
+        <label class="check"><input type="radio" name="saveTarget" value="sub"> 開くフォルダの中の「編集済み」フォルダ</label>
+        <label class="check"><input type="radio" name="saveTarget" value="dir"> 別のフォルダ：<b id="saveDirName">未指定</b></label>
+        <button type="button" id="saveDirPickBtn" class="btn small">保存先のフォルダを指定する</button>
+        <label class="check"><input type="radio" name="saveTarget" value="download"> 使わない（これまでどおりダウンロード）</label>
+      </div>
+      <p id="saveTargetNote" class="dlg-text small"></p>
+      <p class="dlg-text small">フォルダを選ぶときや初めて保存するとき、ブラウザに「ファイルの閲覧（編集）を許可しますか」と表示されることがあります。指定はこのブラウザに保存され、画像やフォルダの中身がどこかに送られることはありません。「編集済み」フォルダは、最初に保存するときに自動で作られ、以降はその中に保存されます。</p>
+      <button value="cancel" class="btn ghost wide">閉じる</button>
+    </form>
+  </dialog>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <!-- 通常のスクリプトとして順に読み込む（index.html をファイルとして直接開いても動くように） -->
+  <script src="effects.js"></script>
+  <script src="annotate.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
