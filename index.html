@@ -39,6 +39,25 @@ nav button.tab.dragging{z-index:2;cursor:grabbing;box-shadow:0 4px 14px rgba(0,0
 nav button.tab.dragging[aria-selected="true"]{background:var(--active-bg);color:var(--active-ink)}
 nav.reordering button.tab:not(.dragging){transition:transform .15s ease}
 nav.reordering{cursor:grabbing}
+nav button.tab.temp{border:1px dashed rgba(0,0,0,.25);border-bottom:0}
+nav button.tab[hidden]{display:none}
+nav .appmenu{flex:0 0 auto;align-self:center;margin:0 8px 6px 4px}
+nav .appmenu-btn{border-radius:5px;padding:5px 10px;font-size:13px;border:1px solid rgba(255,255,255,.25);white-space:nowrap}
+nav .appmenu-btn[aria-expanded="true"]{background:var(--tab-hover)}
+nav .appmenu-ico{margin-right:5px}
+.appmenu-panel{position:fixed;z-index:100;width:min(430px,calc(100vw - 16px));max-height:calc(100vh - 80px);overflow:auto;background:#fff;color:#1d2731;
+  border:1px solid #c9d2dc;border-radius:8px;box-shadow:0 10px 30px rgba(0,0,0,.25);padding:6px 0;font-size:14px}
+.appmenu-panel[hidden]{display:none}
+.appmenu-head{padding:4px 12px 8px;font-weight:700;border-bottom:1px solid #e3e8ee;display:flex;flex-direction:column;gap:2px}
+.appmenu-head span{font-weight:400;font-size:12px;color:#66727f}
+.appmenu-row{display:flex;align-items:center;gap:8px;padding:2px 8px 2px 4px}
+.appmenu-row.cur{background:#eef4fb}
+.appmenu-open{flex:1;text-align:left;border:0;background:none;padding:7px 8px;border-radius:5px;font:inherit;color:inherit;cursor:pointer}
+.appmenu-open:hover{background:#e3edf8}
+.appmenu-open small{color:#66727f;margin-left:4px}
+.appmenu-pin{display:flex;align-items:center;gap:4px;font-size:12px;color:#44505c;white-space:nowrap;cursor:pointer}
+.appmenu-win{font-size:12px;color:#1f6fb5;text-decoration:none;white-space:nowrap;padding:3px 6px;border-radius:4px}
+.appmenu-win:hover{background:#e3edf8}
 nav .tools{margin-left:auto;align-self:center;display:flex;gap:8px;margin-bottom:6px;padding-left:12px}
 nav .tools button{border-radius:4px;font-size:12px;padding:4px 12px;white-space:nowrap}
 nav .import{background:var(--accent);color:#fff;font-weight:600}
@@ -112,7 +131,7 @@ nav .reset[hidden]{display:none}
   <h2 id="data-title">バックアップ・データ削除</h2>
   <section>
     <h3>一括バックアップ</h3>
-    <p>6つのアプリのデータ（患者マスタ・登録データ・設定）を1つのファイルに保存します。
+    <p>各アプリのデータ（患者マスタ・登録データ・設定）を1つのファイルに保存します。
       パスワードを入れると暗号化して保存します（<b>忘れると復元できません</b>）。パスワードなしのファイルは誰でも中身を読めるので、保管場所に注意してください。<br>
       ※ 指示書の郵便番号データと、ワクチン接種管理の保存先フォルダの設定は含みません（復元後に設定し直してください）。</p>
     <div class="row">
@@ -171,9 +190,18 @@ nav .reset[hidden]{display:none}
     { id:'vaccine',    label:'ワクチン接種管理',      src:'apps/vaccine/index.html' },
     { id:'jisan',      label:'持参薬管理',           src:'apps/jisan/index.html' },
     { id:'pd',         label:'腹膜透析管理',         src:'apps/pd/index.html' },
-    { id:'kegg',       label:'相互作用チェック',      src:'apps/kegg/index.html', noImport: true }   // 患者マスタ取込・保存データなし
+    { id:'kegg',       label:'相互作用チェック',      src:'apps/kegg/index.html', noImport: true },  // 患者マスタ取込・保存データなし
+    { id:'image-edit', label:'画像編集',             src:'apps/image-edit/index.html', noImport: true }   // hiroakkii/image-editing
   ];
   var LAST_KEY = 'businessApp.portal.lastTab';
+  // タブに表示しないアプリ（「アプリ一覧」から開く）。保存が無いときは、新しく加えたアプリだけをしまっておく
+  var HIDDEN_KEY = 'businessApp.portal.hiddenTabs';
+  var DEFAULT_HIDDEN = ['image-edit'];
+  var hiddenTabs;
+  try { hiddenTabs = JSON.parse(localStorage.getItem(HIDDEN_KEY) || 'null'); } catch(e) {}
+  if (!Array.isArray(hiddenTabs)) hiddenTabs = DEFAULT_HIDDEN.slice();
+  function isHidden(id){ return hiddenTabs.indexOf(id) >= 0; }
+  function saveHidden(){ try { localStorage.setItem(HIDDEN_KEY, JSON.stringify(hiddenTabs)); } catch(e) {} }
   var ORDER_KEY = 'businessApp.portal.tabOrder';
   var DEFAULT_ORDER = APPS.map(function(a){ return a.id; });
   // 保存してある並び順を反映（新しく増えたタブは最後に付ける）
@@ -189,6 +217,63 @@ nav .reset[hidden]{display:none}
   var nav = document.querySelector('nav');
   var box = document.getElementById('frames');
   var tabs = {}, frames = {};
+
+  // ---- アプリ一覧（タブの一番左）: すべてのアプリを開く・タブに表示するかを選ぶ・別のタブで開く ----
+  var menuWrap = document.createElement('div');
+  menuWrap.className = 'appmenu';
+  var menuBtn = document.createElement('button');
+  menuBtn.type = 'button';
+  menuBtn.className = 'appmenu-btn';
+  menuBtn.setAttribute('aria-haspopup', 'true');
+  menuBtn.setAttribute('aria-expanded', 'false');
+  menuBtn.title = 'すべてのアプリ。タブに表示していないアプリもここから開けます';
+  menuBtn.innerHTML = '<span class="appmenu-ico" aria-hidden="true">☰</span>アプリ一覧 ▾';
+  var menuPanel = document.createElement('div');
+  menuPanel.className = 'appmenu-panel';
+  menuPanel.hidden = true;
+  menuWrap.appendChild(menuBtn);
+  document.body.appendChild(menuPanel);
+  nav.appendChild(menuWrap);
+  function renderMenu(){
+    var cur = (APPS.find(function(a){ return tabs[a.id] && tabs[a.id].getAttribute('aria-selected') === 'true'; }) || {}).id;
+    menuPanel.innerHTML = '<div class="appmenu-head">アプリ一覧<span>「タブに表示」を外すと、ここから開くだけになります</span></div>' +
+      APPS.map(function(a){
+        return '<div class="appmenu-row' + (a.id === cur ? ' cur' : '') + '">' +
+          '<button type="button" class="appmenu-open" data-open="' + a.id + '">' + a.label + (a.id === cur ? '<small>（表示中）</small>' : '') + '</button>' +
+          '<label class="appmenu-pin" title="上のタブに表示する"><input type="checkbox" data-pin="' + a.id + '"' + (isHidden(a.id) ? '' : ' checked') + '>タブに表示</label>' +
+          '<a class="appmenu-win" href="' + a.src + '" target="_blank" rel="noopener" title="このアプリだけを新しいブラウザのタブで開きます（フォルダの指定など、タブの中では使えない機能も使えます）">別のタブで開く ↗</a>' +
+          '</div>';
+      }).join('');
+  }
+  function openMenu(){
+    renderMenu();
+    var r = menuBtn.getBoundingClientRect();
+    menuPanel.style.left = Math.max(8, Math.min(r.left, window.innerWidth - 440)) + 'px';
+    menuPanel.style.top = (r.bottom + 4) + 'px';
+    menuPanel.hidden = false;
+    menuBtn.setAttribute('aria-expanded', 'true');
+  }
+  function closeMenu(){ menuPanel.hidden = true; menuBtn.setAttribute('aria-expanded', 'false'); }
+  menuBtn.addEventListener('click', function(){ if (menuPanel.hidden) openMenu(); else closeMenu(); });
+  document.addEventListener('mousedown', function(e){ if (!menuPanel.hidden && !menuPanel.contains(e.target) && !menuWrap.contains(e.target)) closeMenu(); });
+  window.addEventListener('blur', function(){ closeMenu(); });   // タブの中（別の画面）を押したとき
+  document.addEventListener('keydown', function(e){ if (e.key === 'Escape' && !menuPanel.hidden) { closeMenu(); menuBtn.focus(); } });
+  menuPanel.addEventListener('click', function(e){
+    var o = e.target.closest('[data-open]');
+    if (o) { closeMenu(); show(o.getAttribute('data-open')); return; }
+    if (e.target.closest('.appmenu-win')) closeMenu();
+  });
+  menuPanel.addEventListener('change', function(e){
+    var c = e.target.closest('[data-pin]'); if (!c) return;
+    var id = c.getAttribute('data-pin');
+    if (c.checked) hiddenTabs = hiddenTabs.filter(function(x){ return x !== id; });
+    else if (!isHidden(id)) {
+      if (APPS.filter(function(a){ return !isHidden(a.id); }).length <= 1) { c.checked = true; alert('タブには少なくとも1つのアプリを表示してください。'); return; }
+      hiddenTabs.push(id);
+    }
+    saveHidden();
+    applyHidden();
+  });
 
   APPS.forEach(function(app){
     var b = document.createElement('button');
@@ -233,6 +318,15 @@ nav .reset[hidden]{display:none}
   nav.appendChild(tools);
 
   function tabEls(){ return Array.prototype.slice.call(nav.querySelectorAll('button.tab')); }
+  // タブに表示しないアプリは隠す。表示中のアプリだけは一時的に出しておく（点線の枠）
+  function applyHidden(){
+    APPS.forEach(function(a){
+      var sel = tabs[a.id].getAttribute('aria-selected') === 'true';
+      tabs[a.id].hidden = isHidden(a.id) && !sel;
+      tabs[a.id].classList.toggle('temp', isHidden(a.id) && sel);
+      tabs[a.id].title = isHidden(a.id) ? 'タブに表示していないアプリです（「アプリ一覧」から開いています）' : 'ドラッグで並べ替えできます';
+    });
+  }
   function updateReset(){
     resetBtn.hidden = APPS.every(function(a, i){ return a.id === DEFAULT_ORDER[i]; });
   }
@@ -260,7 +354,9 @@ nav .reset[hidden]{display:none}
       saveOrder(); el.focus();
       return;
     }
-    var n = APPS[(i + (left ? APPS.length - 1 : 1)) % APPS.length];
+    var vis = APPS.filter(function(a){ return !tabs[a.id].hidden; });
+    var j = vis.findIndex(function(a){ return tabs[a.id] === document.activeElement; });
+    var n = vis[(j + (left ? vis.length - 1 : 1)) % vis.length];
     show(n.id); tabs[n.id].focus();
   });
 
@@ -286,6 +382,8 @@ nav .reset[hidden]{display:none}
     var el = drag.el, navLeft = nav.getBoundingClientRect().left - nav.scrollLeft;
     var left = x - drag.grab, mid = left + el.offsetWidth / 2;
     var prev = el.previousElementSibling, next = el.nextElementSibling, from;
+    while (prev && prev.hidden) prev = prev.previousElementSibling;   // タブに表示していないアプリは飛ばす
+    while (next && next.hidden) next = next.nextElementSibling;
     if (prev && prev.classList.contains('tab') && mid < navLeft + prev.offsetLeft + prev.offsetWidth / 2) {
       from = prev.getBoundingClientRect().left; nav.insertBefore(el, prev); slide(prev, from);
     } else if (next && next.classList.contains('tab') && mid > navLeft + next.offsetLeft + next.offsetWidth / 2) {
@@ -356,6 +454,8 @@ nav .reset[hidden]{display:none}
       tabs[a.id].tabIndex = on ? 0 : -1;
       if (frames[a.id]) frames[a.id].hidden = !on;
     });
+    applyHidden();
+    if (!menuPanel.hidden) renderMenu();
     document.title = app.label + ' - 業務アプリ';
     try { localStorage.setItem(LAST_KEY, app.id); } catch(e) {}
     if (location.hash !== '#' + app.id) history.replaceState(null, '', '#' + app.id);
@@ -525,6 +625,7 @@ nav .reset[hidden]{display:none}
   // パソコン内のファイルとして開くと、6つのアプリと このページは同じ保存領域を使うので、ここから直接読み書きできる。
   // 同じ PC の別のツールのデータを消さないよう、各アプリが使う名前のものだけを対象にする。
   var DATA_APPS = {
+    'image-edit': { ls: ['mosaic-'],              idb: ['image-edit'] },           // 吹き出しの登録・設定。IndexedDB はフォルダの記録
     'stock':      { ls: ['abx-stock-control-'],   idb: [] },
     'order':      { ls: ['homeTransitionOrder.'], idb: ['homeTransitionOrder'] },  // IndexedDB は郵便番号データ
     'visit-list': { ls: ['visitPatientList.'],    idb: [] },
@@ -533,7 +634,7 @@ nav .reset[hidden]{display:none}
     'pd':         { ls: ['pdKanri.'],             idb: [] }
   };
   // バックアップに入れない IndexedDB（郵便番号データは公開データで読み込み直せる・フォルダの記録はファイルにできない）
-  var IDB_NO_BACKUP = ['homeTransitionOrder', 'vaccineKanri.fs'];
+  var IDB_NO_BACKUP = ['homeTransitionOrder', 'vaccineKanri.fs', 'image-edit'];
   var BACKUP_FORMAT = 'business-app-backup';
   var dataDlg = document.getElementById('data'), dataStatus = document.getElementById('data-status');
   var dataBusy = false;
