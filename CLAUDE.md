@@ -37,6 +37,9 @@
 - `apps/common/portal-import.js` … 一括取込・一括バックアップの記録用。各アプリの最後で読み込む（単独で開いたときは何もしない）。
 - `apps/vaccine/portal-fs-bridge.js` … タブの中でワクチン接種管理の保存先フォルダを使うための補助。
 - `tools/sync_app.py` … `apps/<名前>` の内容を元のリポジトリのチェックアウトへ反映（まとめ版専用の読み込み行は除く）。
+- `tools/update_yakka.py` … 厚労省の「薬価基準収載品目リスト」（.xlsx）から薬価データをまとめて更新する
+  （`python3 tools/update_yakka.py <xlsx> --stock-master`）。持参薬管理の埋め込みデータ・相互作用チェック・腹膜透析管理の透析液・
+  薬剤在庫管理の `master/医薬品マスタ_内用外用.xlsx`（LibreOffice で計算し直す）。現在のデータは 2026/12/04 版。
 - `tools/apply_keep_eol.py` … 元ファイルの行末（CRLF/LF 混在）を保ったまま変更行だけ反映する。
   **持参薬管理の `index.html` は行末が混在しているので、反映にはこちらを使う**（そのままコピーすると全行が差分になる）。
 
