@@ -1,0 +1,222 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<!-- 外部への通信を禁止（ブラウザが通信を止めます） -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'none'; form-action 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>腎機能管理</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="app-header no-print">
+  <h1>腎機能管理</h1>
+  <span class="hint" id="save-status"></span>
+  <span class="spacer"></span>
+  <button type="button" id="btn-formula">計算式</button>
+  <button type="button" id="btn-print" disabled>この患者を印刷</button>
+</header>
+
+<div class="layout">
+  <!-- 患者リスト -->
+  <aside class="panel side no-print">
+    <div class="side-head">
+      <b>患者リスト</b><span class="hint" id="patient-count"></span>
+    </div>
+    <div class="master-box">
+      <label class="file-btn">患者マスタ取込（Excel）<input type="file" id="master-file" accept=".xlsx,.xlsm,.xls,.csv" hidden></label>
+      <span class="hint" id="master-status">患者マスタ未取込</span>
+    </div>
+    <input type="search" id="patient-search" placeholder="氏名・ID・ふりがなで検索" autocomplete="off">
+    <p class="hint" id="search-hint">登録済みの患者を表示しています。検索すると患者マスタの患者も出るので、押すと登録できます。</p>
+    <ul id="patient-list" class="patient-list"></ul>
+    <button type="button" id="btn-new-patient">＋ マスタにない患者を登録</button>
+  </aside>
+
+  <main id="main">
+    <p class="empty-main" id="empty-main">左の検索欄に患者の氏名・IDを入れて、患者マスタから選んでください（患者マスタを取り込むと使えます）。</p>
+
+    <div id="patient-view" hidden>
+      <div class="print-head print-only">
+        <h1>腎機能の記録</h1><span id="print-date"></span>
+      </div>
+
+      <!-- 患者 -->
+      <section class="panel">
+        <div class="patient-head">
+          <label class="f">患者氏名<input data-p="name"></label>
+          <label class="f">患者ID<input data-p="pid"></label>
+          <label class="f">ふりがな<input data-p="kana"></label>
+          <label class="f">生年月日<input data-p="birth" data-kind="date" placeholder="例: 1940/01/02・S15.1.2"></label>
+          <label class="f">性別<select data-p="sex"><option value="">（未入力）</option><option value="M">男性</option><option value="F">女性</option></select></label>
+          <label class="f wide">メモ<input data-p="note"></label>
+          <button type="button" class="danger no-print" id="btn-delete-patient">この患者を削除</button>
+        </div>
+        <p class="hint" id="patient-hint"></p>
+      </section>
+
+      <!-- 最新の結果 -->
+      <section class="panel" id="latest-box"></section>
+
+      <div class="grid2 no-print">
+        <!-- 血液検査 -->
+        <section class="panel">
+          <h2>血液検査</h2>
+          <form id="lab-form" class="rec-form" autocomplete="off">
+            <input type="hidden" name="id">
+            <label class="f date-f">採血日<span class="date-in"><input name="date" class="date-text" inputmode="numeric" placeholder="例: 2026/12/01" required><span class="cal-btn" title="カレンダーから選ぶ"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><rect x="1.5" y="2.5" width="13" height="12" rx="2" fill="none" stroke="currentColor"/><path d="M1.5 6h13M5 1v3M11 1v3" stroke="currentColor"/></svg><input type="date" class="cal-native" tabindex="-1" aria-label="カレンダーから選ぶ"></span></span></label>
+            <label class="f age-f">年齢<span class="unit-in"><input name="age" inputmode="numeric"><span>歳</span></span></label>
+            <label class="f">血清クレアチニン<span class="unit-in"><input name="cr" inputmode="decimal" placeholder="例: 0.85"><span>mg/dL</span></span></label>
+            <label class="f">血清シスタチンC<span class="unit-in"><input name="cys" inputmode="decimal" placeholder="例: 1.10"><span>mg/L</span></span></label>
+            <label class="f wide">メモ<input name="memo"></label>
+            <div class="form-btns">
+              <button type="submit" class="primary" id="lab-submit">検査値を追加</button>
+              <button type="button" id="lab-cancel" hidden>編集をやめる</button>
+            </div>
+          </form>
+          <p class="hint" id="age-hint"></p>
+          <div class="preview" id="lab-preview"></div>
+          <p class="rec-msg" id="lab-msg"></p>
+        </section>
+
+        <!-- 身長・体重 -->
+        <section class="panel">
+          <h2>身長・体重</h2>
+          <form id="body-form" class="rec-form" autocomplete="off">
+            <input type="hidden" name="id">
+            <label class="f date-f">測定日<span class="date-in"><input name="date" class="date-text" inputmode="numeric" placeholder="例: 2026/12/01" required><span class="cal-btn" title="カレンダーから選ぶ"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><rect x="1.5" y="2.5" width="13" height="12" rx="2" fill="none" stroke="currentColor"/><path d="M1.5 6h13M5 1v3M11 1v3" stroke="currentColor"/></svg><input type="date" class="cal-native" tabindex="-1" aria-label="カレンダーから選ぶ"></span></span></label>
+            <label class="f">身長<span class="unit-in"><input name="height" inputmode="decimal" placeholder="例: 158.5"><span>cm</span></span></label>
+            <label class="f">体重<span class="unit-in"><input name="weight" inputmode="decimal" placeholder="例: 52.3"><span>kg</span></span></label>
+            <div class="form-btns">
+              <button type="submit" class="primary" id="body-submit">測定値を追加</button>
+              <button type="button" id="body-cancel" hidden>編集をやめる</button>
+            </div>
+          </form>
+          <p class="hint">採血日と同じ日でなくてもかまいません。計算には、採血日以前で一番新しい測定（無ければ採血日の後で一番近い測定）を使います。身長だけ・体重だけでも登録できます。</p>
+          <p class="rec-msg" id="body-msg"></p>
+          <table class="list small" id="body-table">
+            <thead><tr><th>測定日</th><th class="num">身長</th><th class="num">体重</th><th class="num">BMI</th><th class="num">体表面積</th><th></th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </section>
+      </div>
+
+      <!-- 一覧 -->
+      <section class="panel">
+        <div class="list-bar">
+          <h2>検査結果の一覧</h2>
+          <span class="hint">CCr・体表面積で補正しない eGFR は、使った体重・身長の測定日も表示します。<span class="grade-differ-tag">色付き</span>は eGFRcre と eGFRcys で区分が違う行です。</span>
+        </div>
+        <div class="table-wrap">
+          <table class="list" id="lab-table">
+            <thead>
+              <tr>
+                <th rowspan="2">採血日</th><th rowspan="2" class="num">年齢</th>
+                <th colspan="2" class="grp">検査値</th>
+                <th colspan="3" class="grp">eGFR <small>(mL/min/1.73m²)</small></th>
+                <th colspan="4" class="grp">体格を使う値 <small>(mL/min)</small></th>
+                <th rowspan="2">メモ</th><th rowspan="2" class="no-print"></th>
+              </tr>
+              <tr>
+                <th class="num">Cr <small>mg/dL</small></th><th class="num">シスタチンC <small>mg/L</small></th>
+                <th class="num">eGFRcre</th><th class="num">eGFRcys</th><th>区分（cre／cys）</th>
+                <th class="num">CCr</th><th class="num">eGFRcre<br><small>補正なし</small></th><th class="num">eGFRcys<br><small>補正なし</small></th><th>使った体重・身長</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+        <p class="hint">「R」はラウンドアップ法（Cr が 0.6 未満のとき 0.6 として計算した値）。「補正なし」は eGFR × 体表面積 ÷ 1.73 で、身長と体重があるときに計算します。</p>
+      </section>
+
+      <!-- グラフ -->
+      <section class="panel charts">
+        <div class="chart-bar">
+          <h2>推移のグラフ</h2>
+          <label class="no-print">期間
+            <select id="range">
+              <option value="all">すべて</option>
+              <option value="5y">直近5年</option>
+              <option value="3y">直近3年</option>
+              <option value="1y">直近1年</option>
+              <option value="6m">直近6か月</option>
+              <option value="3m">直近3か月</option>
+            </select>
+          </label>
+        </div>
+        <div class="chart-card">
+          <h3>eGFR <small>(mL/min/1.73m²)</small></h3>
+          <div class="chart" id="chart-egfr"></div>
+        </div>
+        <div class="chart-card" id="card-ind">
+          <h3>体表面積で補正しない eGFR <small>(mL/min)</small></h3>
+          <div class="chart" id="chart-ind"></div>
+        </div>
+        <div class="chart-card">
+          <h3>CCr <small>(mL/min)</small></h3>
+          <div class="chart" id="chart-ccr"></div>
+        </div>
+        <div class="grid2 charts-2">
+          <div class="chart-card">
+            <h3>血清クレアチニン <small>(mg/dL)</small></h3>
+            <div class="chart" id="chart-cr"></div>
+          </div>
+          <div class="chart-card">
+            <h3>血清シスタチンC <small>(mg/L)</small></h3>
+            <div class="chart" id="chart-cys"></div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+</div>
+<div id="tip" class="tip" hidden></div>
+
+<!-- マスタにない患者の登録 -->
+<dialog id="add-dialog" class="add-dialog no-print">
+  <form id="add-form" autocomplete="off">
+    <h2>患者の登録</h2>
+    <p class="hint">患者マスタにいない患者を登録します。マスタにいる患者は、左の検索欄から選ぶと自動で入ります。</p>
+    <label class="f"><span>患者氏名 <span class="req">*</span></span><input name="name" required></label>
+    <label class="f">患者ID<input name="pid"></label>
+    <label class="f">ふりがな<input name="kana"></label>
+    <label class="f">生年月日<input name="birth" placeholder="例: 1940/01/02・S15.1.2"></label>
+    <label class="f">性別<select name="sex"><option value="">（未入力）</option><option value="M">男性</option><option value="F">女性</option></select></label>
+    <div class="dialog-btns">
+      <button type="button" id="add-cancel">キャンセル</button>
+      <button type="submit" class="primary">登録</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- 計算式 -->
+<dialog id="formula-dialog" class="add-dialog formula-dialog">
+  <h2>計算式</h2>
+  <dl class="formula">
+    <dt>CCr（Cockcroft-Gault 式） <small>mL/min</small></dt>
+    <dd>(140 − 年齢) × 体重(kg) ÷ (72 × Cr)　<b>女性は × 0.85</b></dd>
+    <dt>eGFRcre（日本人の推算式） <small>mL/min/1.73m²</small></dt>
+    <dd>194 × Cr<sup>−1.094</sup> × 年齢<sup>−0.287</sup>　<b>女性は × 0.739</b></dd>
+    <dt>eGFRcys <small>mL/min/1.73m²</small></dt>
+    <dd>男性: (104 × シスタチンC<sup>−1.019</sup> × 0.996<sup>年齢</sup>) − 8<br>女性: (104 × シスタチンC<sup>−1.019</sup> × 0.996<sup>年齢</sup> × 0.929) − 8</dd>
+    <dt>体表面積（DuBois の式） <small>m²</small></dt>
+    <dd>0.007184 × 体重(kg)<sup>0.425</sup> × 身長(cm)<sup>0.725</sup></dd>
+    <dt>体表面積で補正しない eGFR <small>mL/min</small></dt>
+    <dd>eGFR × 体表面積 ÷ 1.73（1.73m² は体重63kg・身長170cmの人の体表面積。体格が違う人は、薬の投与量の判断にこちらを使う）</dd>
+    <dt>ラウンドアップ法</dt>
+    <dd>Cr が 0.6 未満のとき（筋肉量が少ない高齢者など）、0.6 として計算した CCr・eGFRcre も表示します。</dd>
+    <dt>GFR 区分</dt>
+    <dd>G1 ≥90（正常または高値）／G2 60〜89（正常または軽度低下）／G3a 45〜59（軽度〜中等度低下）／G3b 30〜44（中等度〜高度低下）／G4 15〜29（高度低下）／G5 &lt;15（末期腎不全）</dd>
+  </dl>
+  <p class="hint">成人（18歳以上）用の式です。末期腎不全ではシスタチンCが 5〜6 mg/L で頭打ちになるので注意してください。年齢は生年月日から採血日の満年齢を自動で入れます（手で直すこともできます）。</p>
+  <div class="dialog-btns"><button type="button" id="formula-close" class="primary">閉じる</button></div>
+</dialog>
+
+<script src="vendor/xlsx.full.min.js"></script>
+<script src="renal-logic.js"></script>
+<script src="charts.js"></script>
+<script src="app.js"></script>
+<!-- まとめ版の「患者マスタ一括取込」用（単独で開いたときは何もしません） -->
+<script src="../common/portal-import.js" data-app="renal"></script>
+</body>
+</html>

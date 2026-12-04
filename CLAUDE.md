@@ -31,12 +31,16 @@
 | ワクチン接種管理 | `apps/vaccine` | **なし（このリポジトリが原本）** |
 | 持参薬管理 | `apps/jisan` | hiroakkii/Medication-Reconciliation（`main`） |
 | 腹膜透析管理 | `apps/pd` | **なし（このリポジトリが原本）** |
+| 腎機能管理 | `apps/renal` | **なし（このリポジトリが原本）** |
 | 相互作用チェック | `apps/kegg` | **なし（このリポジトリが原本）** |
 | 画像編集 | `apps/image-edit` | hiroakkii/image-editing（`claude/keen-gauss-596ymk`。既定ブランチ） |
 
 - `apps/common/portal-import.js` … 一括取込・一括バックアップの記録用。各アプリの最後で読み込む（単独で開いたときは何もしない）。
 - `apps/vaccine/portal-fs-bridge.js` … タブの中でワクチン接種管理の保存先フォルダを使うための補助。
 - `tools/sync_app.py` … `apps/<名前>` の内容を元のリポジトリのチェックアウトへ反映（まとめ版専用の読み込み行は除く）。
+- `tools/update_yakka.py` … 厚労省の「薬価基準収載品目リスト」（.xlsx）から薬価データをまとめて更新する
+  （`python3 tools/update_yakka.py <xlsx> --stock-master`）。持参薬管理の埋め込みデータ・相互作用チェック・腹膜透析管理の透析液・
+  薬剤在庫管理の `master/医薬品マスタ_内用外用.xlsx`（LibreOffice で計算し直す）。現在のデータは 2026/12/04 版。
 - `tools/apply_keep_eol.py` … 元ファイルの行末（CRLF/LF 混在）を保ったまま変更行だけ反映する。
   **持参薬管理の `index.html` は行末が混在しているので、反映にはこちらを使う**（そのままコピーすると全行が差分になる）。
 
@@ -51,6 +55,7 @@
   - ワクチン: localStorage `vaccineKanri.*`、IndexedDB `vaccineKanri.fs`（保存先フォルダの記録。バックアップ対象外）
   - 持参薬: localStorage `jisan-yaku-*`、IndexedDB `jisan-yaku-db`
   - 腹膜透析: localStorage `pdKanri.v1`（患者・記録）、`pdKanri.master`（患者マスタ。追加時の候補）
+  - 腎機能: localStorage `renalKanri.v1`（患者・血液検査・身長体重）、`renalKanri.master`（患者マスタ。検索して登録）
   - 画像編集: localStorage `mosaic-*`（設定・吹き出しの登録）、IndexedDB `image-edit`（フォルダの記録。バックアップ対象外）
 - 一括復元・削除は IndexedDB を**削除せず中身だけ入れ替える**（アプリが開いたままでも待たされないように）。
   持参薬管理・ワクチン接種管理は `onversionchange` で接続を閉じて譲る。
@@ -105,6 +110,13 @@
   SVG のグラフ4つ（`charts.js`。初期排液／APD総除水量（桁が違うので分けた）／体重＋初期体重の段の線／血圧の上下。横軸はそろえる。期間は すべて／1年／6か月／3か月／1か月／14日／7日）。
   患者マスタ取込（`PdLogic.parseMasterRows`。全患者を候補として保存し、追加時に氏名・IDから自動入力。WA/[亘] 除外。
   マスタにいない登録患者に「マスタにない」表示。一括取込の対象）。テスト `node --test apps/pd/tests/pd-logic.test.js`。
+- 腎機能管理（新規）: 患者ごとに血液検査（採血日・年齢・Cr・シスタチンC）と身長・体重（測定日は別）を記録し、
+  eGFRcre・eGFRcys・CCr・体表面積で補正しない eGFR（DuBois）・ラウンドアップ法（Cr<0.6 のとき 0.6）・GFR区分を計算
+  （`renal-logic.js` の `calc`。式は利用者の Excel と同じで、テストの期待値はその Excel で計算した値）。体重・身長は採血日以前の最新
+  （無ければ後で最も近い）を別々に使う（`bodyAt`）。年齢は生年月日から自動（手入力で上書き可。同じなら保存しない）。
+  患者マスタは生年月日（Excel の日付の数値・和暦）と性別も読む（`parseMasterRows`。`raw:true` で読む）。検索するとマスタの患者が出て押すと登録。
+  一覧（区分が違う行は色付き）、最新の結果、グラフ5つ（eGFR／補正なし eGFR／CCr／Cr／シスタチンC）、A4横印刷。
+  グラフは pd の charts.js を `RenalCharts` として複製。テスト `node --test apps/renal/tests/renal-logic.test.js`。
 - 相互作用チェック（新規。保存データ・患者マスタ取込なし。`APPS` の `noImport`）: 貼り付けた処方文から薬剤名だけを取り出し
   （`KeggLogic.extractName`: 番号・3T・3×1・毎食後・14日間などを除く。タブ区切り可。全角は NFKC で半角に）、薬価データで照合して
   薬価基準収載医薬品コードを改行区切りで作る（KEGG MEDICUS のアップロード欄用）。決まらない行は候補（含量・剤形・一般名収載の順）
