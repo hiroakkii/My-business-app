@@ -190,6 +190,7 @@ nav .reset[hidden]{display:none}
     { id:'vaccine',    label:'ワクチン接種管理',      src:'apps/vaccine/index.html' },
     { id:'jisan',      label:'持参薬管理',           src:'apps/jisan/index.html' },
     { id:'pd',         label:'腹膜透析管理',         src:'apps/pd/index.html' },
+    { id:'renal',      label:'腎機能管理',           src:'apps/renal/index.html' },
     { id:'kegg',       label:'相互作用チェック',      src:'apps/kegg/index.html', noImport: true },  // 患者マスタ取込・保存データなし
     { id:'image-edit', label:'画像編集',             src:'apps/image-edit/index.html', noImport: true }   // hiroakkii/image-editing
   ];
@@ -631,7 +632,8 @@ nav .reset[hidden]{display:none}
     'visit-list': { ls: ['visitPatientList.'],    idb: [] },
     'vaccine':    { ls: ['vaccineKanri.'],        idb: ['vaccineKanri.fs'] },      // IndexedDB は保存先フォルダの記録
     'jisan':      { ls: ['jisan-yaku-'],          idb: ['jisan-yaku-db'] },
-    'pd':         { ls: ['pdKanri.'],             idb: [] }
+    'pd':         { ls: ['pdKanri.'],             idb: [] },
+    'renal':      { ls: ['renalKanri.'],          idb: [] }
   };
   // バックアップに入れない IndexedDB（郵便番号データは公開データで読み込み直せる・フォルダの記録はファイルにできない）
   var IDB_NO_BACKUP = ['homeTransitionOrder', 'vaccineKanri.fs', 'image-edit'];

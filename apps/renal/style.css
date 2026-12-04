@@ -1,0 +1,300 @@
+/* 腎機能管理（腹膜透析管理と同じ見た目。末尾に腎機能管理だけの部分） */
+:root {
+  --bg: #f3f5f7; --panel: #fff; --ink: #1d2731; --muted: #66727f; --line: #d8dde3; --line2: #eceff2;
+  --accent: #1f6fb5; --accent-weak: #e7f0f9; --danger: #c0392b;
+  /* グラフ（検証済みの配色の1・2番目。文字はグラフの色を使わない） */
+  --surface-1: #ffffff; --grid: #e6e9ed; --axis: #9aa4ae;
+  --series-1: #257de0; --series-2: #f47230; --ref: #6b7480;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.5 "BIZ UDPGothic", "Yu Gothic UI", "Meiryo", sans-serif; }
+h1, h2, h3 { margin: 0; }
+h2 { font-size: 16px; margin-bottom: 8px; }
+h3 { font-size: 14px; }
+h3 small { color: var(--muted); font-weight: normal; }
+button { font: inherit; border: 1px solid var(--line); background: #fff; border-radius: 5px; padding: 6px 12px; cursor: pointer; color: var(--ink); }
+button:hover:not(:disabled) { background: var(--accent-weak); border-color: var(--accent); }
+button:disabled { opacity: .5; cursor: default; }
+button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+button.primary:hover:not(:disabled) { filter: brightness(1.1); background: var(--accent); }
+button.danger { color: var(--danger); border-color: #e8b9b3; }
+button.small { padding: 2px 8px; font-size: 12px; }
+input, select { font: inherit; color: var(--ink); border: 1px solid var(--line); border-radius: 5px; padding: 6px 8px; background: #fff; width: 100%; }
+input:focus, select:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+.hint { color: var(--muted); font-size: 12px; margin: 4px 0; }
+.spacer { flex: 1; }
+
+.app-header { display: flex; align-items: center; gap: 12px; padding: 10px 16px; background: var(--panel); border-bottom: 1px solid var(--line); }
+.app-header h1 { font-size: 19px; }
+.layout { display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: 12px; padding: 12px; align-items: start; }
+@media (max-width: 860px) { .layout { grid-template-columns: minmax(0, 1fr); } }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; margin-bottom: 12px; min-width: 0; }
+.side { position: sticky; top: 12px; display: flex; flex-direction: column; gap: 8px; max-height: calc(100vh - 80px); }
+.side-head { display: flex; justify-content: space-between; align-items: baseline; }
+.master-box { display: flex; flex-direction: column; gap: 2px; padding-bottom: 8px; border-bottom: 1px solid var(--line2); }
+.file-btn { display: block; text-align: center; border: 1px solid var(--line); border-radius: 5px; padding: 6px 12px; cursor: pointer; background: #fff; }
+.file-btn:hover { background: var(--accent-weak); border-color: var(--accent); }
+.patient-list .tag { display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: 9px; font-size: 11px; background: #fff1d6; color: #7a4b00; vertical-align: 1px; }
+.add-dialog { border: 1px solid var(--line); border-radius: 8px; padding: 18px 20px; width: min(420px, 94vw); }
+.add-dialog::backdrop { background: rgba(0, 0, 0, .35); }
+.add-dialog form { display: flex; flex-direction: column; gap: 10px; }
+.add-dialog .req { color: var(--danger); }
+.dialog-btns { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
+.patient-list { list-style: none; margin: 0; padding: 0; overflow: auto; border: 1px solid var(--line); border-radius: 6px; }
+.patient-list li { padding: 7px 10px; border-bottom: 1px solid var(--line2); cursor: pointer; }
+.patient-list li:last-child { border-bottom: none; }
+.patient-list li:hover { background: #f6f8fa; }
+.patient-list li.sel { background: var(--accent-weak); box-shadow: inset 3px 0 0 var(--accent); }
+.patient-list .sub { display: block; color: var(--muted); font-size: 12px; }
+.patient-list .empty { color: var(--muted); cursor: default; }
+.empty-main { color: var(--muted); padding: 40px; text-align: center; background: var(--panel); border: 1px dashed var(--line); border-radius: 8px; }
+
+label.f { display: flex; flex-direction: column; font-size: 12px; color: var(--muted); gap: 2px; }
+.patient-head { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(0, 2fr) auto; gap: 8px; align-items: end; }
+@media (max-width: 1100px) { .patient-head { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.grid2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; }
+@media (max-width: 1100px) { .grid2 { grid-template-columns: minmax(0, 1fr); } }
+.grid2 > .panel { margin-bottom: 12px; }
+
+.unit-in { display: flex; align-items: center; gap: 4px; }
+.unit-in span { color: var(--muted); white-space: nowrap; font-size: 13px; }
+.unit-in.bp input { width: 4.2em; }
+.inline-form, .rec-form { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; margin: 6px 0; }
+.inline-form label.f { width: 9.5em; }
+.inline-form label.f.wide { flex: 1; min-width: 12em; }
+.rec-form label.f { width: 9.5em; }
+.rec-form label.f.wide { flex: 1; min-width: 12em; }
+.rec-form label.f.bp-f { width: 13em; }
+/* 日付の欄はカレンダーの印の分も幅を取る（字の幅が広い PC でも日付が切れないように） */
+.inline-form label.f.date-f, .rec-form label.f.date-f { width: 11.5em; }
+/* 日付は「年/月/日」の文字で入力し、横のカレンダーからも選べる（ブラウザの言語設定によらず年/月/日で表示） */
+.date-in { display: flex; align-items: stretch; gap: 4px; }
+.date-in .date-text { flex: 1; min-width: 0; font-variant-numeric: tabular-nums; }
+.date-in .date-text.bad { border-color: var(--danger); background: #fdf0ee; }
+.cal-btn { position: relative; flex: none; width: 34px; display: flex; align-items: center; justify-content: center;
+  border: 1px solid var(--line); border-radius: 5px; background: #fff; color: var(--ink); cursor: pointer; }
+.cal-btn:hover { background: var(--accent-weak); border-color: var(--accent); }
+/* カレンダーはブラウザの日付欄を透明にして重ね、その印（押す場所）をボタン全体に広げる */
+.cal-btn .cal-native { position: absolute; top: 0; left: 0; width: 100%; height: 100%; opacity: 0; padding: 0; border: 0; cursor: pointer; }
+.cal-btn .cal-native::-webkit-calendar-picker-indicator { position: absolute; top: 0; left: 0; right: 0; bottom: 0; width: auto; height: auto; margin: 0; padding: 0; cursor: pointer; }
+.form-btns { display: flex; gap: 6px; }
+.rec-form.editing { background: #fff8e8; outline: 1px solid #f0d9a8; border-radius: 6px; padding: 6px; }
+.off-chk { display: flex; align-items: center; gap: 4px; font-size: 13px; white-space: nowrap; padding: 6px 8px; border: 1px dashed var(--line); border-radius: 5px; cursor: pointer; align-self: flex-end; }
+.off-chk input { width: auto; margin: 0; }
+.off-chk.on { border-style: solid; border-color: #9aa4ae; background: #eef1f4; font-weight: bold; }
+.rec-form input:disabled { background: #eef1f4; color: var(--muted); }
+.rec-form.filling { outline: 2px solid var(--accent); border-radius: 6px; padding: 6px; background: var(--accent-weak); }
+td.date-cell { white-space: nowrap; font-variant-numeric: tabular-nums; }
+td.date-cell .wd { margin-left: 2px; }
+/* 一覧の並べ替え（見出しを押す）・絞り込み */
+#rec-table th[data-sort] { cursor: pointer; user-select: none; }
+#rec-table th[data-sort]:hover { background: #dde5ee; }
+#rec-table th[data-sort]::after { content: ' ⇅'; color: #a0aab5; font-weight: normal; }
+#rec-table th.sort-asc::after { content: ' ▲'; color: var(--accent); }
+#rec-table th.sort-desc::after { content: ' ▼'; color: var(--accent); }
+.flt-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 0 0 6px; }
+.flt-bar #flt-toggle.on { border-color: var(--accent); background: var(--accent-weak); color: var(--accent); font-weight: bold; }
+.flt-summary { font-size: 12px; color: var(--accent); }
+.flt-panel { border: 1px solid var(--line); border-radius: 6px; background: #f8fafc; padding: 8px 10px; margin-bottom: 8px; display: flex; flex-direction: column; gap: 8px; }
+.flt-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.flt-lbl { font-size: 13px; font-weight: bold; min-width: 4.5em; }
+.flt-wd { display: inline-flex; gap: 4px; }
+.flt-wd button { padding: 3px 9px; }
+.flt-wd button.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+.flt-ranges { gap: 8px 16px; }
+.flt-rg { display: flex; flex-direction: column; font-size: 12px; color: var(--muted); }
+.flt-rg span { display: flex; align-items: center; gap: 3px; }
+.flt-rg input { width: 5.2em; padding: 3px 6px; }
+.flt-rg em { font-style: normal; color: var(--muted); }
+.flt-rg small { white-space: nowrap; }
+.flt-rg input.on { border-color: var(--accent); background: #fff; font-weight: bold; }
+#flt-off { width: auto; }
+td.off { color: var(--muted); text-align: center !important; }
+td.off span { display: inline-block; padding: 0 8px; border-radius: 9px; background: #e6e9ee; color: #374151; font-size: 12px; }
+.gap-box { margin: 0 0 8px; }
+.gap-toggle { border: 1px solid #f0d9a8; background: #fff8e8; color: #7a4b00; padding: 4px 10px; font-size: 13px; }
+.gap-toggle:hover { background: #ffefcc; border-color: #e0b866; }
+.gap-list { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; padding: 8px; border: 1px solid #f0d9a8; border-radius: 6px; background: #fffdf7; max-height: 140px; overflow: auto; }
+.gap-list button { padding: 2px 10px; font-size: 13px; font-variant-numeric: tabular-nums; }
+.gap-list .hint { width: 100%; margin: 0 0 2px; }
+.rec-msg { margin: 2px 0 6px; min-height: 1.2em; font-size: 13px; color: #1b6b32; }
+.rec-msg.err { color: var(--danger); }
+
+.iw-now { font-size: 15px; }
+.iw-now b { font-size: 22px; }
+
+table.list { width: 100%; border-collapse: collapse; }
+table.list th, table.list td { padding: 6px 8px; border-bottom: 1px solid var(--line2); text-align: left; vertical-align: middle; }
+table.list th { background: #eef2f6; font-size: 12px; white-space: nowrap; }
+table.list td.num, table.list th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+table.list td.empty { text-align: center; color: var(--muted); padding: 18px; }
+table.list.small { margin-top: 8px; font-size: 13px; }
+table.list .ops { display: flex; gap: 4px; justify-content: flex-end; }
+table.list tr.hl td { background: #fff8e8; }
+.table-wrap { overflow: auto; max-height: 420px; border: 1px solid var(--line); border-radius: 6px; }
+.table-wrap thead th { position: sticky; top: 0; z-index: 1; }
+.diff-up { color: #a2471c; }
+.diff-down { color: #1f5f99; }
+
+.dx-search { position: relative; }
+.dx-results { position: absolute; z-index: 20; left: 0; right: 0; top: 100%; background: #fff; border: 1px solid var(--accent); border-radius: 6px; box-shadow: 0 6px 20px rgba(0,0,0,.15); max-height: 320px; overflow: auto; }
+.dx-results .it { padding: 6px 10px; border-bottom: 1px solid var(--line2); cursor: pointer; }
+.dx-results .it:hover, .dx-results .it.sel { background: var(--accent-weak); }
+.dx-results .l2 { color: var(--muted); font-size: 12px; }
+.dx-results .none { padding: 8px 10px; color: var(--muted); }
+.dx-list { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.dx-list li { border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; }
+.dx-list .nm { font-weight: bold; }
+.dx-list .meta { color: var(--muted); font-size: 12px; }
+.dx-list .row { display: flex; gap: 6px; align-items: center; margin-top: 6px; flex-wrap: wrap; }
+.dx-list .row input { flex: 1; min-width: 10em; }
+.dx-list a.pmda { display: inline-block; padding: 3px 10px; border: 1px solid var(--accent); border-radius: 5px; color: var(--accent); text-decoration: none; font-size: 13px; white-space: nowrap; }
+.dx-list a.pmda:hover { background: var(--accent-weak); }
+.dx-list .empty { color: var(--muted); border-style: dashed; }
+.dx-list .daily { background: #f6f9fc; border-radius: 5px; padding: 4px 6px; }
+.dx-list .daily .lbl { font-size: 13px; white-space: nowrap; }
+.dx-list .daily input.qty { flex: 0 0 5.5em; min-width: 0; width: 5.5em; }
+.dx-list .daily select { width: auto; }
+.dx-list .daily .calc { color: var(--muted); font-size: 13px; white-space: nowrap; }
+.dx-list li.need-daily .daily { outline: 2px solid #f0d9a8; background: #fff8e8; }
+.menu-head { display: flex; align-items: flex-end; gap: 10px; flex-wrap: wrap; margin-bottom: 8px; }
+.menu-head label.f.date-f { width: 13em; }
+.menu-changing { border: 2px solid #f0d9a8; background: #fff8e8; border-radius: 6px; padding: 8px 10px; margin-bottom: 8px; }
+.menu-changing .mc-head { display: flex; align-items: flex-end; gap: 12px; flex-wrap: wrap; }
+.menu-changing label.f.date-f { width: 11.5em; }
+.dx-list.changing li { border-color: #e0b866; }
+.menu-hist { margin-top: 10px; }
+.menu-hist-toggle { font-size: 13px; }
+.menu-hist-list { margin-top: 6px; display: flex; flex-direction: column; gap: 6px; }
+.menu-hist-list .mh { border: 1px solid var(--line); border-radius: 6px; padding: 6px 10px; background: #fafbfc; }
+.menu-hist-list .mh-head { display: flex; align-items: center; gap: 8px; }
+.menu-hist-list .mh-period { font-weight: bold; font-variant-numeric: tabular-nums; }
+.menu-hist-list ul { margin: 4px 0 0; padding-left: 1.2em; font-size: 13px; }
+.menu-hist-list .amt { font-weight: bold; margin-left: 6px; }
+.dx-summary { margin-top: 12px; border-top: 2px solid var(--line); padding-top: 8px; }
+.dx-summary h3 { margin-bottom: 4px; }
+.dx-summary table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.dx-summary th, .dx-summary td { padding: 5px 6px; border-bottom: 1px solid var(--line2); text-align: left; vertical-align: top; }
+.dx-summary th { background: #eef2f6; font-size: 12px; white-space: nowrap; }
+.dx-summary td.amt { white-space: nowrap; font-weight: bold; }
+.dx-summary td.amt.none { color: var(--muted); font-weight: normal; }
+.dx-summary .total { text-align: right; font-weight: bold; padding-top: 6px; }
+
+/* グラフ */
+.chart-bar { display: flex; align-items: center; gap: 12px; margin-bottom: 4px; }
+.chart-bar h2 { margin: 0; }
+.chart-bar select { width: auto; }
+.chart-card { margin-top: 10px; }
+.chart { position: relative; min-height: 60px; }
+.chart svg { display: block; width: 100%; height: auto; overflow: visible; }
+.chart .legend { display: flex; gap: 16px; flex-wrap: wrap; font-size: 12px; color: var(--ink); margin: 2px 0 2px; }
+.chart .legend span { display: inline-flex; align-items: center; gap: 6px; }
+.chart .legend i { display: inline-block; width: 18px; height: 0; border-top: 2px solid; }
+.chart .legend i.dash { border-top-style: dashed; }
+.chart .nodata { color: var(--muted); font-size: 13px; padding: 16px 4px; }
+.chart text { font-size: 11px; fill: var(--muted); }
+.chart text.ref-label { fill: var(--ink); font-size: 11px; }
+.chart text.off-label { fill: var(--muted); font-size: 11px; font-weight: bold; }
+.tip { position: fixed; z-index: 50; pointer-events: none; background: #fff; color: var(--ink); border: 1px solid var(--line); border-radius: 6px; box-shadow: 0 4px 14px rgba(0,0,0,.15); padding: 6px 10px; font-size: 12px; line-height: 1.6; white-space: nowrap; }
+.tip .d { font-weight: bold; }
+.tip i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; vertical-align: -1px; }
+
+.print-only { display: none; }
+@media print {
+  @page { size: A4 landscape; margin: 10mm; }
+  body { background: #fff; font-size: 11pt; }
+  .no-print, .app-header, .side { display: none !important; }
+  .print-only { display: flex; }
+  .print-head { justify-content: space-between; align-items: baseline; border-bottom: 2px solid #000; margin-bottom: 6px; }
+  .print-head h1 { font-size: 16pt; }
+  .layout { display: block; padding: 0; }
+  .panel { border: none; padding: 4px 0; margin: 0 0 6px; }
+  .patient-head { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .patient-head input { border: none; padding: 0; font-weight: bold; color: #000; }
+  .grid2 { grid-template-columns: 1fr 1fr; }
+  .dx-list .row input { border: none; padding: 0; }
+  .dx-list .daily { display: none; }
+  .cal-btn { display: none; }   /* 1日の使用量は下のまとめに出る */
+  .table-wrap { max-height: none; overflow: visible; border: none; }
+  .table-wrap thead th { position: static; }
+  input::placeholder { color: transparent; }
+  table.list th { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .chart-card { break-inside: avoid; }
+  .chart svg, .chart .legend i { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}
+
+/* ---------- 腎機能管理だけの部分 ---------- */
+.patient-head { grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(0, 1.2fr) 7.5em minmax(0, 1.5fr) auto; }
+@media (max-width: 1200px) { .patient-head { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.patient-head input.bad { border-color: var(--danger); background: #fdf0ee; }
+#patient-hint.warn { color: #8a4b00; }
+.patient-list li.group { cursor: default; background: #f3f5f7; font-size: 12px; font-weight: bold; color: var(--muted); padding: 4px 10px; }
+.patient-list li.master { color: var(--accent); }
+.patient-list li.master .sub { color: var(--muted); }
+#btn-new-patient { font-size: 13px; }
+.rec-form label.f.age-f { width: 6.5em; }
+.rec-form label.f { width: 10.5em; }
+.list-bar { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; margin-bottom: 6px; }
+.list-bar h2 { margin: 0; }
+.muted { color: var(--muted); }
+
+/* 計算結果の表示 */
+.preview { margin-top: 6px; font-size: 13px; }
+.preview:empty { display: none; }
+.preview, .warn-line { line-height: 2; }
+.chip { display: inline-flex; align-items: baseline; gap: 2px; margin: 0 6px 0 0; padding: 0 8px; border: 1px solid var(--line); border-radius: 12px; background: #f8fafc; white-space: nowrap; }
+.chip .k { color: var(--muted); font-size: 12px; }
+.chip small { color: var(--muted); }
+.r { color: #6b4fa0; font-size: 11px; }
+.warn-line { color: #8a4b00; font-size: 12px; margin: 4px 0 0; }
+
+/* GFR 区分（文字の色だけで区別せず、記号も書く） */
+.g { display: inline-block; padding: 0 6px; border-radius: 9px; font-size: 11px; font-weight: bold; border: 1px solid; white-space: nowrap; }
+.g-G1, .g-G2 { color: #1b6b32; border-color: #9fd2ad; background: #eef8f0; }
+.g-G3a { color: #7a5a00; border-color: #e6cf85; background: #fff9e3; }
+.g-G3b { color: #8a4b00; border-color: #efbf86; background: #fff1e0; }
+.g-G4 { color: #a1361f; border-color: #eba897; background: #fdeeea; }
+.g-G5 { color: #fff; border-color: #a1361f; background: #a1361f; }
+.grade-differ-tag { display: inline-block; padding: 0 6px; border-radius: 4px; background: #fff3c4; color: #6b5200; font-size: 12px; }
+#lab-table tr.differ td { background: #fffbea; }
+#lab-table tr.differ td.grades { background: #fff3c4; }
+#lab-table th.grp { text-align: center; border-left: 1px solid var(--line); }
+#lab-table thead tr:first-child th { border-bottom: 1px solid var(--line); }
+#lab-table td.used { font-size: 12px; color: var(--muted); white-space: nowrap; line-height: 1.4; }
+#lab-table .ops { flex-wrap: nowrap; }
+#lab-table .ops button { white-space: nowrap; }
+#lab-table td.grades { white-space: nowrap; }
+#lab-table td .r { font-weight: normal; }
+.table-wrap thead tr:nth-child(2) th { top: 29px; }
+
+/* 最新の結果 */
+.lt-head { display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; margin-bottom: 8px; }
+.lt-head h2 { margin: 0; }
+.lt-head span { font-variant-numeric: tabular-nums; }
+.lt-cards { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
+@media (max-width: 1100px) { .lt-cards { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.lt-card { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; background: #fafcfe; }
+.lt-card.none { background: #f6f7f9; }
+.lt-card .k { font-size: 12px; color: var(--muted); }
+.lt-card .v { font-size: 24px; font-weight: bold; font-variant-numeric: tabular-nums; line-height: 1.3; }
+.lt-card .v small { font-size: 11px; font-weight: normal; color: var(--muted); }
+.lt-card .g { margin-top: 2px; }
+.lt-card .trend { display: block; color: var(--muted); font-size: 11px; margin-top: 2px; }
+
+.formula-dialog { width: min(640px, 94vw); }
+.formula dt { font-weight: bold; margin-top: 10px; }
+.formula dt small { color: var(--muted); font-weight: normal; }
+.formula dd { margin: 2px 0 0 1em; }
+.charts-2 { margin-top: 0; }
+
+@media print {
+  .lt-cards { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  .patient-head { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .patient-head select { border: none; padding: 0; font-weight: bold; color: #000; appearance: none; }
+  #lab-table { font-size: 9.5pt; }
+  #lab-table th, #lab-table td { padding: 3px 5px; }
+  .g, #lab-table tr.differ td, .grade-differ-tag { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .charts { break-before: page; }
+  .charts-2 { grid-template-columns: 1fr 1fr; }
+}
