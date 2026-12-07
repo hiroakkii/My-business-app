@@ -124,10 +124,12 @@
     let html = list.map((p) => {
       const last = lastLab(p);
       const r = last ? L.calc(last, p, p.bodies) : null;
+      const differ = r && r.gradeDiffer
+        ? '<span class="tag differ" title="最新の採血で eGFRcre と eGFRcys の区分が違います">区分差</span>' : '';
       const gone = master.list.length && !L.findInMaster(p, master.list)
         ? '<span class="tag" title="取り込んだ患者マスタにいません（死亡・退院などの可能性）">マスタにない</span>' : '';
       const sub = [p.pid, last ? '最終採血 ' + L.fmtDate(last.date) + (r.egfrCre != null ? '　eGFRcre ' + fmt(r.egfrCre, 1) : r.egfrCys != null ? '　eGFRcys ' + fmt(r.egfrCys, 1) : '') : '記録なし'];
-      return '<li data-id="' + esc(p.id) + '" class="' + (p.id === db.selectedId ? 'sel' : '') + '">' + esc(p.name) + gone +
+      return '<li data-id="' + esc(p.id) + '" class="' + (p.id === db.selectedId ? 'sel' : '') + '">' + esc(p.name) + differ + gone +
         '<span class="sub">' + esc(sub.filter(Boolean).join('　')) + '</span></li>';
     }).join('');
     if (!list.length && !(q && master.list.length)) html = '<li class="empty">' + (db.patients.length ? '該当する患者はいません' : 'まだ患者がいません') + '</li>';
@@ -143,8 +145,11 @@
     $('#patient-list').innerHTML = html;
     $('#search-hint').hidden = !master.list.length || !!q;
   }
-  function select(id) {
+  function select(id, labId) {
     db.selectedId = id;
+    copyId = labId || '';   // 全患者の一覧から開いたときは、押した採血の文章にする
+    view = 'patient';   // 全患者の一覧から患者を選んだときは、患者の画面に戻す
+    $('#btn-diff-view').classList.remove('on');
     save();
     resetLabForm();
     resetBodyForm();
@@ -218,6 +223,26 @@
     save();
     render();
   });
+  // eGFRcre と eGFRcys で区分が違う患者: 患者欄の一番上に表示する（最新の採血で違う／過去に違ったことがある）
+  function renderDifferBanner(results) {
+    const box = $('#differ-banner');
+    const r = results[0];
+    const past = results.slice(1).filter((x) => x.gradeDiffer);
+    if (r && r.gradeDiffer) {
+      box.className = 'differ-banner';
+      box.innerHTML = '<span class="mark" aria-hidden="true">!</span><div><b>eGFRcre と eGFRcys で区分が違う患者です</b>' +
+        '<span>最新の採血 ' + esc(L.fmtDate(r.date)) + '：eGFRcre ' + fmt(r.egfrCre, 1) + '（' + r.gradeCre.g + '）／ eGFRcys ' + fmt(r.egfrCys, 1) + '（' + r.gradeCys.g + '）' +
+        (past.length ? '　過去にも ' + past.length + '回' : '') + '</span></div>';
+      box.hidden = false;
+    } else if (past.length) {
+      box.className = 'differ-banner past';
+      box.innerHTML = '<span class="mark" aria-hidden="true">!</span><div><b>過去の採血で eGFRcre と eGFRcys の区分が違ったことがあります</b>' +
+        '<span>' + past.length + '回（最後は ' + esc(L.fmtDate(past[0].date)) + '）。最新の採血では同じ区分です。</span></div>';
+      box.hidden = false;
+    } else {
+      box.hidden = true;
+    }
+  }
   function renderPatientHint(p) {
     const age = p.birth ? L.ageAt(p.birth, todayISO()) : null;
     const notes = [];
@@ -301,11 +326,14 @@
     if (id) {
       const r = p.labs.find((x) => x.id === id);
       if (r) Object.assign(r, rec, { updatedAt: new Date().toISOString() });
+      copyId = id;
       msg($('#lab-msg'), L.fmtDate(date) + ' の検査値を更新しました。');
     } else {
       const same = p.labs.find((x) => x.date === date);
       if (same && !confirm(L.fmtDate(date) + ' の検査値はすでにあります。もう1件追加しますか？\n（「キャンセル」で戻り、一覧の「編集」で直せます）')) return;
-      p.labs.push(Object.assign({ id: uid(), createdAt: new Date().toISOString() }, rec));
+      const nid = uid();
+      p.labs.push(Object.assign({ id: nid, createdAt: new Date().toISOString() }, rec));
+      copyId = nid;   // コピー用の文章は、入れたばかりの採血に切り替える
       msg($('#lab-msg'), L.fmtDate(date) + ' の検査値を追加しました。');
     }
     save();
@@ -412,9 +440,50 @@
       card('CCr', r.ccr, 'mL/min', null, 'ccr', r.roundUp && r.ccrR != null ? '<div class="r">ラウンドアップ法 ' + fmt(r.ccrR, 1) + '</div>' : '') +
       card('eGFRcre 補正なし', r.indCre, 'mL/min', null, 'indCre') +
       card('eGFRcys 補正なし', r.indCys, 'mL/min', null, 'indCys') +
-      '</div><p class="hint">' + esc(bodyNote) + (r.gradeDiffer ? '　<span class="grade-differ-tag">eGFRcre と eGFRcys で区分が違います</span>' : '') + '</p>' +
+      '</div><p class="hint">' + (r.diff != null ? 'eGFRcre − eGFRcys　' + diffHtml(r) + '　' : '') + esc(bodyNote) + (r.gradeDiffer ? '　<span class="differ-badge">区分差</span> eGFRcre と eGFRcys で区分が違います' : '') + '</p>' +
       (r.warnings.length ? '<p class="warn-line">' + r.warnings.map(esc).join('／') + '</p>' : '');
   }
+
+  // eGFRcre − eGFRcys（差の大きさが 15 以上は赤）
+  function diffHtml(r) {
+    if (r.diff == null) return '<span class="muted">－</span>';
+    const t = (r.diff > 0 ? '+' : r.diff < 0 ? '−' : '±') + fmt(Math.abs(r.diff), 1);
+    return r.diffBig ? '<span class="diff-big" title="差の大きさが ' + L.DIFF_ALERT + ' 以上">' + t + '</span>' : t;
+  }
+
+  // ---------- コピー用の文章 ----------
+  let copyId = '';   // 選んでいる採血（空なら最新）
+  function renderCopy(results) {
+    const sel = $('#copy-date');
+    $('#copy-box').hidden = !results.length;
+    if (!results.length) return;
+    if (!results.some((r) => r.id === copyId)) copyId = results[0].id;
+    const same = (d) => results.filter((x) => x.date === d).length > 1;
+    sel.innerHTML = results.map((r, i) => '<option value="' + esc(r.id) + '"' + (r.id === copyId ? ' selected' : '') + '>' +
+      esc(L.fmtDate(r.date)) + (same(r.date) ? '（' + (results.filter((x) => x.date === r.date).indexOf(r) + 1) + '件目）' : '') +
+      (i === 0 ? '（最新）' : '') + (r.gradeDiffer ? '　区分差' : '') + '</option>').join('');
+    const r = results.find((x) => x.id === copyId);
+    $('#copy-text').value = L.copyText(r);
+    $('#copy-text').rows = Math.max(4, $('#copy-text').value.split('\n').length + 1);
+  }
+  $('#copy-date').addEventListener('change', (e) => {
+    copyId = e.target.value;
+    msg($('#copy-msg'), '');
+    const p = cur(); if (p) renderCopy(computeAll(p));
+  });
+  $('#copy-btn').addEventListener('click', async () => {
+    const ta = $('#copy-text');
+    const text = ta.value;
+    if (!text) return;
+    let ok = false;
+    try { await navigator.clipboard.writeText(text); ok = true; } catch (e) { ok = false; }
+    if (!ok) {   // タブの中など、クリップボードへの書き込みが許されていないとき
+      ta.focus(); ta.select();
+      try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+      ta.setSelectionRange(0, 0); ta.blur();
+    }
+    msg($('#copy-msg'), ok ? 'コピーしました（' + $('#copy-date').selectedOptions[0].textContent.split('（')[0].trim() + ' の採血）' : 'コピーできませんでした。文章を選んで Ctrl+C でコピーしてください。', !ok);
+  });
 
   // ---------- 一覧 ----------
   function computeAll(p) {
@@ -439,14 +508,15 @@
         '<td class="num">' + (r.cys != null ? fmt(r.cys, 2) : '－') + '</td>' +
         '<td class="num"><b>' + (r.egfrCre != null ? fmt(r.egfrCre, 1) : '－') + '</b>' + (r.roundUp ? '<div class="r">R ' + fmt(r.egfrCreR, 1) + '</div>' : '') + '</td>' +
         '<td class="num"><b>' + (r.egfrCys != null ? fmt(r.egfrCys, 1) : '－') + '</b></td>' +
-        '<td class="grades">' + g(r.gradeCre) + ' ／ ' + g(r.gradeCys) + '</td>' +
+        '<td class="num">' + diffHtml(r) + '</td>' +
+        '<td class="grades">' + g(r.gradeCre) + ' ／ ' + g(r.gradeCys) + (r.gradeDiffer ? ' <span class="differ-badge">区分差</span>' : '') + '</td>' +
         '<td class="num">' + (r.ccr != null ? fmt(r.ccr, 1) : '－') + (r.roundUp && r.ccrR != null ? '<div class="r">R ' + fmt(r.ccrR, 1) + '</div>' : '') + '</td>' +
         '<td class="num">' + (r.indCre != null ? fmt(r.indCre, 1) : '－') + '</td>' +
         '<td class="num">' + (r.indCys != null ? fmt(r.indCys, 1) : '－') + '</td>' +
         '<td class="used">' + (used.length ? used.map(esc).join('<br>') : '<span class="muted">未登録</span>') + '</td>' +
         '<td>' + esc(r.memo) + '</td>' +
         '<td class="no-print"><div class="ops"><button type="button" class="small" data-lab-edit="' + esc(r.id) + '">編集</button><button type="button" class="small danger" data-lab-del="' + esc(r.id) + '">削除</button></div></td></tr>';
-    }).join('') || '<tr><td colspan="13" class="empty">まだ血液検査の記録がありません</td></tr>';
+    }).join('') || '<tr><td colspan="14" class="empty">まだ血液検査の記録がありません</td></tr>';
   }
   $('#lab-table').addEventListener('click', (e) => {
     const p = cur(); if (!p) return;
@@ -534,22 +604,94 @@
   $('#formula-close').addEventListener('click', () => $('#formula-dialog').close());
   $('#btn-print').addEventListener('click', () => window.print());
   window.addEventListener('beforeprint', () => {
-    $('#print-date').textContent = '印刷日 ' + L.fmtDate(todayISO());
-    const p = cur(); if (!p) return;
+    $('#print-date').textContent = $('#diff-print-date').textContent = '印刷日 ' + L.fmtDate(todayISO());
+    const p = cur(); if (!p || view === 'diff') return;
     // 用紙の幅（A4横・余白10mm ≒ 1040px）でグラフを描き直す
     $$('.chart').forEach((c) => { c.style.width = c.closest('.charts-2') ? '500px' : '1040px'; });
     renderCharts(p, computeAll(p));
   });
   window.addEventListener('afterprint', () => {
     $$('.chart').forEach((c) => { c.style.width = ''; });
-    const p = cur(); if (p) renderCharts(p, computeAll(p));
+    const p = cur(); if (p && view !== 'diff') renderCharts(p, computeAll(p));
+  });
+
+  // ---------- 全患者の差がある結果 ----------
+  let view = 'patient';   // 'patient' | 'diff'
+  const diffOpt = { cond: 'either', per: 'all', from: '', to: '', date: '', sort: 'date', dir: -1 };
+  function readDiffOpt() {
+    diffOpt.cond = $('#diff-cond').value;
+    diffOpt.per = $('#diff-per').value;
+    ['from', 'to', 'date'].forEach((k) => {
+      const inp = $('#diff-' + k), v = inp.value.trim();
+      const iso = v ? L.dateFromInput(v) : '';
+      inp.classList.toggle('bad', !!v && !iso);
+      diffOpt[k] = iso || '';
+    });
+  }
+  function renderDiff() {
+    readDiffOpt();
+    $('#diff-date-label').hidden = diffOpt.per !== 'date';
+    const rows = L.diffList(db.patients, diffOpt);
+    const nPatients = new Set(rows.map((x) => x.patient.id)).size;
+    const cond = $('#diff-cond').selectedOptions[0].textContent;
+    const period = diffOpt.from || diffOpt.to ? '採血日 ' + (diffOpt.from ? L.fmtDate(diffOpt.from) : '') + '〜' + (diffOpt.to ? L.fmtDate(diffOpt.to) : '') : '全期間';
+    $('#diff-summary').innerHTML = '<b>' + nPatients + '名・' + rows.length + '件</b>　' + esc(cond) + '　／　' + esc(period) +
+      (diffOpt.per !== 'all' ? '　／　' + esc($('#diff-per').selectedOptions[0].textContent) + (diffOpt.per === 'date' ? '（' + (diffOpt.date ? L.fmtDate(diffOpt.date) : '採血日を入れてください') + '）' : '') : '');
+    $$('#diff-table th[data-dsort]').forEach((th) => {
+      th.classList.toggle('sort-asc', th.dataset.dsort === diffOpt.sort && diffOpt.dir === 1);
+      th.classList.toggle('sort-desc', th.dataset.dsort === diffOpt.sort && diffOpt.dir === -1);
+    });
+    const g = (x) => x ? '<span class="g g-' + x.g + '">' + x.g + '</span>' : '<span class="muted">－</span>';
+    $('#diff-table tbody').innerHTML = rows.map(({ patient: p, r, count }) =>
+      '<tr data-pid="' + esc(p.id) + '" data-lab="' + esc(r.id) + '" class="' + (r.gradeDiffer ? 'differ' : '') + '">' +
+      '<td class="date-cell">' + esc(L.fmtDate(r.date)) + '</td>' +
+      '<td class="nm">' + esc(p.name) + '</td><td>' + esc(p.pid || '') + '</td>' +
+      '<td class="num">' + (r.age != null ? r.age : '－') + '</td>' +
+      '<td class="num">' + fmt(r.cr, 2) + '</td><td class="num">' + fmt(r.cys, 2) + '</td>' +
+      '<td class="num"><b>' + fmt(r.egfrCre, 1) + '</b></td><td class="num"><b>' + fmt(r.egfrCys, 1) + '</b></td>' +
+      '<td class="num">' + diffHtml(r) + '</td>' +
+      '<td class="grades">' + g(r.gradeCre) + ' ／ ' + g(r.gradeCys) + (r.gradeDiffer ? ' <span class="differ-badge">区分差</span>' : '') + '</td>' +
+      '<td class="num">' + count + '件</td></tr>').join('') ||
+      '<tr><td colspan="11" class="empty">' + (diffOpt.per === 'date' && !diffOpt.date ? '表示する採血日を入れてください' : '条件に合う結果はありません') + '</td></tr>';
+  }
+  function setView(v) {
+    view = v;
+    $('#btn-diff-view').classList.toggle('on', v === 'diff');
+    render();
+  }
+  $('#btn-diff-view').addEventListener('click', () => setView(view === 'diff' ? 'patient' : 'diff'));
+  $('#diff-back').addEventListener('click', () => setView('patient'));
+  ['#diff-cond', '#diff-per'].forEach((s) => $(s).addEventListener('change', renderDiff));
+  ['#diff-from', '#diff-to', '#diff-date'].forEach((s) => {
+    $(s).addEventListener('change', renderDiff);
+    $(s).addEventListener('input', () => { if (!$(s).value.trim() || L.dateFromInput($(s).value)) renderDiff(); });
+  });
+  $('#diff-clear').addEventListener('click', () => {
+    $('#diff-cond').value = 'either'; $('#diff-per').value = 'all';
+    ['#diff-from', '#diff-to', '#diff-date'].forEach((s) => { $(s).value = ''; });
+    diffOpt.sort = 'date'; diffOpt.dir = -1;
+    renderDiff();
+  });
+  $('#diff-table thead').addEventListener('click', (e) => {
+    const th = e.target.closest('th[data-dsort]'); if (!th) return;
+    const k = th.dataset.dsort;
+    if (diffOpt.sort === k) diffOpt.dir = -diffOpt.dir;
+    else { diffOpt.sort = k; diffOpt.dir = k === 'name' ? 1 : -1; }
+    renderDiff();
+  });
+  $('#diff-table tbody').addEventListener('click', (e) => {
+    const tr = e.target.closest('tr[data-pid]'); if (!tr) return;
+    select(tr.dataset.pid, tr.dataset.lab);
+    window.scrollTo(0, 0);
   });
 
   // ---------- 全体 ----------
   function renderData(p) {
     const results = computeAll(p);
     renderPatientHint(p);
+    renderDifferBanner(results);
     renderLatest(p, results);
+    renderCopy(results);
     renderBodies(p);
     renderLabs(p, results);
     autoAge();
@@ -560,9 +702,13 @@
     renderMaster();
     renderPatients();
     const p = cur();
-    $('#empty-main').hidden = !!p;
-    $('#patient-view').hidden = !p;
-    $('#btn-print').disabled = !p;
+    const diff = view === 'diff';
+    $('#diff-view').hidden = !diff;
+    $('#empty-main').hidden = diff || !!p;
+    $('#patient-view').hidden = diff || !p;
+    $('#btn-print').disabled = !diff && !p;
+    $('#btn-print').textContent = diff ? '一覧を印刷' : 'この患者を印刷';
+    if (diff) { renderDiff(); return; }
     if (!master.list.length && !db.patients.length) {
       $('#empty-main').textContent = '左の「患者マスタ取込（Excel）」で患者マスタを取り込み、検索欄から患者を選んでください。マスタにない患者は「＋ マスタにない患者を登録」から登録できます。';
     } else {

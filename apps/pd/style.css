@@ -27,9 +27,13 @@ input:focus, select:focus { outline: 2px solid var(--accent); outline-offset: -1
 .app-header { display: flex; align-items: center; gap: 12px; padding: 10px 16px; background: var(--panel); border-bottom: 1px solid var(--line); }
 .app-header h1 { font-size: 19px; }
 .layout { display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: 12px; padding: 12px; align-items: start; }
-@media (max-width: 860px) { .layout { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 860px) {
+  .layout { grid-template-columns: minmax(0, 1fr); }
+}
 .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; margin-bottom: 12px; min-width: 0; }
 .side { position: sticky; top: 12px; display: flex; flex-direction: column; gap: 8px; max-height: calc(100vh - 80px); }
+/* 1列のときは患者リストを固定しない（スクロールした入力欄のカレンダーの印などが患者リストの上に重なって見えるため） */
+@media (max-width: 860px) { .side { position: static; max-height: none; } .patient-list { max-height: 40vh; } }
 .side-head { display: flex; justify-content: space-between; align-items: baseline; }
 .master-box { display: flex; flex-direction: column; gap: 2px; padding-bottom: 8px; border-bottom: 1px solid var(--line2); }
 .file-btn { display: block; text-align: center; border: 1px solid var(--line); border-radius: 5px; padding: 6px 12px; cursor: pointer; background: #fff; }

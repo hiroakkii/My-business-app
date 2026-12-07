@@ -463,6 +463,17 @@ nav .reset[hidden]{display:none}
     try { frames[app.id].contentWindow.focus(); } catch(e) {}
   }
 
+  // ---- 画像編集のタブを表示中に、まとめ画面（タブの帯など）で Ctrl+V を押したとき、貼り付けた画像を画像編集に渡す ----
+  document.addEventListener('paste', function(e){
+    var f = frames['image-edit'];
+    if (!f || f.hidden || !e.clipboardData || (e.target.closest && e.target.closest('input, textarea, select'))) return;
+    var files = Array.prototype.filter.call(e.clipboardData.files || [], function(x){ return /^image\//.test(x.type); });
+    if (!files.length) return;
+    e.preventDefault();
+    f.contentWindow.postMessage({ type: 'image-edit:paste', files: files }, '*');
+    try { f.contentWindow.focus(); } catch(err) {}
+  });
+
   // ---- タブの中のアプリに代わってフォルダを操作する（apps/vaccine/portal-fs-bridge.js から呼ばれる） ----
   // パソコン内のファイルとして開くと、Chrome / Edge はタブの中からのフォルダ選択を禁止しているため。
   function idb(cfg, mode, fn){

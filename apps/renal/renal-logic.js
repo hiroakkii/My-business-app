@@ -129,6 +129,16 @@
     return egfr == null || area == null ? null : egfr * area / 1.73;
   }
 
+  // eGFRcre がこの値になる SCr（eGFRcre の式を SCr について解いたもの）
+  //   eGFR = 194 × SCr^−1.094 × 年齢^−0.287（× 0.739）  →  SCr = (eGFR ÷ (194 × 年齢^−0.287（× 0.739）))^(−1/1.094)
+  function creForEgfr(egfr, age, sex) {
+    if (!(pos(egfr) && pos(age))) return null;
+    const k = 194 * Math.pow(age, -0.287) * (sex === 'F' ? 0.739 : 1);
+    return Math.pow(egfr / k, -1 / 1.094);
+  }
+  // eGFRcre と eGFRcys の差の絶対値がこれ以上なら赤く表示する
+  const DIFF_ALERT = 15;
+
   // CKD の GFR 区分（日本腎臓学会）
   const GRADES = [
     { min: 90, g: 'G1', text: '正常または高値' },
@@ -192,6 +202,11 @@
     r.gradeCys = grade(r.egfrCys);
     r.gradeDiffer = !!(r.gradeCre && r.gradeCys && r.gradeCre.g !== r.gradeCys.g);
     r.diff = r.egfrCre != null && r.egfrCys != null ? r.egfrCre - r.egfrCys : null;
+    r.diffBig = r.diff != null && Math.abs(r.diff) >= DIFF_ALERT;
+    // 区分が違うとき: eGFRcys と同じ eGFRcre になる SCr と、その SCr での eGFRcre・CCr
+    r.eqCr = r.gradeDiffer ? creForEgfr(r.egfrCys, age, sex) : null;
+    r.eqEgfrCre = r.eqCr != null ? egfrCre(age, r.eqCr, sex) : null;
+    r.eqCcr = r.eqCr != null ? ccr(age, body.weight, r.eqCr, sex) : null;
     // 注意
     const warn = [];
     if (!sex) warn.push('性別が未入力のため男性の式で計算しています');
@@ -200,6 +215,65 @@
     if (cys != null && cys >= 5) warn.push('末期腎不全ではシスタチンCが5～6 mg/L で頭打ちになるので注意');
     r.warnings = warn;
     return r;
+  }
+
+  // ---------- コピー用の文章 ----------
+  // 値の無い行は出さない。区分が違うときだけ、最後の2行（eGFRcys と同等の eGFRcre になる SCr・その場合の CCr）を付ける
+  function copyText(r) {
+    const f = (v, d) => (v == null || !isFinite(v) ? null : Number(v).toFixed(d));
+    const lines = [];
+    const add = (label, v, unit) => { if (v != null) lines.push(label + '：' + v + (unit || '')); };
+    add('SCr', f(r.cr, 2));
+    add('身長', f(r.height, 1));
+    add('体重', f(r.weight, 1), 'kg');
+    add('年齢', r.age != null ? String(r.age) : null, '歳');
+    add('CCr', f(r.ccr, 1), 'mL/min');
+    add('eGFRcre', f(r.egfrCre, 1), 'mL/min/1.73m2');
+    add('シスタチンC', f(r.cys, 2));
+    add('eGFRcys', f(r.egfrCys, 1), 'mL/min/1.73m2');
+    if (r.gradeDiffer && r.eqCr != null) {
+      lines.push('eGFRcysと同等のeGFRcreとなるSCrは' + f(r.eqCr, 2));
+      if (r.eqCcr != null) lines.push('その場合のCCrは' + f(r.eqCcr, 1) + 'mL/min');
+    }
+    return lines.join('\n');
+  }
+
+  // ---------- 全患者の「差がある結果」 ----------
+  // 差がある結果か。cond: 'either'（区分が違う または 差の大きさ15以上）| 'grade'（区分が違う）| 'big'（差の大きさ15以上）
+  function hasDiff(r, cond) {
+    if (r.egfrCre == null || r.egfrCys == null) return false;
+    if (cond === 'grade') return r.gradeDiffer;
+    if (cond === 'big') return r.diffBig;
+    return r.gradeDiffer || r.diffBig;
+  }
+  // patients: 登録患者の一覧。opt: { cond, from, to（採血日の範囲 'YYYY-MM-DD'。空なら制限なし）,
+  //   per: 'all'（すべて）| 'latest'（患者ごとに最新のみ）| 'oldest'（患者ごとに最も古いのみ）| 'date'（採血日が date の結果のみ）, date,
+  //   sort: 'date' | 'name' | 'diff', dir: 1 | -1 }
+  // 返す行: { patient, r（calc の結果）, count（その患者の該当件数。期間内）}
+  function diffList(patients, opt) {
+    const o = opt || {};
+    const out = [];
+    (patients || []).forEach((p) => {
+      const hits = (p.labs || []).filter((lab) => parseISO(lab.date) != null)
+        .filter((lab) => (!o.from || lab.date >= o.from) && (!o.to || lab.date <= o.to))
+        .map((lab) => Object.assign(calc(lab, p, p.bodies), { id: lab.id, createdAt: lab.createdAt || '' }))
+        .filter((r) => hasDiff(r, o.cond))
+        .sort((a, b) => b.date.localeCompare(a.date) || String(b.createdAt).localeCompare(String(a.createdAt)));
+      let pick = hits;
+      if (o.per === 'latest') pick = hits.slice(0, 1);
+      else if (o.per === 'oldest') pick = hits.slice(-1);
+      else if (o.per === 'date') pick = o.date ? hits.filter((r) => r.date === o.date) : [];
+      pick.forEach((r) => out.push({ patient: p, r, count: hits.length }));
+    });
+    const d = o.dir === 1 ? 1 : -1;
+    const byDate = (a, b) => a.r.date.localeCompare(b.r.date);
+    const byName = (a, b) => String(a.patient.kana || a.patient.name).localeCompare(String(b.patient.kana || b.patient.name), 'ja');
+    out.sort((a, b) => {
+      if (o.sort === 'name') return d * byName(a, b) || -byDate(a, b);
+      if (o.sort === 'diff') return d * (Math.abs(a.r.diff) - Math.abs(b.r.diff)) || -byDate(a, b);
+      return d * byDate(a, b) || byName(a, b);
+    });
+    return out;
   }
 
   // ---------- グラフの目盛り（腹膜透析管理と同じ） ----------
@@ -320,7 +394,7 @@
 
   const api = {
     DAY, parseISO, toISO, fmtDate, dateFromInput, parseBirth, ageAt, normSex, num,
-    ccr, egfrCre, egfrCys, bsa, bmi, individual, grade, GRADES, bodyAt, daysBetween, calc,
+    ccr, egfrCre, egfrCys, bsa, bmi, individual, grade, GRADES, bodyAt, daysBetween, calc, creForEgfr, DIFF_ALERT, copyText, hasDiff, diffList,
     niceTicks, timeTicks, rangeStart, isExcludedPatient, parseMasterRows, findInMaster, matches, searchNorm,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
