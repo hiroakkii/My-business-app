@@ -440,14 +440,14 @@
       card('CCr', r.ccr, 'mL/min', null, 'ccr', r.roundUp && r.ccrR != null ? '<div class="r">ラウンドアップ法 ' + fmt(r.ccrR, 1) + '</div>' : '') +
       card('eGFRcre 補正なし', r.indCre, 'mL/min', null, 'indCre') +
       card('eGFRcys 補正なし', r.indCys, 'mL/min', null, 'indCys') +
-      '</div><p class="hint">' + (r.diff != null ? 'eGFRcre − eGFRcys　' + diffHtml(r) + '　' : '') + esc(bodyNote) + (r.gradeDiffer ? '　<span class="differ-badge">区分差</span> eGFRcre と eGFRcys で区分が違います' : '') + '</p>' +
+      '</div><p class="hint">' + (r.diff != null ? '差　' + diffHtml(r) + '　' : '') + esc(bodyNote) + (r.gradeDiffer ? '　<span class="differ-badge">区分差</span> eGFRcre と eGFRcys で区分が違います' : '') + '</p>' +
       (r.warnings.length ? '<p class="warn-line">' + r.warnings.map(esc).join('／') + '</p>' : '');
   }
 
-  // eGFRcre − eGFRcys（差の大きさが 15 以上は赤）
+  // eGFRcre と eGFRcys の差（大きさだけを表示。15 以上は赤）
   function diffHtml(r) {
     if (r.diff == null) return '<span class="muted">－</span>';
-    const t = (r.diff > 0 ? '+' : r.diff < 0 ? '−' : '±') + fmt(Math.abs(r.diff), 1);
+    const t = fmt(Math.abs(r.diff), 1);
     return r.diffBig ? '<span class="diff-big" title="差の大きさが ' + L.DIFF_ALERT + ' 以上">' + t + '</span>' : t;
   }
 
