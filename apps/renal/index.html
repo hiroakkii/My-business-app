@@ -43,6 +43,7 @@
 
       <!-- 患者 -->
       <section class="panel">
+        <div class="differ-banner" id="differ-banner" hidden></div>
         <div class="patient-head">
           <label class="f">患者氏名<input data-p="name"></label>
           <label class="f">患者ID<input data-p="pid"></label>
@@ -105,7 +106,7 @@
       <section class="panel">
         <div class="list-bar">
           <h2>検査結果の一覧</h2>
-          <span class="hint">CCr・体表面積で補正しない eGFR は、使った体重・身長の測定日も表示します。<span class="grade-differ-tag">色付き</span>は eGFRcre と eGFRcys で区分が違う行です。</span>
+          <span class="hint">CCr・体表面積で補正しない eGFR は、使った体重・身長の測定日も表示します。<span class="differ-badge">区分差</span> の付いた行（オレンジ色）は eGFRcre と eGFRcys で区分が違う採血です。</span>
         </div>
         <div class="table-wrap">
           <table class="list" id="lab-table">

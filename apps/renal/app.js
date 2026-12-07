@@ -124,10 +124,12 @@
     let html = list.map((p) => {
       const last = lastLab(p);
       const r = last ? L.calc(last, p, p.bodies) : null;
+      const differ = r && r.gradeDiffer
+        ? '<span class="tag differ" title="最新の採血で eGFRcre と eGFRcys の区分が違います">区分差</span>' : '';
       const gone = master.list.length && !L.findInMaster(p, master.list)
         ? '<span class="tag" title="取り込んだ患者マスタにいません（死亡・退院などの可能性）">マスタにない</span>' : '';
       const sub = [p.pid, last ? '最終採血 ' + L.fmtDate(last.date) + (r.egfrCre != null ? '　eGFRcre ' + fmt(r.egfrCre, 1) : r.egfrCys != null ? '　eGFRcys ' + fmt(r.egfrCys, 1) : '') : '記録なし'];
-      return '<li data-id="' + esc(p.id) + '" class="' + (p.id === db.selectedId ? 'sel' : '') + '">' + esc(p.name) + gone +
+      return '<li data-id="' + esc(p.id) + '" class="' + (p.id === db.selectedId ? 'sel' : '') + '">' + esc(p.name) + differ + gone +
         '<span class="sub">' + esc(sub.filter(Boolean).join('　')) + '</span></li>';
     }).join('');
     if (!list.length && !(q && master.list.length)) html = '<li class="empty">' + (db.patients.length ? '該当する患者はいません' : 'まだ患者がいません') + '</li>';
@@ -218,6 +220,26 @@
     save();
     render();
   });
+  // eGFRcre と eGFRcys で区分が違う患者: 患者欄の一番上に表示する（最新の採血で違う／過去に違ったことがある）
+  function renderDifferBanner(results) {
+    const box = $('#differ-banner');
+    const r = results[0];
+    const past = results.slice(1).filter((x) => x.gradeDiffer);
+    if (r && r.gradeDiffer) {
+      box.className = 'differ-banner';
+      box.innerHTML = '<span class="mark" aria-hidden="true">!</span><div><b>eGFRcre と eGFRcys で区分が違う患者です</b>' +
+        '<span>最新の採血 ' + esc(L.fmtDate(r.date)) + '：eGFRcre ' + fmt(r.egfrCre, 1) + '（' + r.gradeCre.g + '）／ eGFRcys ' + fmt(r.egfrCys, 1) + '（' + r.gradeCys.g + '）' +
+        (past.length ? '　過去にも ' + past.length + '回' : '') + '</span></div>';
+      box.hidden = false;
+    } else if (past.length) {
+      box.className = 'differ-banner past';
+      box.innerHTML = '<span class="mark" aria-hidden="true">!</span><div><b>過去の採血で eGFRcre と eGFRcys の区分が違ったことがあります</b>' +
+        '<span>' + past.length + '回（最後は ' + esc(L.fmtDate(past[0].date)) + '）。最新の採血では同じ区分です。</span></div>';
+      box.hidden = false;
+    } else {
+      box.hidden = true;
+    }
+  }
   function renderPatientHint(p) {
     const age = p.birth ? L.ageAt(p.birth, todayISO()) : null;
     const notes = [];
@@ -412,7 +434,7 @@
       card('CCr', r.ccr, 'mL/min', null, 'ccr', r.roundUp && r.ccrR != null ? '<div class="r">ラウンドアップ法 ' + fmt(r.ccrR, 1) + '</div>' : '') +
       card('eGFRcre 補正なし', r.indCre, 'mL/min', null, 'indCre') +
       card('eGFRcys 補正なし', r.indCys, 'mL/min', null, 'indCys') +
-      '</div><p class="hint">' + esc(bodyNote) + (r.gradeDiffer ? '　<span class="grade-differ-tag">eGFRcre と eGFRcys で区分が違います</span>' : '') + '</p>' +
+      '</div><p class="hint">' + esc(bodyNote) + (r.gradeDiffer ? '　<span class="differ-badge">区分差</span> eGFRcre と eGFRcys で区分が違います' : '') + '</p>' +
       (r.warnings.length ? '<p class="warn-line">' + r.warnings.map(esc).join('／') + '</p>' : '');
   }
 
@@ -439,7 +461,7 @@
         '<td class="num">' + (r.cys != null ? fmt(r.cys, 2) : '－') + '</td>' +
         '<td class="num"><b>' + (r.egfrCre != null ? fmt(r.egfrCre, 1) : '－') + '</b>' + (r.roundUp ? '<div class="r">R ' + fmt(r.egfrCreR, 1) + '</div>' : '') + '</td>' +
         '<td class="num"><b>' + (r.egfrCys != null ? fmt(r.egfrCys, 1) : '－') + '</b></td>' +
-        '<td class="grades">' + g(r.gradeCre) + ' ／ ' + g(r.gradeCys) + '</td>' +
+        '<td class="grades">' + g(r.gradeCre) + ' ／ ' + g(r.gradeCys) + (r.gradeDiffer ? ' <span class="differ-badge">区分差</span>' : '') + '</td>' +
         '<td class="num">' + (r.ccr != null ? fmt(r.ccr, 1) : '－') + (r.roundUp && r.ccrR != null ? '<div class="r">R ' + fmt(r.ccrR, 1) + '</div>' : '') + '</td>' +
         '<td class="num">' + (r.indCre != null ? fmt(r.indCre, 1) : '－') + '</td>' +
         '<td class="num">' + (r.indCys != null ? fmt(r.indCys, 1) : '－') + '</td>' +
@@ -549,6 +571,7 @@
   function renderData(p) {
     const results = computeAll(p);
     renderPatientHint(p);
+    renderDifferBanner(results);
     renderLatest(p, results);
     renderBodies(p);
     renderLabs(p, results);
