@@ -123,3 +123,40 @@ test('患者マスタ（生年月日・性別も読む。WA／[亘] は除外）
   assert.strictEqual(L.findInMaster({ pid: '', name: '試験　四郎' }, r.list).id, '1004');
   assert.ok(L.matches({ name: '試験 太郎', pid: '1001', kana: 'しけん たろう' }, 'シケン'));
 });
+
+test('eGFRcys と同じ eGFRcre になる SCr（式を SCr について解く）', () => {
+  for (const [age, sex, egfr] of [[82, 'M', 45.9], [78, 'F', 50.69], [60, 'M', 12]]) {
+    const cr = L.creForEgfr(egfr, age, sex);
+    near(L.egfrCre(age, cr, sex), egfr, 1e-9);
+  }
+  assert.strictEqual(L.creForEgfr(-3, 80, 'M'), null);
+  assert.strictEqual(L.creForEgfr(40, null, 'M'), null);
+});
+
+test('差の大きさが 15 以上で赤', () => {
+  const big = L.calc({ date: '2026-12-01', age: 80, cr: 0.7, cys: 1.8 }, { sex: 'M' }, []);
+  assert.ok(big.diff > 15 && big.diffBig);
+  const small = L.calc({ date: '2026-12-01', age: 78, cr: 0.85, cys: 1.2 }, { sex: 'M' }, []);
+  assert.ok(Math.abs(small.diff) < 15 && !small.diffBig);
+});
+
+test('コピー用の文章（値の無い行は出さない。区分が違うときだけ最後の2行）', () => {
+  const bodies = [{ date: '2026-11-20', height: 152, weight: 55 }];
+  const same = L.calc({ date: '2026-12-01', age: 78, cr: 0.85, cys: 1.2 }, { sex: 'F' }, bodies);
+  assert.strictEqual(L.copyText(same), [
+    'SCr：0.85', '身長：152.0', '体重：55.0kg', '年齢：78歳', 'CCr：47.4mL/min',
+    'eGFRcre：49.0mL/min/1.73m2', 'シスタチンC：1.20', 'eGFRcys：50.7mL/min/1.73m2',
+  ].join('\n'));
+  const r = L.calc({ date: '2026-12-01', age: 80, cr: 0.7, cys: 1.8 }, { sex: 'M' }, [{ date: '2026-10-01', weight: 50 }]);
+  const lines = L.copyText(r).split('\n');
+  assert.ok(!lines.some((l) => l.startsWith('身長')));
+  const eq = L.creForEgfr(r.egfrCys, 80, 'M');
+  assert.strictEqual(lines[lines.length - 2], 'eGFRcysと同等のeGFRcreとなるSCrは' + eq.toFixed(2) + '（eGFRcre ' + r.egfrCys.toFixed(1) + 'mL/min/1.73m2）');
+  assert.strictEqual(lines[lines.length - 1], 'その場合のCCrは' + L.ccr(80, 50, eq, 'M').toFixed(1) + 'mL/min');
+  // 体重が無いと CCr の行は出さない
+  const noW = L.calc({ date: '2026-12-01', age: 80, cr: 0.7, cys: 1.8 }, { sex: 'M' }, []);
+  const t = L.copyText(noW);
+  assert.ok(!/CCr/.test(t) && /同等のeGFRcreとなるSCrは/.test(t));
+  // シスタチンCだけ
+  assert.strictEqual(L.copyText(L.calc({ date: '2026-12-01', age: 70, cys: 1.0 }, { sex: 'M' }, [])), '年齢：70歳\nシスタチンC：1.00\neGFRcys：' + L.egfrCys(70, 1.0, 'M').toFixed(1) + 'mL/min/1.73m2');
+});

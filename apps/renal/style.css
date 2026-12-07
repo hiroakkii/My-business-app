@@ -281,6 +281,16 @@ table.list tr.hl td { background: #fff8e8; }
 #lab-table td .r { font-weight: normal; }
 .table-wrap thead tr:nth-child(2) th { top: 29px; }
 
+/* eGFRcre と eGFRcys の差（大きさが 15 以上） */
+.diff-big { color: #c0392b; font-weight: bold; }
+/* コピー用の文章 */
+.copy-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 8px; }
+.copy-head h2 { margin: 0; }
+.copy-head .copy-date { display: flex; align-items: center; gap: 6px; font-size: 13px; }
+.copy-head select { width: auto; }
+.copy-head .rec-msg { margin: 0; min-height: 0; }
+#copy-text { width: 100%; max-width: 640px; font: 14px/1.6 "BIZ UDPGothic", "Yu Gothic UI", "Meiryo", sans-serif; border: 1px solid var(--line); border-radius: 5px; padding: 8px 10px; background: #fafcfe; resize: vertical; }
+
 /* 最新の結果 */
 .lt-head { display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; margin-bottom: 8px; }
 .lt-head h2 { margin: 0; }
@@ -307,6 +317,7 @@ table.list tr.hl td { background: #fff8e8; }
   .patient-head select { border: none; padding: 0; font-weight: bold; color: #000; appearance: none; }
   #lab-table { font-size: 9.5pt; }
   #lab-table th, #lab-table td { padding: 3px 5px; }
+  .diff-big { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   .g, #lab-table tr.differ td, .differ-badge, .differ-banner, .differ-banner .mark { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   .charts { break-before: page; }
   .charts-2 { grid-template-columns: 1fr 1fr; }

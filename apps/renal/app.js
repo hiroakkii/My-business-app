@@ -147,6 +147,7 @@
   }
   function select(id) {
     db.selectedId = id;
+    copyId = '';
     save();
     resetLabForm();
     resetBodyForm();
@@ -323,11 +324,14 @@
     if (id) {
       const r = p.labs.find((x) => x.id === id);
       if (r) Object.assign(r, rec, { updatedAt: new Date().toISOString() });
+      copyId = id;
       msg($('#lab-msg'), L.fmtDate(date) + ' の検査値を更新しました。');
     } else {
       const same = p.labs.find((x) => x.date === date);
       if (same && !confirm(L.fmtDate(date) + ' の検査値はすでにあります。もう1件追加しますか？\n（「キャンセル」で戻り、一覧の「編集」で直せます）')) return;
-      p.labs.push(Object.assign({ id: uid(), createdAt: new Date().toISOString() }, rec));
+      const nid = uid();
+      p.labs.push(Object.assign({ id: nid, createdAt: new Date().toISOString() }, rec));
+      copyId = nid;   // コピー用の文章は、入れたばかりの採血に切り替える
       msg($('#lab-msg'), L.fmtDate(date) + ' の検査値を追加しました。');
     }
     save();
@@ -434,9 +438,50 @@
       card('CCr', r.ccr, 'mL/min', null, 'ccr', r.roundUp && r.ccrR != null ? '<div class="r">ラウンドアップ法 ' + fmt(r.ccrR, 1) + '</div>' : '') +
       card('eGFRcre 補正なし', r.indCre, 'mL/min', null, 'indCre') +
       card('eGFRcys 補正なし', r.indCys, 'mL/min', null, 'indCys') +
-      '</div><p class="hint">' + esc(bodyNote) + (r.gradeDiffer ? '　<span class="differ-badge">区分差</span> eGFRcre と eGFRcys で区分が違います' : '') + '</p>' +
+      '</div><p class="hint">' + (r.diff != null ? 'eGFRcre − eGFRcys　' + diffHtml(r) + '　' : '') + esc(bodyNote) + (r.gradeDiffer ? '　<span class="differ-badge">区分差</span> eGFRcre と eGFRcys で区分が違います' : '') + '</p>' +
       (r.warnings.length ? '<p class="warn-line">' + r.warnings.map(esc).join('／') + '</p>' : '');
   }
+
+  // eGFRcre − eGFRcys（差の大きさが 15 以上は赤）
+  function diffHtml(r) {
+    if (r.diff == null) return '<span class="muted">－</span>';
+    const t = (r.diff > 0 ? '+' : r.diff < 0 ? '−' : '±') + fmt(Math.abs(r.diff), 1);
+    return r.diffBig ? '<span class="diff-big" title="差の大きさが ' + L.DIFF_ALERT + ' 以上">' + t + '</span>' : t;
+  }
+
+  // ---------- コピー用の文章 ----------
+  let copyId = '';   // 選んでいる採血（空なら最新）
+  function renderCopy(results) {
+    const sel = $('#copy-date');
+    $('#copy-box').hidden = !results.length;
+    if (!results.length) return;
+    if (!results.some((r) => r.id === copyId)) copyId = results[0].id;
+    const same = (d) => results.filter((x) => x.date === d).length > 1;
+    sel.innerHTML = results.map((r, i) => '<option value="' + esc(r.id) + '"' + (r.id === copyId ? ' selected' : '') + '>' +
+      esc(L.fmtDate(r.date)) + (same(r.date) ? '（' + (results.filter((x) => x.date === r.date).indexOf(r) + 1) + '件目）' : '') +
+      (i === 0 ? '（最新）' : '') + (r.gradeDiffer ? '　区分差' : '') + '</option>').join('');
+    const r = results.find((x) => x.id === copyId);
+    $('#copy-text').value = L.copyText(r);
+    $('#copy-text').rows = Math.max(4, $('#copy-text').value.split('\n').length + 1);
+  }
+  $('#copy-date').addEventListener('change', (e) => {
+    copyId = e.target.value;
+    msg($('#copy-msg'), '');
+    const p = cur(); if (p) renderCopy(computeAll(p));
+  });
+  $('#copy-btn').addEventListener('click', async () => {
+    const ta = $('#copy-text');
+    const text = ta.value;
+    if (!text) return;
+    let ok = false;
+    try { await navigator.clipboard.writeText(text); ok = true; } catch (e) { ok = false; }
+    if (!ok) {   // タブの中など、クリップボードへの書き込みが許されていないとき
+      ta.focus(); ta.select();
+      try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+      ta.setSelectionRange(0, 0); ta.blur();
+    }
+    msg($('#copy-msg'), ok ? 'コピーしました（' + $('#copy-date').selectedOptions[0].textContent.split('（')[0].trim() + ' の採血）' : 'コピーできませんでした。文章を選んで Ctrl+C でコピーしてください。', !ok);
+  });
 
   // ---------- 一覧 ----------
   function computeAll(p) {
@@ -461,6 +506,7 @@
         '<td class="num">' + (r.cys != null ? fmt(r.cys, 2) : '－') + '</td>' +
         '<td class="num"><b>' + (r.egfrCre != null ? fmt(r.egfrCre, 1) : '－') + '</b>' + (r.roundUp ? '<div class="r">R ' + fmt(r.egfrCreR, 1) + '</div>' : '') + '</td>' +
         '<td class="num"><b>' + (r.egfrCys != null ? fmt(r.egfrCys, 1) : '－') + '</b></td>' +
+        '<td class="num">' + diffHtml(r) + '</td>' +
         '<td class="grades">' + g(r.gradeCre) + ' ／ ' + g(r.gradeCys) + (r.gradeDiffer ? ' <span class="differ-badge">区分差</span>' : '') + '</td>' +
         '<td class="num">' + (r.ccr != null ? fmt(r.ccr, 1) : '－') + (r.roundUp && r.ccrR != null ? '<div class="r">R ' + fmt(r.ccrR, 1) + '</div>' : '') + '</td>' +
         '<td class="num">' + (r.indCre != null ? fmt(r.indCre, 1) : '－') + '</td>' +
@@ -468,7 +514,7 @@
         '<td class="used">' + (used.length ? used.map(esc).join('<br>') : '<span class="muted">未登録</span>') + '</td>' +
         '<td>' + esc(r.memo) + '</td>' +
         '<td class="no-print"><div class="ops"><button type="button" class="small" data-lab-edit="' + esc(r.id) + '">編集</button><button type="button" class="small danger" data-lab-del="' + esc(r.id) + '">削除</button></div></td></tr>';
-    }).join('') || '<tr><td colspan="13" class="empty">まだ血液検査の記録がありません</td></tr>';
+    }).join('') || '<tr><td colspan="14" class="empty">まだ血液検査の記録がありません</td></tr>';
   }
   $('#lab-table').addEventListener('click', (e) => {
     const p = cur(); if (!p) return;
@@ -573,6 +619,7 @@
     renderPatientHint(p);
     renderDifferBanner(results);
     renderLatest(p, results);
+    renderCopy(results);
     renderBodies(p);
     renderLabs(p, results);
     autoAge();

@@ -59,6 +59,19 @@
       <!-- 最新の結果 -->
       <section class="panel" id="latest-box"></section>
 
+      <!-- コピー用の文章 -->
+      <section class="panel no-print" id="copy-box">
+        <div class="copy-head">
+          <h2>コピー用の文章</h2>
+          <label class="copy-date">採血日 <select id="copy-date"></select></label>
+          <button type="button" class="primary" id="copy-btn">コピー</button>
+          <span class="rec-msg" id="copy-msg"></span>
+        </div>
+        <textarea id="copy-text" rows="10" readonly></textarea>
+        <p class="hint">採血日を選ぶと、その日の値で作り直します。値が無い行は入れません。eGFRcre と eGFRcys で区分が違うときは、
+          eGFRcys と同じ eGFRcre になる SCr と、その場合の eGFRcre・CCr を最後の2行に入れます（CCr は体重があるときだけ）。</p>
+      </section>
+
       <div class="grid2 no-print">
         <!-- 血液検査 -->
         <section class="panel">
@@ -106,7 +119,7 @@
       <section class="panel">
         <div class="list-bar">
           <h2>検査結果の一覧</h2>
-          <span class="hint">CCr・体表面積で補正しない eGFR は、使った体重・身長の測定日も表示します。<span class="differ-badge">区分差</span> の付いた行（オレンジ色）は eGFRcre と eGFRcys で区分が違う採血です。</span>
+          <span class="hint">CCr・体表面積で補正しない eGFR は、使った体重・身長の測定日も表示します。<span class="differ-badge">区分差</span> の付いた行（オレンジ色）は eGFRcre と eGFRcys で区分が違う採血です。「差」は <span class="diff-big">赤字</span> が差の大きさ 15 以上です。</span>
         </div>
         <div class="table-wrap">
           <table class="list" id="lab-table">
@@ -114,13 +127,13 @@
               <tr>
                 <th rowspan="2">採血日</th><th rowspan="2" class="num">年齢</th>
                 <th colspan="2" class="grp">検査値</th>
-                <th colspan="3" class="grp">eGFR <small>(mL/min/1.73m²)</small></th>
+                <th colspan="4" class="grp">eGFR <small>(mL/min/1.73m²)</small></th>
                 <th colspan="4" class="grp">体格を使う値 <small>(mL/min)</small></th>
                 <th rowspan="2">メモ</th><th rowspan="2" class="no-print"></th>
               </tr>
               <tr>
                 <th class="num">Cr <small>mg/dL</small></th><th class="num">シスタチンC <small>mg/L</small></th>
-                <th class="num">eGFRcre</th><th class="num">eGFRcys</th><th>区分（cre／cys）</th>
+                <th class="num">eGFRcre</th><th class="num">eGFRcys</th><th class="num" title="eGFRcre − eGFRcys。差の大きさが 15 以上は赤">差<br><small>cre−cys</small></th><th>区分（cre／cys）</th>
                 <th class="num">CCr</th><th class="num">eGFRcre<br><small>補正なし</small></th><th class="num">eGFRcys<br><small>補正なし</small></th><th>使った体重・身長</th>
               </tr>
             </thead>

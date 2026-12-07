@@ -129,6 +129,16 @@
     return egfr == null || area == null ? null : egfr * area / 1.73;
   }
 
+  // eGFRcre がこの値になる SCr（eGFRcre の式を SCr について解いたもの）
+  //   eGFR = 194 × SCr^−1.094 × 年齢^−0.287（× 0.739）  →  SCr = (eGFR ÷ (194 × 年齢^−0.287（× 0.739）))^(−1/1.094)
+  function creForEgfr(egfr, age, sex) {
+    if (!(pos(egfr) && pos(age))) return null;
+    const k = 194 * Math.pow(age, -0.287) * (sex === 'F' ? 0.739 : 1);
+    return Math.pow(egfr / k, -1 / 1.094);
+  }
+  // eGFRcre と eGFRcys の差の絶対値がこれ以上なら赤く表示する
+  const DIFF_ALERT = 15;
+
   // CKD の GFR 区分（日本腎臓学会）
   const GRADES = [
     { min: 90, g: 'G1', text: '正常または高値' },
@@ -192,6 +202,11 @@
     r.gradeCys = grade(r.egfrCys);
     r.gradeDiffer = !!(r.gradeCre && r.gradeCys && r.gradeCre.g !== r.gradeCys.g);
     r.diff = r.egfrCre != null && r.egfrCys != null ? r.egfrCre - r.egfrCys : null;
+    r.diffBig = r.diff != null && Math.abs(r.diff) >= DIFF_ALERT;
+    // 区分が違うとき: eGFRcys と同じ eGFRcre になる SCr と、その SCr での eGFRcre・CCr
+    r.eqCr = r.gradeDiffer ? creForEgfr(r.egfrCys, age, sex) : null;
+    r.eqEgfrCre = r.eqCr != null ? egfrCre(age, r.eqCr, sex) : null;
+    r.eqCcr = r.eqCr != null ? ccr(age, body.weight, r.eqCr, sex) : null;
     // 注意
     const warn = [];
     if (!sex) warn.push('性別が未入力のため男性の式で計算しています');
@@ -200,6 +215,27 @@
     if (cys != null && cys >= 5) warn.push('末期腎不全ではシスタチンCが5～6 mg/L で頭打ちになるので注意');
     r.warnings = warn;
     return r;
+  }
+
+  // ---------- コピー用の文章 ----------
+  // 値の無い行は出さない。区分が違うときだけ、最後の2行（eGFRcys と同等の eGFRcre になる SCr・その場合の CCr）を付ける
+  function copyText(r) {
+    const f = (v, d) => (v == null || !isFinite(v) ? null : Number(v).toFixed(d));
+    const lines = [];
+    const add = (label, v, unit) => { if (v != null) lines.push(label + '：' + v + (unit || '')); };
+    add('SCr', f(r.cr, 2));
+    add('身長', f(r.height, 1));
+    add('体重', f(r.weight, 1), 'kg');
+    add('年齢', r.age != null ? String(r.age) : null, '歳');
+    add('CCr', f(r.ccr, 1), 'mL/min');
+    add('eGFRcre', f(r.egfrCre, 1), 'mL/min/1.73m2');
+    add('シスタチンC', f(r.cys, 2));
+    add('eGFRcys', f(r.egfrCys, 1), 'mL/min/1.73m2');
+    if (r.gradeDiffer && r.eqCr != null) {
+      lines.push('eGFRcysと同等のeGFRcreとなるSCrは' + f(r.eqCr, 2) + '（eGFRcre ' + f(r.eqEgfrCre, 1) + 'mL/min/1.73m2）');
+      if (r.eqCcr != null) lines.push('その場合のCCrは' + f(r.eqCcr, 1) + 'mL/min');
+    }
+    return lines.join('\n');
   }
 
   // ---------- グラフの目盛り（腹膜透析管理と同じ） ----------
@@ -320,7 +356,7 @@
 
   const api = {
     DAY, parseISO, toISO, fmtDate, dateFromInput, parseBirth, ageAt, normSex, num,
-    ccr, egfrCre, egfrCys, bsa, bmi, individual, grade, GRADES, bodyAt, daysBetween, calc,
+    ccr, egfrCre, egfrCys, bsa, bmi, individual, grade, GRADES, bodyAt, daysBetween, calc, creForEgfr, DIFF_ALERT, copyText,
     niceTicks, timeTicks, rangeStart, isExcludedPatient, parseMasterRows, findInMaster, matches, searchNorm,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

@@ -116,6 +116,8 @@
   （無ければ後で最も近い）を別々に使う（`bodyAt`）。年齢は生年月日から自動（手入力で上書き可。同じなら保存しない）。
   患者マスタは生年月日（Excel の日付の数値・和暦）と性別も読む（`parseMasterRows`。`raw:true` で読む）。検索するとマスタの患者が出て押すと登録。
   一覧（区分が違う行はオレンジ＋「区分差」）、患者欄の上に区分差の表示（最新で違う／過去に違った）・患者リストに「区分差」、最新の結果、グラフ5つ（eGFR／補正なし eGFR／CCr／Cr／シスタチンC）、A4横印刷。
+  コピー用の文章（`RenalLogic.copyText`。採血日を選ぶ・値の無い行は出さない・区分差のときは eGFRcys と同じ eGFRcre になる SCr（`creForEgfr`）と
+  その場合の eGFRcre・CCr を最後の2行。利用者指定の書式「SCr：」「体重：○kg」…）。一覧・最新の結果に eGFRcre−eGFRcys の差（|差|≥15 は赤。`DIFF_ALERT`）。
   グラフは pd の charts.js を `RenalCharts` として複製。テスト `node --test apps/renal/tests/renal-logic.test.js`。
 - 相互作用チェック（新規。保存データ・患者マスタ取込なし。`APPS` の `noImport`）: 貼り付けた処方文から薬剤名だけを取り出し
   （`KeggLogic.extractName`: 番号・3T・3×1・毎食後・14日間などを除く。タブ区切り可。全角は NFKC で半角に）、薬価データで照合して
