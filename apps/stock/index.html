@@ -85,6 +85,11 @@
         <label>処方医
           <input name="prescriber" list="dl-doctors" placeholder="登録済みの医師から選択">
         </label>
+        <div class="wide fav-bar" id="fav-bar">
+          <div class="fav-bar-head"><b>お気に入りセット</b>
+            <small class="hint">押すと薬剤・数量などが入ります。同時に処方された薬剤は、続けて押すと 薬剤2・薬剤3 … に入ります。</small></div>
+          <div class="fav-buttons" id="fav-buttons"></div>
+        </div>
         <div class="wide" id="drug-rows"></div>
         <div class="buttons wide" id="drug-add-wrap">
           <button type="button" id="drug-add">＋ 薬剤を追加（同時に処方された薬剤）</button>
@@ -198,6 +203,22 @@
         <button type="button" id="doctor-add" class="primary">追加</button>
       </div>
       <ul class="doctor-list" id="doctor-list"></ul>
+
+      <h2>お気に入りセットの登録</h2>
+      <p class="hint">よく使う薬剤・数量を登録しておくと、お守り薬登録の画面にボタンが出ます。ボタンを押すと薬剤名・数量・単位・備考が入ります
+        （区分・有効期限は薬剤マスタから入ります）。お守り薬登録の各薬剤の「お気に入りに登録」からも登録できます。</p>
+      <form id="fav-form" class="form" autocomplete="off">
+        <input type="hidden" name="id">
+        <label>ボタンの名前<input name="name" placeholder="空欄なら「薬剤名 数量」"></label>
+        <label>薬剤名 <span class="req">*</span><input name="drugName" list="dl-drugs" required></label>
+        <label>数量<span class="inline"><input name="quantity" type="number" min="0" step="any"><input name="unit" class="unit" placeholder="T"></span></label>
+        <label>備考<input name="note"></label>
+        <div class="buttons wide">
+          <button type="submit" class="primary" id="fav-save">セットを追加</button>
+          <button type="button" id="fav-cancel" hidden>編集をやめる</button>
+        </div>
+      </form>
+      <ul class="doctor-list fav-list" id="fav-list"></ul>
 
       <h2>処方メモの設定</h2>
       <form id="settings-form" class="form">

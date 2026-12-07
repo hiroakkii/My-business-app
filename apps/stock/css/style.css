@@ -264,6 +264,17 @@ body.memo-open #memo-overlay, body.waiting-open #waiting-overlay {
 .drug-row-head { display: flex; justify-content: space-between; align-items: center; padding: 6px 12px; background: #e8f0fa; border-radius: 6px 6px 0 0; }
 .drug-row .drug-row-body { border: none; background: transparent; max-width: none; }
 
+.fav-bar { border: 1px solid var(--border); border-radius: 6px; padding: 8px 12px; margin-bottom: 12px; background: #fffdf3; }
+.fav-bar-head { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; margin-bottom: 6px; }
+.fav-buttons { display: flex; flex-wrap: wrap; gap: 6px; }
+.fav-buttons button { background: #fff7d6; border-color: #e0c060; }
+.fav-buttons button:hover { background: #ffefb0; }
+.fav-buttons .empty { color: var(--muted); font-size: 0.9em; }
+.drug-row.fav-flash { box-shadow: 0 0 0 3px #f0c040; transition: box-shadow 0.2s; }
+.fav-list { max-width: 640px; }
+.fav-list li > span { flex: 1; }
+.fav-list li .fav-ops { display: flex; gap: 4px; white-space: nowrap; }
+.fav-list li small { color: var(--muted); margin-left: 6px; }
 .doctor-list { list-style: none; margin: 0 0 24px; padding: 0; max-width: 420px; background: var(--panel); border: 1px solid var(--border); border-radius: 6px; }
 .doctor-list li { display: flex; justify-content: space-between; align-items: center; padding: 6px 12px; border-bottom: 1px solid var(--border); }
 .doctor-list li:last-child { border-bottom: none; }
