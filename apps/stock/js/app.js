@@ -434,7 +434,6 @@
     updateRowPreview(row);
     row.classList.add('fav-flash');
     setTimeout(() => row.classList.remove('fav-flash'), 900);
-    row.scrollIntoView({ block: 'nearest' });
   }
 
   $('#fav-buttons').addEventListener('click', (e) => {
@@ -636,8 +635,23 @@
       });
     }
     const unverified = Array.from(new Set(recs.map((r) => findDrug(r.drugName)).filter((d) => d && !d.verified).map((d) => d.name)));
-    if (!editingId && unverified.length &&
-        !confirm('次の薬剤は、有効期限をまだ確認していません。\n・' + unverified.join('\n・') + '\n\nこのまま登録しますか？\n（「キャンセル」で戻り、薬剤マスタで確認できます）')) return;
+    // 登録の前に内容を確認する（Enter キーで送信されたときも）
+    const lines = [
+      (editingId ? 'この内容で変更しますか？' : 'この内容で登録しますか？'),
+      '',
+      '患者名：' + f.patientName + (f.patientId ? '（ID ' + f.patientId + '）' : ''),
+      '処方日：' + L.formatDate(L.parseDate(f.prescribedDate)),
+      '処方医：' + (f.prescriber || '（未入力）'),
+    ];
+    recs.forEach((r, i) => {
+      const q = r.quantity ? ' ' + r.quantity + r.unit : '';
+      lines.push('薬剤 ' + (i + 1) + '：' + r.drugName + q + '（' + r.category + '）' + (r.note ? ' 備考: ' + r.note : ''));
+    });
+    if (!editingId && unverified.length) {
+      lines.push('', '⚠ 次の薬剤は、有効期限をまだ確認していません。', '・' + unverified.join('\n・'),
+        '（「キャンセル」で戻り、薬剤マスタで確認できます）');
+    }
+    if (!confirm(lines.join('\n'))) return;
     if (editingId) {
       Object.assign(db.stocks.find((s) => s.id === editingId), recs[0]);
     } else {
@@ -648,6 +662,7 @@
     if (!editingId && recs.length > 1) alert(recs.length + ' 種類のお守り薬を登録しました。');
     resetStockForm();
     showTab('stock');
+    window.scrollTo(0, 0); // 一覧は一番上から表示する
   });
 
   $('#stock-form-reset').addEventListener('click', resetStockForm);
