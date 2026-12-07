@@ -145,9 +145,11 @@
     $('#patient-list').innerHTML = html;
     $('#search-hint').hidden = !master.list.length || !!q;
   }
-  function select(id) {
+  function select(id, labId) {
     db.selectedId = id;
-    copyId = '';
+    copyId = labId || '';   // 全患者の一覧から開いたときは、押した採血の文章にする
+    view = 'patient';   // 全患者の一覧から患者を選んだときは、患者の画面に戻す
+    $('#btn-diff-view').classList.remove('on');
     save();
     resetLabForm();
     resetBodyForm();
@@ -602,15 +604,85 @@
   $('#formula-close').addEventListener('click', () => $('#formula-dialog').close());
   $('#btn-print').addEventListener('click', () => window.print());
   window.addEventListener('beforeprint', () => {
-    $('#print-date').textContent = '印刷日 ' + L.fmtDate(todayISO());
-    const p = cur(); if (!p) return;
+    $('#print-date').textContent = $('#diff-print-date').textContent = '印刷日 ' + L.fmtDate(todayISO());
+    const p = cur(); if (!p || view === 'diff') return;
     // 用紙の幅（A4横・余白10mm ≒ 1040px）でグラフを描き直す
     $$('.chart').forEach((c) => { c.style.width = c.closest('.charts-2') ? '500px' : '1040px'; });
     renderCharts(p, computeAll(p));
   });
   window.addEventListener('afterprint', () => {
     $$('.chart').forEach((c) => { c.style.width = ''; });
-    const p = cur(); if (p) renderCharts(p, computeAll(p));
+    const p = cur(); if (p && view !== 'diff') renderCharts(p, computeAll(p));
+  });
+
+  // ---------- 全患者の差がある結果 ----------
+  let view = 'patient';   // 'patient' | 'diff'
+  const diffOpt = { cond: 'either', per: 'all', from: '', to: '', date: '', sort: 'date', dir: -1 };
+  function readDiffOpt() {
+    diffOpt.cond = $('#diff-cond').value;
+    diffOpt.per = $('#diff-per').value;
+    ['from', 'to', 'date'].forEach((k) => {
+      const inp = $('#diff-' + k), v = inp.value.trim();
+      const iso = v ? L.dateFromInput(v) : '';
+      inp.classList.toggle('bad', !!v && !iso);
+      diffOpt[k] = iso || '';
+    });
+  }
+  function renderDiff() {
+    readDiffOpt();
+    $('#diff-date-label').hidden = diffOpt.per !== 'date';
+    const rows = L.diffList(db.patients, diffOpt);
+    const nPatients = new Set(rows.map((x) => x.patient.id)).size;
+    const cond = $('#diff-cond').selectedOptions[0].textContent;
+    const period = diffOpt.from || diffOpt.to ? '採血日 ' + (diffOpt.from ? L.fmtDate(diffOpt.from) : '') + '〜' + (diffOpt.to ? L.fmtDate(diffOpt.to) : '') : '全期間';
+    $('#diff-summary').innerHTML = '<b>' + nPatients + '名・' + rows.length + '件</b>　' + esc(cond) + '　／　' + esc(period) +
+      (diffOpt.per !== 'all' ? '　／　' + esc($('#diff-per').selectedOptions[0].textContent) + (diffOpt.per === 'date' ? '（' + (diffOpt.date ? L.fmtDate(diffOpt.date) : '採血日を入れてください') + '）' : '') : '');
+    $$('#diff-table th[data-dsort]').forEach((th) => {
+      th.classList.toggle('sort-asc', th.dataset.dsort === diffOpt.sort && diffOpt.dir === 1);
+      th.classList.toggle('sort-desc', th.dataset.dsort === diffOpt.sort && diffOpt.dir === -1);
+    });
+    const g = (x) => x ? '<span class="g g-' + x.g + '">' + x.g + '</span>' : '<span class="muted">－</span>';
+    $('#diff-table tbody').innerHTML = rows.map(({ patient: p, r, count }) =>
+      '<tr data-pid="' + esc(p.id) + '" data-lab="' + esc(r.id) + '" class="' + (r.gradeDiffer ? 'differ' : '') + '">' +
+      '<td class="date-cell">' + esc(L.fmtDate(r.date)) + '</td>' +
+      '<td class="nm">' + esc(p.name) + '</td><td>' + esc(p.pid || '') + '</td>' +
+      '<td class="num">' + (r.age != null ? r.age : '－') + '</td>' +
+      '<td class="num">' + fmt(r.cr, 2) + '</td><td class="num">' + fmt(r.cys, 2) + '</td>' +
+      '<td class="num"><b>' + fmt(r.egfrCre, 1) + '</b></td><td class="num"><b>' + fmt(r.egfrCys, 1) + '</b></td>' +
+      '<td class="num">' + diffHtml(r) + '</td>' +
+      '<td class="grades">' + g(r.gradeCre) + ' ／ ' + g(r.gradeCys) + (r.gradeDiffer ? ' <span class="differ-badge">区分差</span>' : '') + '</td>' +
+      '<td class="num">' + count + '件</td></tr>').join('') ||
+      '<tr><td colspan="11" class="empty">' + (diffOpt.per === 'date' && !diffOpt.date ? '表示する採血日を入れてください' : '条件に合う結果はありません') + '</td></tr>';
+  }
+  function setView(v) {
+    view = v;
+    $('#btn-diff-view').classList.toggle('on', v === 'diff');
+    render();
+  }
+  $('#btn-diff-view').addEventListener('click', () => setView(view === 'diff' ? 'patient' : 'diff'));
+  $('#diff-back').addEventListener('click', () => setView('patient'));
+  ['#diff-cond', '#diff-per'].forEach((s) => $(s).addEventListener('change', renderDiff));
+  ['#diff-from', '#diff-to', '#diff-date'].forEach((s) => {
+    $(s).addEventListener('change', renderDiff);
+    $(s).addEventListener('input', () => { if (!$(s).value.trim() || L.dateFromInput($(s).value)) renderDiff(); });
+  });
+  $('#diff-clear').addEventListener('click', () => {
+    $('#diff-cond').value = 'either'; $('#diff-per').value = 'all';
+    ['#diff-from', '#diff-to', '#diff-date'].forEach((s) => { $(s).value = ''; });
+    diffOpt.sort = 'date'; diffOpt.dir = -1;
+    renderDiff();
+  });
+  $('#diff-table thead').addEventListener('click', (e) => {
+    const th = e.target.closest('th[data-dsort]'); if (!th) return;
+    const k = th.dataset.dsort;
+    if (diffOpt.sort === k) diffOpt.dir = -diffOpt.dir;
+    else { diffOpt.sort = k; diffOpt.dir = k === 'name' ? 1 : -1; }
+    renderDiff();
+  });
+  $('#diff-table tbody').addEventListener('click', (e) => {
+    const tr = e.target.closest('tr[data-pid]'); if (!tr) return;
+    select(tr.dataset.pid, tr.dataset.lab);
+    window.scrollTo(0, 0);
   });
 
   // ---------- 全体 ----------
@@ -630,9 +702,13 @@
     renderMaster();
     renderPatients();
     const p = cur();
-    $('#empty-main').hidden = !!p;
-    $('#patient-view').hidden = !p;
-    $('#btn-print').disabled = !p;
+    const diff = view === 'diff';
+    $('#diff-view').hidden = !diff;
+    $('#empty-main').hidden = diff || !!p;
+    $('#patient-view').hidden = diff || !p;
+    $('#btn-print').disabled = !diff && !p;
+    $('#btn-print').textContent = diff ? '一覧を印刷' : 'この患者を印刷';
+    if (diff) { renderDiff(); return; }
     if (!master.list.length && !db.patients.length) {
       $('#empty-main').textContent = '左の「患者マスタ取込（Excel）」で患者マスタを取り込み、検索欄から患者を選んでください。マスタにない患者は「＋ マスタにない患者を登録」から登録できます。';
     } else {

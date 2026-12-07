@@ -283,6 +283,25 @@ table.list tr.hl td { background: #fff8e8; }
 
 /* eGFRcre と eGFRcys の差（大きさが 15 以上） */
 .diff-big { color: #c0392b; font-weight: bold; }
+/* 全患者の差がある結果 */
+#btn-diff-view.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+.diff-filter { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: flex-end; padding: 8px 10px; margin-bottom: 8px; border: 1px solid var(--line); border-radius: 6px; background: #f8fafc; }
+.diff-filter label.f { width: auto; }
+.diff-filter label.f select { width: auto; }
+.diff-filter label.f.date-f { width: 11.5em; }
+.diff-filter .date-text.bad { border-color: var(--danger); background: #fdf0ee; }
+.diff-summary { margin: 4px 0 8px; font-size: 13px; }
+#diff-table tbody tr { cursor: pointer; }
+#diff-table tbody tr:hover td { background: var(--accent-weak); }
+#diff-table tr.differ td { background: #ffe8cc; }
+#diff-table tr.differ td:first-child { box-shadow: inset 5px 0 0 #d9480f; }
+#diff-table td.nm { font-weight: bold; white-space: nowrap; }
+#diff-table th[data-dsort] { cursor: pointer; user-select: none; }
+#diff-table th[data-dsort]:hover { background: #dde5ee; }
+#diff-table th[data-dsort]::after { content: ' ⇅'; color: #a0aab5; font-weight: normal; }
+#diff-table th.sort-asc::after { content: ' ▲'; color: var(--accent); }
+#diff-table th.sort-desc::after { content: ' ▼'; color: var(--accent); }
+
 /* コピー用の文章 */
 .copy-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 8px; }
 .copy-head h2 { margin: 0; }
@@ -317,7 +336,9 @@ table.list tr.hl td { background: #fff8e8; }
   .patient-head select { border: none; padding: 0; font-weight: bold; color: #000; appearance: none; }
   #lab-table { font-size: 9.5pt; }
   #lab-table th, #lab-table td { padding: 3px 5px; }
-  .diff-big { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .diff-big, #diff-table tr.differ td { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  #diff-table { font-size: 9.5pt; }
+  #diff-table th[data-dsort]::after { content: ''; }
   .g, #lab-table tr.differ td, .differ-badge, .differ-banner, .differ-banner .mark { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   .charts { break-before: page; }
   .charts-2 { grid-template-columns: 1fr 1fr; }

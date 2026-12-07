@@ -151,7 +151,7 @@ test('コピー用の文章（値の無い行は出さない。区分が違う�
   const lines = L.copyText(r).split('\n');
   assert.ok(!lines.some((l) => l.startsWith('身長')));
   const eq = L.creForEgfr(r.egfrCys, 80, 'M');
-  assert.strictEqual(lines[lines.length - 2], 'eGFRcysと同等のeGFRcreとなるSCrは' + eq.toFixed(2) + '（eGFRcre ' + r.egfrCys.toFixed(1) + 'mL/min/1.73m2）');
+  assert.strictEqual(lines[lines.length - 2], 'eGFRcysと同等のeGFRcreとなるSCrは' + eq.toFixed(2));
   assert.strictEqual(lines[lines.length - 1], 'その場合のCCrは' + L.ccr(80, 50, eq, 'M').toFixed(1) + 'mL/min');
   // 体重が無いと CCr の行は出さない
   const noW = L.calc({ date: '2026-12-01', age: 80, cr: 0.7, cys: 1.8 }, { sex: 'M' }, []);
@@ -159,4 +159,31 @@ test('コピー用の文章（値の無い行は出さない。区分が違う�
   assert.ok(!/CCr/.test(t) && /同等のeGFRcreとなるSCrは/.test(t));
   // シスタチンCだけ
   assert.strictEqual(L.copyText(L.calc({ date: '2026-12-01', age: 70, cys: 1.0 }, { sex: 'M' }, [])), '年齢：70歳\nシスタチンC：1.00\neGFRcys：' + L.egfrCys(70, 1.0, 'M').toFixed(1) + 'mL/min/1.73m2');
+});
+
+test('全患者の差がある結果（期間・患者ごとに最新／最も古い／日付指定・並べ替え）', () => {
+  const A = { name: '試験 一郎', kana: 'しけん いちろう', sex: 'M', bodies: [], labs: [
+    { id: 'a1', date: '2026-01-10', age: 80, cr: 0.7, cys: 1.8 },    // 区分差・差15以上
+    { id: 'a2', date: '2026-06-10', age: 80, cr: 0.72, cys: 1.75 },  // 区分差
+    { id: 'a3', date: '2026-09-10', age: 80, cr: 0.85, cys: 1.0 },   // 差なし
+  ] };
+  const B = { name: '試験 二郎', kana: 'しけん じろう', sex: 'M', bodies: [], labs: [
+    { id: 'b1', date: '2026-03-01', age: 78, cr: 0.85, cys: 1.0 },
+  ] };
+  const D = { name: '試験 四郎', kana: 'しけん しろう', sex: 'M', bodies: [], labs: [
+    { id: 'd1', date: '2026-06-10', age: 75, cr: 1.4, cys: 0.9 },    // cre が低い側
+  ] };
+  const ids = (rows) => rows.map((x) => x.r.id);
+  const all = L.diffList([A, B, D], { cond: 'either', per: 'all' });
+  assert.deepStrictEqual(ids(all), ['a2', 'd1', 'a1']);   // 採血日の新しい順（同じ日は名前順）
+  assert.strictEqual(all[0].count, 2);
+  assert.ok(all.every((x) => x.r.diff != null));
+  assert.deepStrictEqual(ids(L.diffList([A, B, D], { cond: 'either', per: 'latest' })), ['a2', 'd1']);
+  assert.deepStrictEqual(ids(L.diffList([A, B, D], { cond: 'either', per: 'oldest' })), ['d1', 'a1']);
+  assert.deepStrictEqual(ids(L.diffList([A, B, D], { cond: 'either', per: 'date', date: '2026-06-10' })), ['a2', 'd1']);
+  assert.deepStrictEqual(ids(L.diffList([A, B, D], { cond: 'either', per: 'all', from: '2026-02-01', to: '2026-06-30' })), ['a2', 'd1']);
+  assert.deepStrictEqual(ids(L.diffList([A, B, D], { cond: 'either', per: 'all', sort: 'name', dir: 1 })), ['a2', 'a1', 'd1']);
+  const big = L.diffList([A, B, D], { cond: 'big', per: 'all', sort: 'diff', dir: -1 });
+  assert.ok(big.every((x) => Math.abs(x.r.diff) >= 15));
+  assert.ok(Math.abs(big[0].r.diff) >= Math.abs(big[big.length - 1].r.diff));
 });

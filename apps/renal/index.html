@@ -13,6 +13,7 @@
   <h1>腎機能管理</h1>
   <span class="hint" id="save-status"></span>
   <span class="spacer"></span>
+  <button type="button" id="btn-diff-view" title="すべての患者から、eGFRcre と eGFRcys に差がある採血の結果を一覧にします">差がある結果（全患者）</button>
   <button type="button" id="btn-formula">計算式</button>
   <button type="button" id="btn-print" disabled>この患者を印刷</button>
 </header>
@@ -35,6 +36,55 @@
 
   <main id="main">
     <p class="empty-main" id="empty-main">左の検索欄に患者の氏名・IDを入れて、患者マスタから選んでください（患者マスタを取り込むと使えます）。</p>
+
+    <!-- 全患者の差がある結果 -->
+    <div id="diff-view" hidden>
+      <div class="print-head print-only">
+        <h1>eGFRcre と eGFRcys に差がある結果</h1><span id="diff-print-date"></span>
+      </div>
+      <section class="panel">
+        <div class="list-bar">
+          <h2>eGFRcre と eGFRcys に差がある結果（全患者）</h2>
+          <span class="spacer"></span>
+          <button type="button" class="no-print" id="diff-back">← 患者の画面に戻る</button>
+        </div>
+        <div class="diff-filter no-print">
+          <label class="f">差がある結果
+            <select id="diff-cond">
+              <option value="either">区分が違う または 差の大きさ15以上</option>
+              <option value="grade">区分が違う</option>
+              <option value="big">差の大きさ15以上</option>
+            </select>
+          </label>
+          <label class="f date-f">採血日（から）<span class="date-in"><input id="diff-from" class="date-text" inputmode="numeric" placeholder="指定なし"><span class="cal-btn" title="カレンダーから選ぶ"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><rect x="1.5" y="2.5" width="13" height="12" rx="2" fill="none" stroke="currentColor"/><path d="M1.5 6h13M5 1v3M11 1v3" stroke="currentColor"/></svg><input type="date" class="cal-native" tabindex="-1" aria-label="カレンダーから選ぶ"></span></span></label>
+          <label class="f date-f">採血日（まで）<span class="date-in"><input id="diff-to" class="date-text" inputmode="numeric" placeholder="指定なし"><span class="cal-btn" title="カレンダーから選ぶ"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><rect x="1.5" y="2.5" width="13" height="12" rx="2" fill="none" stroke="currentColor"/><path d="M1.5 6h13M5 1v3M11 1v3" stroke="currentColor"/></svg><input type="date" class="cal-native" tabindex="-1" aria-label="カレンダーから選ぶ"></span></span></label>
+          <label class="f">同じ患者に複数あるとき
+            <select id="diff-per">
+              <option value="all">すべて表示</option>
+              <option value="latest">患者ごとに最新のみ</option>
+              <option value="oldest">患者ごとに最も古いのみ</option>
+              <option value="date">採血日を指定して表示</option>
+            </select>
+          </label>
+          <label class="f date-f" id="diff-date-label" hidden>表示する採血日<span class="date-in"><input id="diff-date" class="date-text" inputmode="numeric" placeholder="例: 2026/12/01"><span class="cal-btn" title="カレンダーから選ぶ"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><rect x="1.5" y="2.5" width="13" height="12" rx="2" fill="none" stroke="currentColor"/><path d="M1.5 6h13M5 1v3M11 1v3" stroke="currentColor"/></svg><input type="date" class="cal-native" tabindex="-1" aria-label="カレンダーから選ぶ"></span></span></label>
+          <button type="button" id="diff-clear">条件をクリア</button>
+        </div>
+        <p class="diff-summary" id="diff-summary"></p>
+        <div class="table-wrap">
+          <table class="list" id="diff-table">
+            <thead><tr>
+              <th data-dsort="date">採血日</th><th data-dsort="name">患者氏名</th><th>患者ID</th><th class="num">年齢</th>
+              <th class="num">Cr <small>mg/dL</small></th><th class="num">シスタチンC <small>mg/L</small></th>
+              <th class="num">eGFRcre</th><th class="num">eGFRcys</th><th class="num" data-dsort="diff">差 <small>cre−cys</small></th>
+              <th>区分（cre／cys）</th><th class="num" title="期間内で、この患者に差がある結果の件数">該当件数</th>
+            </tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+        <p class="hint no-print">行を押すと、その患者の画面を開きます。見出しの「採血日」「患者氏名」「差」を押すと並べ替えます。
+          期間は、空欄なら制限しません。「該当件数」は期間内でその患者に差がある結果の件数です。</p>
+      </section>
+    </div>
 
     <div id="patient-view" hidden>
       <div class="print-head print-only">
