@@ -31,6 +31,7 @@
       usages: data.usages || [],
       settings: Object.assign({}, DEFAULT_SETTINGS, saved),
       nextUsageNo: data.nextUsageNo || 1,
+      favSets: Array.isArray(data.favSets) ? data.favSets : [], // お気に入りセット [{id, name, drugName, quantity, unit, note}]
     };
   }
 
@@ -359,7 +360,9 @@
     const row = document.createElement('div');
     row.className = 'drug-row';
     row.innerHTML =
-      '<div class="drug-row-head"><b class="drug-no"></b><button type="button" class="small danger" data-act="remove-row">この薬剤を削除</button></div>' +
+      '<div class="drug-row-head"><b class="drug-no"></b><span class="drug-row-ops">' +
+        '<button type="button" class="small" data-act="fav-from-row" title="この薬剤・数量・単位・備考をお気に入りセットに登録します">☆ お気に入りに登録</button> ' +
+        '<button type="button" class="small danger" data-act="remove-row">この薬剤を削除</button></span></div>' +
       '<div class="form drug-row-body">' +
       '<label>薬剤名 <span class="req">*</span><input data-f="drugName" list="dl-drugs" required placeholder="薬剤マスタから入力補助されます"><small class="hint" data-r="hint"></small><div class="warn" data-r="warn"></div></label>' +
       '<label>区分 <span class="req">*</span><select data-f="category" required>' + categoryOptions() + '</select></label>' +
@@ -407,7 +410,122 @@
       $('[data-act=remove-row]', r).style.display = rows.length > 1 && !editingId ? '' : 'none';
     });
     $('#drug-add-wrap').style.display = editingId ? 'none' : '';
+    $('#fav-bar').style.display = editingId ? 'none' : '';
   }
+
+  // ---------- お気に入りセット ----------
+  function renderFavButtons() {
+    $('#fav-buttons').innerHTML = db.favSets.map((s) =>
+      '<button type="button" data-fav="' + esc(s.id) + '" title="' + esc(L.favSetDetail(s) + (s.note ? '（' + s.note + '）' : '')) + '">' + esc(L.favSetLabel(s)) + '</button>'
+    ).join('') || '<span class="empty">まだ登録されていません。各薬剤の「☆ お気に入りに登録」か、設定タブで登録できます。</span>';
+  }
+
+  // セットの内容を、空いている薬剤欄（無ければ新しい欄）に入れる
+  function applyFavSet(s) {
+    let row = $$('.drug-row', rowsBox).find((r) => !$('[data-f=drugName]', r).value.trim());
+    if (!row) row = addDrugRow();
+    const f = (n) => $('[data-f=' + n + ']', row);
+    f('drugName').value = s.drugName || '';
+    // 区分・有効期限・単位を薬剤マスタから入れる（薬剤欄の input の処理）
+    f('drugName').dispatchEvent(new Event('input', { bubbles: true }));
+    f('quantity').value = s.quantity || '';
+    if (s.unit) f('unit').value = s.unit;
+    f('note').value = s.note || '';
+    updateRowPreview(row);
+    row.classList.add('fav-flash');
+    setTimeout(() => row.classList.remove('fav-flash'), 900);
+    row.scrollIntoView({ block: 'nearest' });
+  }
+
+  $('#fav-buttons').addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-fav]');
+    if (!b) return;
+    const s = db.favSets.find((x) => x.id === b.dataset.fav);
+    if (s) applyFavSet(s);
+  });
+
+  const favForm = $('#fav-form');
+
+  function renderFavList() {
+    const n = db.favSets.length;
+    $('#fav-list').innerHTML = db.favSets.map((s, i) =>
+      '<li><span>' + esc(L.favSetLabel(s)) + (s.name ? '<small>' + esc(L.favSetDetail(s)) + '</small>' : '') +
+        (s.note ? '<small>備考: ' + esc(s.note) + '</small>' : '') + '</span><span class="fav-ops">' +
+        '<button type="button" class="small" data-fact="up" data-i="' + i + '"' + (i === 0 ? ' disabled' : '') + ' title="前へ">↑</button>' +
+        '<button type="button" class="small" data-fact="down" data-i="' + i + '"' + (i === n - 1 ? ' disabled' : '') + ' title="後ろへ">↓</button>' +
+        '<button type="button" class="small" data-fact="edit" data-i="' + i + '">編集</button>' +
+        '<button type="button" class="small danger" data-fact="delete" data-i="' + i + '">削除</button></span></li>'
+    ).join('') || '<li class="empty">登録されていません</li>';
+  }
+
+  function resetFavForm() {
+    favForm.reset();
+    favForm.id.value = '';
+    $('#fav-save').textContent = 'セットを追加';
+    $('#fav-cancel').hidden = true;
+  }
+
+  favForm.drugName.addEventListener('input', () => {
+    const d = findDrug(favForm.drugName.value);
+    if (d) favForm.unit.value = L.unitOfDrug(d);
+  });
+
+  favForm.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const f = formData(favForm);
+    if (!f.drugName) return;
+    const rec = { name: f.name, drugName: f.drugName, quantity: f.quantity, unit: f.unit, note: f.note };
+    const cur = f.id && db.favSets.find((x) => x.id === f.id);
+    if (cur) Object.assign(cur, rec);
+    else db.favSets.push(Object.assign({ id: uid() }, rec));
+    save();
+    resetFavForm();
+    render();
+  });
+
+  $('#fav-cancel').addEventListener('click', resetFavForm);
+
+  $('#fav-list').addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-fact]');
+    if (!b) return;
+    const i = Number(b.dataset.i);
+    const s = db.favSets[i];
+    if (!s) return;
+    if (b.dataset.fact === 'edit') {
+      fillForm(favForm, s);
+      $('#fav-save').textContent = '変更を保存';
+      $('#fav-cancel').hidden = false;
+      favForm.drugName.focus();
+      return;
+    }
+    if (b.dataset.fact === 'delete') {
+      if (!confirm('お気に入りセット「' + L.favSetLabel(s) + '」を削除しますか？（登録済みのお守り薬は変わりません）')) return;
+      db.favSets = db.favSets.filter((x) => x !== s);
+      if (favForm.id.value === s.id) resetFavForm();
+    } else {
+      const j = b.dataset.fact === 'up' ? i - 1 : i + 1;
+      if (j < 0 || j >= db.favSets.length) return;
+      db.favSets[i] = db.favSets[j];
+      db.favSets[j] = s;
+    }
+    save();
+    render();
+  });
+
+  // 薬剤欄の内容をお気に入りセットに登録する
+  function favFromRow(row) {
+    const g = (n) => $('[data-f=' + n + ']', row).value.trim();
+    if (!g('drugName')) { alert('薬剤名を入力してから登録してください。'); return; }
+    const rec = { drugName: g('drugName'), quantity: g('quantity'), unit: g('unit'), note: g('note') };
+    const same = db.favSets.find((x) => x.drugName === rec.drugName && String(x.quantity || '') === rec.quantity && (x.unit || '') === rec.unit && (x.note || '') === rec.note);
+    if (same) { alert('同じ内容のお気に入りセット「' + L.favSetLabel(same) + '」が登録済みです。'); return; }
+    const name = prompt('お気に入りセットのボタンの名前（空欄なら「' + L.favSetDetail(rec) + '」）', '');
+    if (name === null) return;
+    db.favSets.push(Object.assign({ id: uid(), name: name.trim() }, rec));
+    save();
+    render();
+  }
+
 
   function rowExpiry(row) {
     return (Number($('[data-f=expiryYears]', row).value) || 0) * 12 + (Number($('[data-f=expiryMonthsRest]', row).value) || 0);
@@ -480,6 +598,8 @@
       showTab('master');
       return;
     }
+    const fav = e.target.closest('[data-act=fav-from-row]');
+    if (fav) { favFromRow(fav.closest('.drug-row')); return; }
     const b = e.target.closest('[data-act=remove-row]');
     if (!b) return;
     b.closest('.drug-row').remove();
@@ -1413,6 +1533,8 @@
     $$('.drug-row', rowsBox).forEach(updateRowWarn);
     renderPatients();
     renderSettings();
+    renderFavButtons();
+    renderFavList();
   }
 
   // 日付が変わったら色を更新する

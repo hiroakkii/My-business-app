@@ -199,6 +199,20 @@
     return abbrUnit(d.unit) || unitFromSpec(d.spec) || unitFromName(d.name);
   }
 
+  // ---- お気に入りセット ----
+  // セットの中身の表示（例: 「アモキシシリンカプセル250mg 12C」）
+  function favSetDetail(s) {
+    if (!s) return '';
+    const q = String(s.quantity == null ? '' : s.quantity).trim();
+    return String(s.drugName || '').trim() + (q ? ' ' + q + String(s.unit || '').trim() : '');
+  }
+
+  // ボタンに出す名前（名前が無ければ中身）
+  function favSetLabel(s) {
+    const n = s ? String(s.name || '').trim() : '';
+    return n || favSetDetail(s);
+  }
+
   // ---- 患者マスタにない患者 ----
   function patientKeyNorm(v) {
     return String(v == null ? '' : v).normalize('NFKC').replace(/\s+/g, '');
@@ -252,6 +266,8 @@
     abbrUnit: abbrUnit,
     unitFromSpec: unitFromSpec,
     unitOfDrug: unitOfDrug,
+    favSetDetail: favSetDetail,
+    favSetLabel: favSetLabel,
     doctorKey: doctorKey,
     waitingDays: waitingDays,
     groupByDoctor: groupByDoctor,

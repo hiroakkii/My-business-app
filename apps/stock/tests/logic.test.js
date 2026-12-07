@@ -21,6 +21,15 @@ test('検索: ひらがな・カタカナ・半角カナ・全角英数・空白
   assert.ok(!L.matchesQuery(f, 'すずき'));
 });
 
+test('お気に入りセット: ボタンの名前と中身の表示', () => {
+  const s = { name: '', drugName: 'アモキシシリンカプセル250mg', quantity: '12', unit: 'C' };
+  assert.equal(L.favSetDetail(s), 'アモキシシリンカプセル250mg 12C');
+  assert.equal(L.favSetLabel(s), 'アモキシシリンカプセル250mg 12C');
+  assert.equal(L.favSetLabel(Object.assign({}, s, { name: ' 抗菌薬 3日分 ' })), '抗菌薬 3日分');
+  assert.equal(L.favSetDetail({ drugName: 'カロナール錠200', quantity: '', unit: 'T' }), 'カロナール錠200');
+  assert.equal(L.favSetLabel(null), '');
+});
+
 test('検索: 空白で区切ると、すべての語を含むものだけが一致する', () => {
   const f = ['試験 太郎', 'しけん たろう', '', 'アモキシシリン'];
   assert.ok(L.matchesQuery(f, 'しけん あもき'));
