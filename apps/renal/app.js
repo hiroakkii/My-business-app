@@ -1,6 +1,6 @@
 /* 腎機能管理
  * 患者ごとに 血液検査（採血日・年齢・血清クレアチニン・シスタチンC）と 身長・体重（測定日つき）を記録し、
- * eGFRcre・eGFRcys・CCr・体表面積で補正しない eGFR を計算して、一覧とグラフで推移を確認する。
+ * eGFRcre・eGFRcys・CCr・個別化 eGFR（体表面積で換算した値）を計算して、一覧とグラフで推移を確認する。
  * データはこのブラウザ（localStorage）に保存し、外部には送らない。
  */
 (function () {
@@ -303,11 +303,11 @@
     const chip = (name, v, unit, g, extra) => v == null ? '' :
       '<span class="chip"><span class="k">' + name + '</span> <b>' + fmt(v, 1) + '</b> <small>' + unit + '</small>' + (g ? ' <span class="g g-' + g.g + '">' + g.g + '</span>' : '') + (extra || '') + '</span>';
     return [
-      chip('eGFRcre', r.egfrCre, 'mL/min/1.73m²', r.gradeCre, r.roundUp ? ' <small class="r">R ' + fmt(r.egfrCreR, 1) + '</small>' : ''),
-      chip('eGFRcys', r.egfrCys, 'mL/min/1.73m²', r.gradeCys),
+      chip('標準化eGFRcre', r.egfrCre, 'mL/min/1.73m²', r.gradeCre, r.roundUp ? ' <small class="r">R ' + fmt(r.egfrCreR, 1) + '</small>' : ''),
+      chip('標準化eGFRcys', r.egfrCys, 'mL/min/1.73m²', r.gradeCys),
       chip('CCr', r.ccr, 'mL/min', null, r.roundUp && r.ccrR != null ? ' <small class="r">R ' + fmt(r.ccrR, 1) + '</small>' : ''),
-      chip('eGFRcre 補正なし', r.indCre, 'mL/min'),
-      chip('eGFRcys 補正なし', r.indCys, 'mL/min'),
+      chip('個別化eGFRcre', r.indCre, 'mL/min'),
+      chip('個別化eGFRcys', r.indCys, 'mL/min'),
     ].join('') + (r.ccr == null && r.cr != null ? '<span class="hint">　CCr は体重があると計算します</span>' : '') +
       (r.warnings.length ? '<div class="warn-line">' + r.warnings.map(esc).join('／') + '</div>' : '');
   }
@@ -442,11 +442,11 @@
     box.innerHTML = '<div class="lt-head"><h2>最新の結果</h2><span>採血日 <b>' + esc(L.fmtDate(r.date)) + '</b>　' + (r.age != null ? r.age + '歳' : '年齢不明') +
       '　' + (SEX[r.sex] || '性別未入力') + '　Cr ' + (r.cr != null ? fmt(r.cr, 2) + ' mg/dL' : '－') + '　シスタチンC ' + (r.cys != null ? fmt(r.cys, 2) + ' mg/L' : '－') + '</span></div>' +
       '<div class="lt-cards">' +
-      card('eGFRcre', r.egfrCre, 'mL/min/1.73m²', r.gradeCre, 'egfrCre', r.roundUp ? '<div class="r">ラウンドアップ法 ' + fmt(r.egfrCreR, 1) + '</div>' : '') +
-      card('eGFRcys', r.egfrCys, 'mL/min/1.73m²', r.gradeCys, 'egfrCys') +
+      card('標準化eGFRcre', r.egfrCre, 'mL/min/1.73m²', r.gradeCre, 'egfrCre', r.roundUp ? '<div class="r">ラウンドアップ法 ' + fmt(r.egfrCreR, 1) + '</div>' : '') +
+      card('標準化eGFRcys', r.egfrCys, 'mL/min/1.73m²', r.gradeCys, 'egfrCys') +
       card('CCr', r.ccr, 'mL/min', null, 'ccr', r.roundUp && r.ccrR != null ? '<div class="r">ラウンドアップ法 ' + fmt(r.ccrR, 1) + '</div>' : '') +
-      card('eGFRcre 補正なし', r.indCre, 'mL/min', null, 'indCre') +
-      card('eGFRcys 補正なし', r.indCys, 'mL/min', null, 'indCys') +
+      card('個別化eGFRcre', r.indCre, 'mL/min', null, 'indCre') +
+      card('個別化eGFRcys', r.indCys, 'mL/min', null, 'indCys') +
       '</div><p class="hint">' + (r.diff != null ? '差　' + diffHtml(r) + '　' : '') + esc(bodyNote) + (r.gradeDiffer ? '　<span class="differ-badge">区分差</span> eGFRcre と eGFRcys で区分が違います' : '') + '</p>' +
       (r.warnings.length ? '<p class="warn-line">' + r.warnings.map(esc).join('／') + '</p>' : '');
   }
@@ -579,15 +579,15 @@
       return [r.gradeCre ? 'cre: ' + r.gradeCre.g : '', r.gradeCys ? 'cys: ' + r.gradeCys.g : ''].filter(Boolean).join('　') + (r.age != null ? '　' + r.age + '歳' : '');
     };
     RenalCharts.line($('#chart-egfr'), Object.assign({
-      label: 'eGFR の推移', unit: 'mL/min/1.73m²', decimals: 1,
-      series: [{ name: 'eGFRcre', color: c1, points: pts('egfrCre') }, { name: 'eGFRcys', color: c2, points: pts('egfrCys') }],
+      label: '標準化 eGFR の推移', unit: 'mL/min/1.73m²', decimals: 1,
+      series: [{ name: '標準化eGFRcre', color: c1, points: pts('egfrCre') }, { name: '標準化eGFRcys', color: c2, points: pts('egfrCys') }],
       extra: gradeText,
     }, span));
-    const ind = [{ name: 'eGFRcre 補正なし', color: c1, points: pts('indCre') }, { name: 'eGFRcys 補正なし', color: c2, points: pts('indCys') }];
+    const ind = [{ name: '個別化eGFRcre', color: c1, points: pts('indCre') }, { name: '個別化eGFRcys', color: c2, points: pts('indCys') }];
     $('#card-ind').hidden = !ind.some((s) => s.points.length);
     if (!$('#card-ind').hidden) {
       RenalCharts.line($('#chart-ind'), Object.assign({
-        label: '体表面積で補正しない eGFR の推移', unit: 'mL/min', decimals: 1, series: ind,
+        label: '個別化 eGFR の推移', unit: 'mL/min', decimals: 1, series: ind,
         extra: (t) => { const r = at(t); return r && r.bsa != null ? '体表面積 ' + fmt(r.bsa, 2) + ' m²' : ''; },
       }, span));
     }

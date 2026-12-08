@@ -169,7 +169,7 @@
       <section class="panel">
         <div class="list-bar">
           <h2>検査結果の一覧</h2>
-          <span class="hint">CCr・体表面積で補正しない eGFR は、使った体重・身長の測定日も表示します。<span class="differ-badge">区分差</span> の付いた行（オレンジ色）は eGFRcre と eGFRcys で区分が違う採血です。「差」は <span class="diff-big">赤字</span> が差の大きさ 15 以上です。</span>
+          <span class="hint">CCr・個別化 eGFR は、使った体重・身長の測定日も表示します。<span class="differ-badge">区分差</span> の付いた行（オレンジ色）は eGFRcre と eGFRcys で区分が違う採血です。「差」は <span class="diff-big">赤字</span> が差の大きさ 15 以上です。</span>
         </div>
         <div class="table-wrap">
           <table class="list" id="lab-table">
@@ -177,20 +177,20 @@
               <tr>
                 <th rowspan="2">採血日</th><th rowspan="2" class="num">年齢</th>
                 <th colspan="2" class="grp">検査値</th>
-                <th colspan="4" class="grp">eGFR <small>(mL/min/1.73m²)</small></th>
+                <th colspan="4" class="grp">標準化 eGFR <small>(mL/min/1.73m²)</small></th>
                 <th colspan="4" class="grp">体格を使う値 <small>(mL/min)</small></th>
                 <th rowspan="2">メモ</th><th rowspan="2" class="no-print"></th>
               </tr>
               <tr>
                 <th class="num">Cr<br><small>mg/dL</small></th><th class="num">シスタチンC<br><small>mg/L</small></th>
                 <th class="num">eGFRcre</th><th class="num">eGFRcys</th><th class="num" title="eGFRcre と eGFRcys の差の大きさ。15 以上は赤">差</th><th>区分（cre／cys）</th>
-                <th class="num">CCr</th><th class="num">eGFRcre<br><small>補正なし</small></th><th class="num">eGFRcys<br><small>補正なし</small></th><th>使った体重・身長</th>
+                <th class="num">CCr</th><th class="num"><small>個別化</small><br>eGFRcre</th><th class="num"><small>個別化</small><br>eGFRcys</th><th>使った体重・身長</th>
               </tr>
             </thead>
             <tbody></tbody>
           </table>
         </div>
-        <p class="hint">「R」はラウンドアップ法（Cr が 0.6 未満のとき 0.6 として計算した値）。「補正なし」は eGFR × 体表面積 ÷ 1.73 で、身長と体重があるときに計算します。</p>
+        <p class="hint">「R」はラウンドアップ法（Cr が 0.6 未満のとき 0.6 として計算した値）。「個別化 eGFR」は 標準化 eGFR × 体表面積 ÷ 1.73 で、身長と体重があるときに計算します。</p>
       </section>
 
       <!-- グラフ -->
@@ -209,11 +209,11 @@
           </label>
         </div>
         <div class="chart-card">
-          <h3>eGFR <small>(mL/min/1.73m²)</small></h3>
+          <h3>標準化 eGFR <small>(mL/min/1.73m²)</small></h3>
           <div class="chart" id="chart-egfr"></div>
         </div>
         <div class="chart-card" id="card-ind">
-          <h3>体表面積で補正しない eGFR <small>(mL/min)</small></h3>
+          <h3>個別化 eGFR <small>(mL/min)</small></h3>
           <div class="chart" id="chart-ind"></div>
         </div>
         <div class="chart-card">
@@ -265,8 +265,8 @@
     <dd>男性: (104 × シスタチンC<sup>−1.019</sup> × 0.996<sup>年齢</sup>) − 8<br>女性: (104 × シスタチンC<sup>−1.019</sup> × 0.996<sup>年齢</sup> × 0.929) − 8</dd>
     <dt>体表面積（DuBois の式） <small>m²</small></dt>
     <dd>0.007184 × 体重(kg)<sup>0.425</sup> × 身長(cm)<sup>0.725</sup></dd>
-    <dt>体表面積で補正しない eGFR <small>mL/min</small></dt>
-    <dd>eGFR × 体表面積 ÷ 1.73（1.73m² は体重63kg・身長170cmの人の体表面積。体格が違う人は、薬の投与量の判断にこちらを使う）</dd>
+    <dt>個別化 eGFR <small>mL/min</small></dt>
+    <dd>標準化 eGFR × 体表面積 ÷ 1.73（1.73m² は体重63kg・身長170cmの人の体表面積。体格が違う人は、薬の投与量の判断にこちらを使う）</dd>
     <dt>ラウンドアップ法</dt>
     <dd>Cr が 0.6 未満のとき（筋肉量が少ない高齢者など）、0.6 として計算した CCr・eGFRcre も表示します。</dd>
     <dt>GFR 区分</dt>
