@@ -228,9 +228,11 @@
     add('体重', f(r.weight, 1), 'kg');
     add('年齢', r.age != null ? String(r.age) : null, '歳');
     add('CCr', f(r.ccr, 1), 'mL/min');
-    add('eGFRcre', f(r.egfrCre, 1), 'mL/min/1.73m2');
+    // eGFR は区分も付ける（例: 15.4mL/min/1.73m2（G4：高度低下））
+    const g = (x) => (x ? '（' + x.g + '：' + x.text + '）' : '');
+    add('eGFRcre', f(r.egfrCre, 1), 'mL/min/1.73m2' + g(r.gradeCre));
     add('シスタチンC', f(r.cys, 2));
-    add('eGFRcys', f(r.egfrCys, 1), 'mL/min/1.73m2');
+    add('eGFRcys', f(r.egfrCys, 1), 'mL/min/1.73m2' + g(r.gradeCys));
     if (r.gradeDiffer && r.eqCr != null) {
       lines.push('eGFRcysと同等のeGFRcreとなるSCrは' + f(r.eqCr, 2));
       if (r.eqCcr != null) lines.push('その場合のCCrは' + f(r.eqCcr, 1) + 'mL/min');
