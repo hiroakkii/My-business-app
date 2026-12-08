@@ -145,7 +145,7 @@ test('コピー用の文章（値の無い行は出さない。区分が違う�
   const same = L.calc({ date: '2026-12-01', age: 78, cr: 0.85, cys: 1.2 }, { sex: 'F' }, bodies);
   assert.strictEqual(L.copyText(same), [
     'SCr：0.85', '身長：152.0', '体重：55.0kg', '年齢：78歳', 'CCr：47.4mL/min',
-    'eGFRcre：49.0mL/min/1.73m2', 'シスタチンC：1.20', 'eGFRcys：50.7mL/min/1.73m2',
+    'eGFRcre：49.0mL/min/1.73m2（G3a：軽度～中等度低下）', 'シスタチンC：1.20', 'eGFRcys：50.7mL/min/1.73m2（G3a：軽度～中等度低下）',
   ].join('\n'));
   const r = L.calc({ date: '2026-12-01', age: 80, cr: 0.7, cys: 1.8 }, { sex: 'M' }, [{ date: '2026-10-01', weight: 50 }]);
   const lines = L.copyText(r).split('\n');
@@ -158,7 +158,10 @@ test('コピー用の文章（値の無い行は出さない。区分が違う�
   const t = L.copyText(noW);
   assert.ok(!/CCr/.test(t) && /同等のeGFRcreとなるSCrは/.test(t));
   // シスタチンCだけ
-  assert.strictEqual(L.copyText(L.calc({ date: '2026-12-01', age: 70, cys: 1.0 }, { sex: 'M' }, [])), '年齢：70歳\nシスタチンC：1.00\neGFRcys：' + L.egfrCys(70, 1.0, 'M').toFixed(1) + 'mL/min/1.73m2');
+  assert.strictEqual(L.copyText(L.calc({ date: '2026-12-01', age: 70, cys: 1.0 }, { sex: 'M' }, [])), '年齢：70歳\nシスタチンC：1.00\neGFRcys：' + L.egfrCys(70, 1.0, 'M').toFixed(1) + 'mL/min/1.73m2（' + L.calc({ date: '2026-12-01', age: 70, cys: 1.0 }, { sex: 'M' }, []).gradeCys.g + '：' + L.calc({ date: '2026-12-01', age: 70, cys: 1.0 }, { sex: 'M' }, []).gradeCys.text + '）');
+  // 区分が付く（例の値: 15.4 は G4）
+  const g4 = L.copyText({ egfrCre: 15.4, gradeCre: L.grade(15.4) });
+  assert.strictEqual(g4, 'eGFRcre：15.4mL/min/1.73m2（G4：高度低下）');
 });
 
 test('全患者の差がある結果（期間・患者ごとに最新／最も古い／日付指定・並べ替え）', () => {
