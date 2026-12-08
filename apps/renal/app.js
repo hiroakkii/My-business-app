@@ -237,11 +237,18 @@
     } else if (past.length) {
       box.className = 'differ-banner past';
       box.innerHTML = '<span class="mark" aria-hidden="true">!</span><div><b>過去の採血で eGFRcre と eGFRcys の区分が違ったことがあります</b>' +
-        '<span>' + past.length + '回（最後は ' + esc(L.fmtDate(past[0].date)) + '）。最新の採血では同じ区分です。</span></div>';
+        '<span>' + past.length + '回（そのうち最新は ' + esc(L.fmtDate(past[0].date)) + '）。' + latestNote(r) + '</span></div>';
       box.hidden = false;
     } else {
       box.hidden = true;
     }
+  }
+  // 最新の採血について: 両方測っていれば「同じ区分」、片方しか無ければ比べられない旨
+  function latestNote(r) {
+    const d = '最新の採血（' + L.fmtDate(r.date) + '）';
+    if (r.gradeCre && r.gradeCys) return esc(d + 'では同じ区分です。');
+    const missing = !r.gradeCre && !r.gradeCys ? 'クレアチニン・シスタチンC' : !r.gradeCys ? 'シスタチンC' : 'クレアチニン';
+    return esc(d + 'は' + missing + 'を測っていないため、区分を比べていません。');
   }
   function renderPatientHint(p) {
     const age = p.birth ? L.ageAt(p.birth, todayISO()) : null;
