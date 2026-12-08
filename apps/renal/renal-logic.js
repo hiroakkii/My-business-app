@@ -5,7 +5,7 @@
  *   eGFRcre（日本人の推算式）= 194 × Cr^−1.094 × 年齢^−0.287               女性は × 0.739
  *   eGFRcys                  = 104 × Cys^−1.019 × 0.996^年齢 − 8          女性は 104 × … × 0.929 − 8
  *   体表面積（DuBois）       = 0.007184 × 体重^0.425 × 身長(cm)^0.725
- *   体表面積を補正しない eGFR = eGFR × 体表面積 ÷ 1.73（mL/min。個々の体格に合わせた値）
+ *   個別化 eGFR = 標準化 eGFR × 体表面積 ÷ 1.73（mL/min。個々の体格に合わせた値）
  *   ラウンドアップ法          = Cr が 0.6 未満のとき 0.6 として計算した CCr・eGFRcre
  */
 (function (root) {
@@ -124,7 +124,7 @@
     if (!(pos(weight) && pos(heightCm))) return null;
     return weight / Math.pow(heightCm / 100, 2);
   }
-  // 体表面積を補正しない eGFR（mL/min）
+  // 個別化 eGFR（体表面積を補正しない eGFR。mL/min）
   function individual(egfr, area) {
     return egfr == null || area == null ? null : egfr * area / 1.73;
   }
@@ -231,8 +231,10 @@
     // eGFR は区分も付ける（例: 15.4mL/min/1.73m2（G4：高度低下））
     const g = (x) => (x ? '（' + x.g + '：' + x.text + '）' : '');
     add('eGFRcre', f(r.egfrCre, 1), 'mL/min/1.73m2' + g(r.gradeCre));
+    add('個別化eGFRcre', f(r.indCre, 1), 'mL/min'); // 身長・体重があるときだけ
     add('シスタチンC', f(r.cys, 2));
     add('eGFRcys', f(r.egfrCys, 1), 'mL/min/1.73m2' + g(r.gradeCys));
+    add('個別化eGFRcys', f(r.indCys, 1), 'mL/min');
     if (r.gradeDiffer && r.eqCr != null) {
       lines.push('eGFRcysと同等のeGFRcreとなるSCrは' + f(r.eqCr, 2));
       if (r.eqCcr != null) lines.push('その場合のCCrは' + f(r.eqCcr, 1) + 'mL/min');
