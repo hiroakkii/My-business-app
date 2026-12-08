@@ -140,6 +140,16 @@ test('差の大きさが 15 以上で赤', () => {
   assert.ok(Math.abs(small.diff) < 15 && !small.diffBig);
 });
 
+test('グラフの目盛り（変動が小さいと細かく、大きいと粗く。値の桁より細かくしない）', () => {
+  const small = L.niceTicks(0.66, 0.84, 5, 0.01);
+  assert.strictEqual(small.step, 0.05);
+  assert.deepStrictEqual(small.ticks.map((v) => v.toFixed(2)), ['0.65', '0.70', '0.75', '0.80', '0.85']);
+  assert.strictEqual(L.niceTicks(0.6, 2.4, 5, 0.01).step, 0.5);
+  assert.strictEqual(L.niceTicks(0.80, 0.82, 5, 0.01).step, 0.01); // 0.005 刻みにはしない
+  assert.strictEqual(L.niceTicks(0.70, 0.79, 5, 0.01).step, 0.02);
+  assert.strictEqual(L.niceTicks(0.70, 0.81, 5, 0.01).step, 0.05);  // 0.025 刻みにはしない
+});
+
 test('コピー用の文章（値の無い行は出さない。区分が違うときだけ最後の2行）', () => {
   const bodies = [{ date: '2026-11-20', height: 152, weight: 55 }];
   const same = L.calc({ date: '2026-12-01', age: 78, cr: 0.85, cys: 1.2 }, { sex: 'F' }, bodies);

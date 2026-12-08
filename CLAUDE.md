@@ -123,7 +123,7 @@
   その場合の CCr を最後の2行（eGFRcre は書かない）。利用者指定の書式「SCr：」「体重：○kg」…。eGFR の行は「15.4mL/min/1.73m2（G4：高度低下）」と区分を付け、その下に身長・体重があれば「個別化eGFRcre：○mL/min」（区分なし））。
   ヘッダーの「差がある結果（全患者）」: 全患者から差がある採血を一覧（`RenalLogic.diffList`。条件 区分差／|差|≥15／どちらか、
   採血日の期間、同じ患者に複数あるとき すべて／最新のみ／最も古いのみ／採血日を指定、見出しで並べ替え、行を押すとその患者・その採血のコピー文）。一覧・最新の結果に eGFRcre と eGFRcys の差（見出しは「差」のみ・値は大きさだけで ± なし。15 以上は赤。`DIFF_ALERT`）。一覧の Cr・シスタチンC の単位は見出しの下の行。
-  グラフは pd の charts.js を `RenalCharts` として複製。テスト `node --test apps/renal/tests/renal-logic.test.js`。
+  グラフは pd の charts.js を `RenalCharts` として複製（縦軸の目盛りは値の幅に合わせて刻み・桁を変える。`niceTicks` の minStep＝グラフの decimals の桁より細かくしない。pd も同じ）。テスト `node --test apps/renal/tests/renal-logic.test.js`。
 - 相互作用チェック（新規。保存データ・患者マスタ取込なし。`APPS` の `noImport`）: 貼り付けた処方文から薬剤名だけを取り出し
   （`KeggLogic.extractName`: 番号・3T・3×1・毎食後・14日間などを除く。タブ区切り可。全角は NFKC で半角に）、薬価データで照合して
   薬価基準収載医薬品コードを改行区切りで作る（KEGG MEDICUS のアップロード欄用）。決まらない行は候補（含量・剤形・一般名収載の順）

@@ -281,13 +281,16 @@
   }
 
   // ---------- グラフの目盛り（腹膜透析管理と同じ） ----------
-  function niceTicks(min, max, count) {
+  // 目盛り。minStep を渡すと、目盛りの間隔をそれより細かくしない（例: 小数第2位までの値なら 0.01）
+  function niceTicks(min, max, count, minStep) {
     if (!(isFinite(min) && isFinite(max))) return { min: 0, max: 1, step: 1, ticks: [0, 1] };
     if (min === max) { const pad = Math.abs(min) * 0.05 || 1; min -= pad; max += pad; }
     const raw = (max - min) / Math.max(1, count || 5);
     const mag = Math.pow(10, Math.floor(Math.log10(raw)));
     const f = raw / mag;
-    const step = (f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10) * mag;
+    // 2.5 刻みは 1 未満の桁では使わない（0.025 のように桁が増えるため）
+    let step = (f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 && mag >= 1 ? 2.5 : f <= 5 ? 5 : 10) * mag;
+    if (minStep > 0 && step < minStep) step = minStep;
     const lo = Math.floor(min / step + 1e-9) * step;
     const hi = Math.ceil(max / step - 1e-9) * step;
     const ticks = [];
