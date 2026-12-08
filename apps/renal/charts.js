@@ -63,7 +63,9 @@
     let lo = Math.min(...vals), hi = Math.max(...vals);
     if (opt.zero) { lo = Math.min(lo, 0); hi = Math.max(hi, 0); }
     const pad = (hi - lo) * 0.08 || Math.abs(hi) * 0.05 || 1;
-    const yt = P.niceTicks(opt.zero && lo >= 0 ? lo : lo - pad, hi + pad, 5);
+    const yt = P.niceTicks(opt.zero && lo >= 0 ? lo : lo - pad, hi + pad, 5, Math.pow(10, -(opt.decimals || 0)));
+    // 目盛りの数字の桁: 間隔に合わせる（変動が小さいときは 0.05 刻みで小数第2位まで、大きいときは 0.2 刻みで第1位まで など）
+    const tickDec = Math.min(opt.decimals || 0, Math.max(0, -Math.floor(Math.log10(yt.step) + 1e-9)));
     const x = (t) => M.left + (t - t0) / (t1 - t0) * iw;
     const y = (v) => M.top + (1 - (v - yt.min) / (yt.max - yt.min)) * ih;
 
@@ -72,7 +74,7 @@
     const g = el('g', {}, svg);
     yt.ticks.forEach((v) => {
       el('line', { x1: M.left, x2: W - M.right, y1: y(v), y2: y(v), stroke: v === 0 && opt.zero ? 'var(--axis)' : 'var(--grid)', 'stroke-width': 1 }, g);
-      el('text', { x: M.left - 6, y: y(v) + 4, 'text-anchor': 'end' }, g).textContent = fmt(v, yt.step < 1 ? 1 : 0);
+      el('text', { x: M.left - 6, y: y(v) + 4, 'text-anchor': 'end' }, g).textContent = fmt(v, tickDec);
     });
     let prev = null;
     P.timeTicks(t0, t1, Math.max(3, Math.floor(iw / 90))).forEach((t) => {
