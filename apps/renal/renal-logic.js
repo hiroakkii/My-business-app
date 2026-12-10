@@ -224,7 +224,7 @@
     const lines = [];
     const add = (label, v, unit) => { if (v != null) lines.push(label + '：' + v + (unit || '')); };
     add('SCr', f(r.cr, 2));
-    add('身長', f(r.height, 1));
+    add('身長', f(r.height, 1), 'cm');
     add('体重', f(r.weight, 1), 'kg');
     add('年齢', r.age != null ? String(r.age) : null, '歳');
     add('CCr', f(r.ccr, 1), 'mL/min');

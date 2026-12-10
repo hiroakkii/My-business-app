@@ -154,7 +154,7 @@ test('コピー用の文章（値の無い行は出さない。区分が違う�
   const bodies = [{ date: '2026-11-20', height: 152, weight: 55 }];
   const same = L.calc({ date: '2026-12-01', age: 78, cr: 0.85, cys: 1.2 }, { sex: 'F' }, bodies);
   assert.strictEqual(L.copyText(same), [
-    'SCr：0.85', '身長：152.0', '体重：55.0kg', '年齢：78歳', 'CCr：47.4mL/min',
+    'SCr：0.85', '身長：152.0cm', '体重：55.0kg', '年齢：78歳', 'CCr：47.4mL/min',
     'eGFRcre：49.0mL/min/1.73m2（G3a：軽度～中等度低下）', '個別化eGFRcre：42.7mL/min',
     'シスタチンC：1.20', 'eGFRcys：50.7mL/min/1.73m2（G3a：軽度～中等度低下）', '個別化eGFRcys：44.1mL/min',
   ].join('\n'));
