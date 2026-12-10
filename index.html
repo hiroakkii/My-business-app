@@ -187,10 +187,12 @@ nav .reset[hidden]{display:none}
     { id:'stock',      label:'薬剤在庫管理',         src:'apps/stock/index.html' },
     { id:'order',      label:'在宅移行初期管理料 指示書', src:'apps/order/index.html' },
     { id:'visit-list', label:'訪問リスト印刷',        src:'apps/visit-list/index.html' },
+    { id:'shoho',      label:'処方管理',             src:'apps/shoho/index.html' },   // 処方日・残薬の管理（以前の Excel「処方管理台帳」）
     { id:'vaccine',    label:'ワクチン接種管理',      src:'apps/vaccine/index.html' },
     { id:'jisan',      label:'持参薬管理',           src:'apps/jisan/index.html' },
     { id:'pd',         label:'腹膜透析管理',         src:'apps/pd/index.html' },
     { id:'renal',      label:'腎機能管理',           src:'apps/renal/index.html' },
+    { id:'patient',    label:'患者情報閲覧',          src:'apps/patient/index.html', noImport: true },  // 各アプリのデータを患者ごとに表示（見るだけ・保存データなし）
     { id:'kegg',       label:'相互作用チェック',      src:'apps/kegg/index.html', noImport: true },  // 患者マスタ取込・保存データなし
     { id:'image-edit', label:'画像編集',             src:'apps/image-edit/index.html', noImport: true }   // hiroakkii/image-editing
   ];
@@ -461,6 +463,8 @@ nav .reset[hidden]{display:none}
     try { localStorage.setItem(LAST_KEY, app.id); } catch(e) {}
     if (location.hash !== '#' + app.id) history.replaceState(null, '', '#' + app.id);
     try { frames[app.id].contentWindow.focus(); } catch(e) {}
+    // 患者情報閲覧は、開くたびに各アプリの最新の内容を読み込み直す
+    if (app.id === 'patient') { try { frames.patient.contentWindow.postMessage({ patientView: 'refresh' }, '*'); } catch(e) {} }
   }
 
   // ---- 画像編集のタブを表示中に、まとめ画面（タブの帯など）で Ctrl+V を押したとき、貼り付けた画像を画像編集に渡す ----
@@ -564,6 +568,17 @@ nav .reset[hidden]{display:none}
       setTimeout(function(){ if (importWaits[id]) { delete importWaits[id]; res(null); } }, timeout);
     });
   }
+  // 患者情報閲覧の「○○で開く」: そのアプリのタブに切り替え、その患者を選んでもらう
+  window.addEventListener('message', async function(e){
+    var d = e.data;
+    if (!d || d.portalOpen !== 1 || !frames.patient || frames.patient.contentWindow !== e.source) return;
+    var app = APPS.find(function(a){ return a.id === d.app && !a.noImport; });
+    if (!app) return;
+    show(app.id);
+    if (!(await frameReady(app.id))) return;
+    await askFrame(app.id, { op: 'selectPatient', pid: String(d.pid || ''), name: String(d.name || '') }, 5000);
+  });
+
   // アプリが読み込み終わって受け取れるようになるまで待つ
   async function frameReady(appId){
     for (var i = 0; i < 60; i++) {
@@ -644,7 +659,8 @@ nav .reset[hidden]{display:none}
     'vaccine':    { ls: ['vaccineKanri.'],        idb: ['vaccineKanri.fs'] },      // IndexedDB は保存先フォルダの記録
     'jisan':      { ls: ['jisan-yaku-'],          idb: ['jisan-yaku-db'] },
     'pd':         { ls: ['pdKanri.'],             idb: [] },
-    'renal':      { ls: ['renalKanri.'],          idb: [] }
+    'renal':      { ls: ['renalKanri.'],          idb: [] },
+    'shoho':      { ls: ['shohoKanri.'],          idb: [] }
   };
   // バックアップに入れない IndexedDB（郵便番号データは公開データで読み込み直せる・フォルダの記録はファイルにできない）
   var IDB_NO_BACKUP = ['homeTransitionOrder', 'vaccineKanri.fs', 'image-edit'];

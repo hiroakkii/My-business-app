@@ -1,0 +1,241 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<!-- 外部への通信を禁止（ブラウザが通信を止めます） -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'none'; form-action 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>処方管理</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="app-header">
+  <h1>処方管理</h1>
+  <nav class="tabs" id="tabs">
+    <button type="button" data-tab="list" class="on">患者一覧</button>
+    <button type="button" data-tab="fac">施設残薬・FAX</button>
+    <button type="button" data-tab="log">処方履歴</button>
+    <button type="button" data-tab="set">設定</button>
+  </nav>
+  <span class="spacer"></span>
+  <span class="hint" id="save-status"></span>
+  <label class="file-btn" title="患者マスタ（ID・名前・ふりがな・生年月日・住所・グループホーム・…・担当薬局）を読み込み、新しい患者を追加します">患者マスタ取込<input type="file" id="master-file" accept=".xlsx,.xlsm,.xls,.csv" hidden></label>
+  <label class="file-btn" title="これまで使っていた Excel（処方管理台帳 .xlsm）の内容をまとめて読み込みます">Excel（処方管理台帳）から取込<input type="file" id="book-file" accept=".xlsm,.xlsx,.xls" hidden></label>
+</header>
+
+<div id="notice" class="notice" hidden></div>
+
+<!-- 患者一覧 -->
+<main id="tab-list" class="tab-body">
+  <div class="toolbar">
+    <input type="search" id="q" placeholder="ふりがな・氏名・ID・施設で検索" autocomplete="off">
+    <label class="f">状態
+      <select id="f-status">
+        <option value="active">在籍・休止</option>
+        <option value="在籍">在籍のみ</option>
+        <option value="休止">休止のみ</option>
+        <option value="終了">終了のみ</option>
+        <option value="all">すべて</option>
+      </select>
+    </label>
+    <label class="f">施設<select id="f-gh"></select></label>
+    <label class="f">担当薬局<select id="f-pharm"></select></label>
+    <label class="f">注意
+      <select id="f-flag">
+        <option value="">指定なし</option>
+        <option value="overdue">往診日が過ぎている</option>
+        <option value="zan">残薬が切れている・3日以内</option>
+        <option value="need">前回往診日・処方日数が未入力</option>
+        <option value="check">手動の往診日を確認</option>
+        <option value="master">マスタに無し・ID重複</option>
+      </select>
+    </label>
+    <button type="button" id="btn-clear">条件をクリア</button>
+    <span class="spacer"></span>
+    <button type="button" id="btn-roll" title="次回往診日を過ぎた患者を次の回へ進めます（開いたときにも自動で行います）">処方日を更新</button>
+    <button type="button" id="btn-add">＋ 患者を追加</button>
+  </div>
+  <p class="status-line" id="status-line"></p>
+  <div class="table-wrap">
+    <table class="list" id="list">
+      <thead>
+        <tr>
+          <th data-sort="id">患者ID</th>
+          <th data-sort="kana">名前<br><small>ふりがな</small></th>
+          <th data-sort="gh">グループホーム<br><small>担当薬局</small></th>
+          <th data-sort="last">前回往診日</th>
+          <th class="num" title="前回処方日数（基本）・往診間隔">処方日数<br><small>間隔</small></th>
+          <th class="num" title="前回処方日数（実績）／次回処方日数（残薬調整）">実績<br><small>残薬調整</small></th>
+          <th>前回処方時点<br>残薬</th>
+          <th title="次回・次々回・3回先の往診日（手動）">往診日（手動）</th>
+          <th data-sort="next">次回往診<br>予定日</th>
+          <th data-sort="zan">現時点<br>残薬</th>
+          <th>次回処方時の<br>残薬</th>
+          <th data-sort="status">状態</th>
+          <th>備考<br><small>週間予定の付記</small></th>
+          <th>照合</th>
+        </tr>
+      </thead>
+      <tbody id="list-body"></tbody>
+    </table>
+  </div>
+  <p class="hint legend">
+    <span class="lg lg-in">入力欄</span><span class="lg lg-auto">自動計算</span>
+    <span class="lg lg-red">残薬が今日より前・要確認</span><span class="lg lg-soon">残薬が3日以内</span><span class="lg lg-adj">残薬調整あり</span>
+    <span class="lg lg-end">終了</span>　行を押すと入力欄が開きます。
+  </p>
+</main>
+
+<!-- 施設残薬・FAX -->
+<main id="tab-fac" class="tab-body" hidden>
+  <p class="hint">施設は「設定」の順に並びます。残薬日・次回残薬目安＝その施設の在籍患者でいちばん多い日（同数なら遠い日）。全体往診日＝次回往診予定日（今日以降）でいちばん多い日。
+    「全体往診日（手動）」を入れるとそちらを優先。締切日＝全体往診日の前の営業日、FAX日＝締切日の2日前（休日なら前の営業日）。土日と「設定」の休日一覧は休み。</p>
+  <div class="table-wrap">
+    <table class="list fac" id="fac">
+      <thead>
+        <tr>
+          <th>No</th><th>施設名</th><th class="num">人数</th><th>残薬日</th><th>次回残薬目安</th><th>FAX</th><th>FAX宛名</th><th>TEL</th><th>FAX番号</th>
+          <th>全体往診日</th><th>締切日</th><th>FAX日</th><th>次回定期予定</th><th>備考</th><th>全体往診日（手動）<br><small>空欄なら自動</small></th>
+        </tr>
+      </thead>
+      <tbody id="fac-body"></tbody>
+    </table>
+  </div>
+  <p class="hint legend"><span class="lg lg-today">今日が締切日・FAX日</span>　印刷（FAX用紙・施設残薬一覧・往診日程）は次の段階で追加します。</p>
+</main>
+
+<!-- 処方履歴 -->
+<main id="tab-log" class="tab-body" hidden>
+  <div class="toolbar">
+    <input type="search" id="log-q" placeholder="氏名・IDで検索" autocomplete="off">
+    <label class="f">種別
+      <select id="log-kind">
+        <option value="">すべて</option>
+        <option>自動繰り上げ</option>
+        <option>手動記録</option>
+        <option>初診</option>
+      </select>
+    </label>
+    <span class="hint" id="log-count"></span>
+  </div>
+  <div class="table-wrap">
+    <table class="list" id="log">
+      <thead>
+        <tr><th>記録日時</th><th>患者ID</th><th>名前</th><th>処方日</th><th class="num">処方日数</th><th>残薬最終日</th><th>次回処方日</th><th>種別</th><th></th></tr>
+      </thead>
+      <tbody id="log-body"></tbody>
+    </table>
+  </div>
+</main>
+
+<!-- 設定 -->
+<main id="tab-set" class="tab-body" hidden>
+  <div class="set-grid">
+    <section class="panel">
+      <h2>グループホーム（施設）の並び順と略称</h2>
+      <p class="hint">この順で印刷します（↑↓で並べ替え）。施設名が長いときは略称を入れると印刷にはそちらを使います。患者マスタを取り込むと、新しい施設は一番下に加わります。</p>
+      <table class="list set-fac">
+        <thead><tr><th>No</th><th>グループホーム名</th><th>略称</th><th class="num">在籍</th><th></th></tr></thead>
+        <tbody id="set-fac"></tbody>
+      </table>
+      <div class="row-add"><input id="new-fac" placeholder="グループホーム名を追加"><button type="button" id="btn-new-fac">追加</button></div>
+    </section>
+    <section class="panel">
+      <h2>休日一覧</h2>
+      <p class="hint">祝日と管理者の休みを入れると、締切日・FAX日の計算で休みとして扱います（土日は自動で休み）。</p>
+      <div class="row-add"><span class="date-in" data-id="new-hol"></span><input id="new-hol-label" placeholder="内容（祝日名・管理者休み など）"><button type="button" id="btn-new-hol">追加</button></div>
+      <table class="list"><thead><tr><th>日付</th><th>内容</th><th></th></tr></thead><tbody id="set-hol"></tbody></table>
+    </section>
+    <section class="panel">
+      <h2>住所から施設名を補う</h2>
+      <p class="hint">患者マスタのグループホーム欄が空（または「○」）で、住所にこの文字があれば施設名を入れます。</p>
+      <table class="list"><thead><tr><th>住所に含まれる文字</th><th>グループホーム欄に入れる名前</th><th></th></tr></thead><tbody id="set-addr"></tbody></table>
+      <div class="row-add"><input id="new-addr-text" placeholder="住所に含まれる文字"><input id="new-addr-gh" placeholder="入れる名前"><button type="button" id="btn-new-addr">追加</button></div>
+    </section>
+    <section class="panel">
+      <h2>除外する患者</h2>
+      <p class="hint">ID に「WA」を含む患者と、名前に「[亘]」を含む患者は、患者マスタ取込のときに自動で除きます（まとめ版の共通の決まり）。ほかにも除く ID の文字があれば追加してください（部分一致）。</p>
+      <div class="chips" id="set-exc"></div>
+      <div class="row-add"><input id="new-exc" placeholder="除外するIDの文字"><button type="button" id="btn-new-exc">追加</button></div>
+    </section>
+    <section class="panel">
+      <h2>FAX用紙の差出人</h2>
+      <div class="form-grid">
+        <label class="f">名称<input id="snd-name"></label>
+        <label class="f">TEL<input id="snd-tel"></label>
+        <label class="f">FAX<input id="snd-fax"></label>
+      </div>
+    </section>
+    <section class="panel">
+      <h2>月間カレンダーをまとめて作る薬局</h2>
+      <p class="hint">月間カレンダー（次の段階で追加）を、この順に1薬局1ページで作ります。</p>
+      <div class="chips" id="set-pharm"></div>
+      <div class="row-add"><input id="new-pharm" placeholder="薬局名" list="pharm-list"><datalist id="pharm-list"></datalist><button type="button" id="btn-new-pharm">追加</button></div>
+    </section>
+  </div>
+</main>
+
+<!-- 患者の入力 -->
+<dialog id="edit" class="dlg">
+  <form method="dialog" id="edit-form">
+    <div class="dlg-head">
+      <h2 id="e-title"></h2>
+      <span class="hint" id="e-sub"></span>
+    </div>
+    <div class="form-grid">
+      <label class="f">前回往診日<span class="date-in" data-id="e-last"></span></label>
+      <label class="f">前回処方日数（基本）<input id="e-days" inputmode="numeric" list="days-list" autocomplete="off"><datalist id="days-list"><option value="14"><option value="28"><option value="30"></datalist></label>
+      <label class="f">次回処方日数（残薬調整）<input id="e-spdays" inputmode="numeric" autocomplete="off" placeholder="その回だけ"></label>
+      <label class="f">前回処方時点 残薬<span class="date-in" data-id="e-zanend"></span></label>
+      <label class="f">次回往診日（手動）<span class="date-in" data-id="e-m1"></span></label>
+      <label class="f">次々回往診日（手動）<span class="date-in" data-id="e-m2"></span></label>
+      <label class="f">3回先往診日（手動）<span class="date-in" data-id="e-m3"></span></label>
+      <label class="f">前回処方日数（実績）<input id="e-actdays" inputmode="numeric" autocomplete="off" placeholder="空欄なら基本"></label>
+      <label class="f">状態<select id="e-status"><option>在籍</option><option>休止</option><option>終了</option></select></label>
+      <label class="f">担当薬局<input id="e-pharm" list="pharm-list" autocomplete="off"></label>
+      <label class="f wide">備考<input id="e-memo" autocomplete="off"></label>
+      <label class="f wide">週間予定の付記<input id="e-note" autocomplete="off" placeholder="週間一覧で名前の横に（ ）付きで載せます"></label>
+    </div>
+    <p class="hint" id="e-bump"></p>
+    <div class="calc-box" id="e-calc"></div>
+    <div class="dlg-btns">
+      <button type="button" class="danger" id="e-delete">この患者を削除</button>
+      <button type="button" id="e-history">処方履歴</button>
+      <button type="button" id="e-today" title="この患者の往診日（処方日）を今日にします">本日処方を記録</button>
+      <span class="spacer"></span>
+      <button type="button" id="e-cancel">キャンセル</button>
+      <button type="submit" class="primary" id="e-save">保存</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- 患者の追加 -->
+<dialog id="add" class="dlg small">
+  <form method="dialog" id="add-form">
+    <h2>患者を追加</h2>
+    <p class="hint">ふだんは「患者マスタ取込」で自動で追加されます。マスタにいない患者を手で加えるときに使います。</p>
+    <label class="f">患者ID<input id="a-id" required autocomplete="off"></label>
+    <label class="f">名前<input id="a-name" required autocomplete="off"></label>
+    <label class="f">ふりがな<input id="a-kana" autocomplete="off"></label>
+    <label class="f">グループホーム<input id="a-gh" list="gh-list" autocomplete="off"><datalist id="gh-list"></datalist></label>
+    <p class="hint" id="a-hint"></p>
+    <div class="dlg-btns"><span class="spacer"></span><button type="button" id="a-cancel">キャンセル</button><button type="submit" class="primary">追加</button></div>
+  </form>
+</dialog>
+
+<!-- Excel からの取込の確認 -->
+<dialog id="imp" class="dlg">
+  <form method="dialog">
+    <h2>Excel（処方管理台帳）からの取込</h2>
+    <div id="imp-body"></div>
+    <div class="dlg-btns"><span class="spacer"></span><button type="button" id="imp-cancel">やめる</button><button type="button" class="primary" id="imp-ok">取り込む</button></div>
+  </form>
+</dialog>
+
+<script src="vendor/xlsx.full.min.js"></script>
+<script src="shoho-logic.js"></script>
+<script src="app.js"></script>
+<!-- まとめ版の「患者マスタ一括取込」用（単独で開いたときは何もしません） -->
+<script src="../common/portal-import.js" data-app="shoho"></script>
+</body>
+</html>

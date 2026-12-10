@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<!-- 外部への通信を禁止（ブラウザが通信を止めます） -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'none'; form-action 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>患者情報閲覧</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="app-header no-print">
+  <h1>患者情報閲覧</h1>
+  <span class="hint">各アプリに入力した内容を、患者ごとにまとめて表示します（見るだけです。入力・修正は各アプリで行ってください）。</span>
+  <span class="spacer"></span>
+  <span class="hint" id="loaded"></span>
+  <button type="button" id="reload-btn" title="各アプリのデータを読み込み直します">最新の内容に更新</button>
+  <button type="button" id="print-btn" class="primary" disabled>この患者を印刷</button>
+</header>
+
+<div class="layout">
+  <aside class="panel side no-print">
+    <div class="side-head"><h2>患者リスト</h2><span class="hint" id="count"></span></div>
+    <input type="search" id="search" placeholder="氏名・ふりがな・IDで検索" autocomplete="off">
+    <label class="check"><input type="checkbox" id="only-rec" checked> 記録がある患者だけ（検索中はすべて）</label>
+    <ul id="list" class="patient-list"></ul>
+    <p class="hint" id="list-hint"></p>
+    <p class="hint">右の小さな印は、記録があるアプリです（腎＝腎機能、お守り＝在庫中のお守り薬、持参、PD＝腹膜透析、ワクチン、指示書）。</p>
+  </aside>
+  <main>
+    <div class="print-head"><span>患者情報</span><span id="print-date"></span></div>
+    <div id="detail"></div>
+  </main>
+</div>
+
+<script src="patient-logic.js"></script>
+<script src="../renal/renal-logic.js"></script>
+<script src="../pd/pd-logic.js"></script>
+<script src="../stock/js/logic.js"></script>
+<script src="../shoho/shoho-logic.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

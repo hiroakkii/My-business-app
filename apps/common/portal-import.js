@@ -22,6 +22,7 @@
     jisan: { input: '#masterIn', success: /患者名簿を取り込みました/ },
     pd: { input: '#master-file', success: /名を読み込みました/ },
     renal: { input: '#master-file', success: /名を読み込みました/ },
+    shoho: { input: '#master-file', success: /名を読み込みました/ },
     order: {
       input: '#file-input', dialog: '#import-dialog', ok: '#btn-import-ok',
       summary: function () { return text('#preview-info') + ' ' + text('#mapping-warnings'); }
@@ -42,8 +43,40 @@
       summary: function () { var m = text('#dlgBody').match(/読み込み件数[^\n]*/); return m ? m[0] : ''; }
     }
   };
+  // 患者情報閲覧の「○○で開く」で、その患者を選ぶ手順
+  //  tab: 先に押すボタン / search: 検索欄 / by: 'id'（ID があれば ID で探す）か 'name'（氏名で探す）/ item: 一覧の行（1人だけなら押す。first なら一番上を押す）
+  var SELECT = {
+    renal: { search: '#patient-search', by: 'id', item: '#patient-list li[data-id]' },
+    pd: { search: '#patient-search', by: 'id', item: '#patient-list li[data-id]' },
+    jisan: { search: '#pSearch', by: 'id', item: '#pList .pi[data-id]', first: true },   // 記録が複数あれば一番上（最近更新した記録）
+    stock: { tab: '#tabs button[data-tab="stock"]', search: '#stock-search', by: 'name' },
+    vaccine: { search: '#q', by: 'id' },
+    order: { tab: '#btn-history', search: '#history-search', by: 'id' },
+    shoho: { tab: '#tabs button[data-tab="list"]', search: '#q', by: 'id', item: '#list-body tr[data-id]' }
+  };
   var cfg = CONFIG[APP];
   if (!cfg) return;
+
+  async function selectPatient(pid, name) {
+    var s = SELECT[APP];
+    if (!s) return { ok: false };
+    document.querySelectorAll('dialog[open]').forEach(function (d) { if (!s.tab || !d.contains($(s.tab))) d.close(); });
+    if (s.tab && $(s.tab)) $(s.tab).click();
+    var box = $(s.search);
+    if (!box) return { ok: false };
+    var tries = s.by === 'id' && pid ? [pid, name] : [name];
+    for (var i = 0; i < tries.length; i++) {
+      if (!tries[i]) continue;
+      box.value = tries[i];
+      box.dispatchEvent(new Event('input', { bubbles: true }));
+      await sleep(150);
+      if (!s.item) return { ok: true };
+      var items = document.querySelectorAll(s.item);
+      if (items.length === 1 || (items.length && s.first)) { items[0].click(); box.value = ''; box.dispatchEvent(new Event('input', { bubbles: true })); return { ok: true }; }
+      if (items.length > 1) return { ok: true };
+    }
+    return { ok: true };
+  }
 
   // 各アプリの言い方の違う結果を「○名を取り込みました（○名は除外）」にそろえる
   function tidy(msg) {
@@ -114,6 +147,11 @@
     if (e.source !== window.parent || !d || d.portalImport !== 1) return;
     var reply = function (v) { v.portalImport = 1; v.id = d.id; window.parent.postMessage(v, '*'); };
     if (d.op === 'ping') { reply({ ok: true, app: APP }); return; }
+    if (d.op === 'selectPatient') {
+      try { reply(await selectPatient(String(d.pid || ''), String(d.name || ''))); }
+      catch (err) { reply({ ok: false, message: err && err.message || String(err) }); }
+      return;
+    }
     if (d.op === 'backedUp') {
       try { if (cfg.onBackedUp) cfg.onBackedUp(String(d.label || '')); reply({ ok: true }); }
       catch (err) { reply({ ok: false, message: err && err.message || String(err) }); }
