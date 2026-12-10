@@ -1,0 +1,93 @@
+/* 患者情報閲覧（腎機能管理・腹膜透析管理と同じ見た目） */
+:root {
+  --bg: #f3f5f7; --panel: #fff; --ink: #1d2731; --muted: #66727f; --line: #d8dde3; --line2: #eceff2;
+  --accent: #1f6fb5; --accent-weak: #e7f0f9; --danger: #c0392b;
+  --yellow-bg: #fff6d5; --red-bg: #fde4e1; --orange: #c2410c;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.5 "BIZ UDPGothic", "Yu Gothic UI", "Meiryo", sans-serif; }
+h1, h2, h3 { margin: 0; }
+h2 { font-size: 16px; }
+h2 small { color: var(--muted); font-weight: normal; font-size: 13px; margin-left: 6px; }
+h3 { font-size: 13px; margin: 10px 0 4px; }
+button { font: inherit; border: 1px solid var(--line); background: #fff; border-radius: 5px; padding: 6px 12px; cursor: pointer; color: var(--ink); }
+button:hover:not(:disabled) { background: var(--accent-weak); border-color: var(--accent); }
+button:disabled { opacity: .5; cursor: default; }
+button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+button.primary:hover:not(:disabled) { filter: brightness(1.1); background: var(--accent); }
+button.small { padding: 2px 8px; font-size: 12px; }
+input[type=search] { font: inherit; color: var(--ink); border: 1px solid var(--line); border-radius: 5px; padding: 6px 8px; background: #fff; width: 100%; }
+input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+.hint { color: var(--muted); font-size: 12px; margin: 4px 0; }
+.muted { color: var(--muted); }
+.spacer { flex: 1; }
+.check { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
+
+.app-header { display: flex; align-items: center; gap: 12px; padding: 10px 16px; background: var(--panel); border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+.app-header h1 { font-size: 19px; }
+.layout { display: grid; grid-template-columns: 270px minmax(0, 1fr); gap: 12px; padding: 12px; align-items: start; }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; margin-bottom: 12px; min-width: 0; }
+.side { position: sticky; top: 12px; display: flex; flex-direction: column; gap: 8px; max-height: calc(100vh - 80px); }
+@media (max-width: 860px) {
+  .layout { grid-template-columns: minmax(0, 1fr); }
+  .side { position: static; max-height: none; }
+  .patient-list { max-height: 40vh; }
+}
+.side-head { display: flex; justify-content: space-between; align-items: baseline; }
+.patient-list { list-style: none; margin: 0; padding: 0; overflow-y: auto; flex: 1; min-height: 80px; border: 1px solid var(--line2); border-radius: 6px; }
+.patient-list li { padding: 6px 10px; border-bottom: 1px solid var(--line2); cursor: pointer; display: flex; flex-direction: column; }
+.patient-list li:hover { background: var(--accent-weak); }
+.patient-list li.sel { background: var(--accent-weak); box-shadow: inset 3px 0 0 var(--accent); }
+.patient-list li.empty { color: var(--muted); cursor: default; }
+.patient-list small { color: var(--muted); font-size: 11px; }
+.tags { display: flex; flex-wrap: wrap; gap: 3px; margin-top: 2px; }
+.tags i { font-style: normal; font-size: 10px; padding: 0 5px; border-radius: 8px; background: #e8eef5; color: #2f4f73; }
+
+.placeholder { color: var(--muted); padding: 40px; text-align: center; }
+.card-head { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+.card.empty { padding: 8px 14px; }
+.card.empty .card-head { margin-bottom: 0; }
+.card.empty h2 { font-size: 14px; color: var(--muted); }
+.card.empty .none { display: inline; margin-left: 0; }
+.card.empty { display: flex; align-items: center; gap: 12px; }
+.card.empty .card-head { flex: 1; order: 0; }
+.none { color: var(--muted); font-size: 13px; margin: 2px 0; }
+.byname { font-size: 11px; padding: 0 6px; border-radius: 8px; background: #fff1d6; color: #8a5a00; }
+.sub { margin: 6px 0; font-size: 13px; }
+.kvline { display: flex; flex-wrap: wrap; gap: 4px 16px; }
+.kvline b { color: var(--muted); font-weight: normal; }
+table.kv { border-collapse: collapse; }
+table.kv th { text-align: left; color: var(--muted); font-weight: normal; padding: 2px 16px 2px 0; white-space: nowrap; vertical-align: top; }
+table.kv td { padding: 2px 0; }
+table.list { border-collapse: collapse; width: 100%; font-size: 13px; }
+table.list th, table.list td { padding: 4px 8px; border-bottom: 1px solid var(--line2); text-align: left; vertical-align: top; }
+table.list th { background: #eef2f6; font-size: 12px; white-space: nowrap; }
+table.list small { color: var(--muted); }
+tr.yellow td { background: var(--yellow-bg); }
+tr.red td { background: var(--red-bg); }
+tr.vs-over td { background: var(--red-bg); }
+tr.vs-done td, tr.vs-cancel td { color: var(--muted); }
+.chip { display: inline-block; font-size: 11px; padding: 0 6px; border-radius: 8px; background: #e3f3e6; color: #1f6b2f; }
+.chip.yellow { background: #ffe9a8; color: #7a5600; }
+.chip.red { background: #f8c9c2; color: #8f1f12; }
+.alert { color: #fff; background: var(--orange); padding: 1px 8px; border-radius: 4px; font-weight: bold; }
+.warn { color: var(--orange); font-weight: bold; }
+.g { display: inline-block; font-size: 11px; padding: 0 6px; border-radius: 8px; border: 1px solid var(--line); margin-top: 2px; }
+.g-G1, .g-G2 { background: #e3f3e6; border-color: #b6dcbd; color: #1f6b2f; }
+.g-G3a { background: #fff6d5; border-color: #ecd68a; color: #7a5600; }
+.g-G3b { background: #ffe9d1; border-color: #f0bd85; color: #8a4500; }
+.g-G4, .g-G5 { background: #fde4e1; border-color: #f0b3aa; color: #8f1f12; }
+ul.dx { margin: 4px 0; padding-left: 20px; font-size: 13px; }
+.print-head { display: none; }
+
+@media print {
+  @page { size: A4 portrait; margin: 10mm; }
+  body { background: #fff; font-size: 11px; }
+  .no-print { display: none !important; }
+  .layout { display: block; padding: 0; }
+  .panel { border: 1px solid #bbb; break-inside: avoid; padding: 6px 10px; margin-bottom: 6px; }
+  .print-head { display: flex; justify-content: space-between; font-size: 11px; color: #555; margin-bottom: 4px; }
+  table.list th, tr.yellow td, tr.red td, tr.vs-over td, .chip, .g, .alert, .tags i { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  table.list { font-size: 11px; }
+}
