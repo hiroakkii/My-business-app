@@ -22,6 +22,7 @@
     jisan: { input: '#masterIn', success: /患者名簿を取り込みました/ },
     pd: { input: '#master-file', success: /名を読み込みました/ },
     renal: { input: '#master-file', success: /名を読み込みました/ },
+    shoho: { input: '#master-file', success: /名を読み込みました/ },
     order: {
       input: '#file-input', dialog: '#import-dialog', ok: '#btn-import-ok',
       summary: function () { return text('#preview-info') + ' ' + text('#mapping-warnings'); }
@@ -50,7 +51,8 @@
     jisan: { search: '#pSearch', by: 'id', item: '#pList .pi[data-id]', first: true },   // 記録が複数あれば一番上（最近更新した記録）
     stock: { tab: '#tabs button[data-tab="stock"]', search: '#stock-search', by: 'name' },
     vaccine: { search: '#q', by: 'id' },
-    order: { tab: '#btn-history', search: '#history-search', by: 'id' }
+    order: { tab: '#btn-history', search: '#history-search', by: 'id' },
+    shoho: { tab: '#tabs button[data-tab="list"]', search: '#q', by: 'id', item: '#list-body tr[data-id]' }
   };
   var cfg = CONFIG[APP];
   if (!cfg) return;

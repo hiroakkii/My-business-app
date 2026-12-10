@@ -1,0 +1,678 @@
+/* 処方管理
+ * 在宅患者の 前回往診日・処方日数・残薬 から次回往診予定日と残薬の日付を計算し、往診日を過ぎたら次の回へ進める。
+ * 以前の Excel（処方管理台帳）と同じ計算（shoho-logic.js）。データはこのブラウザ（localStorage）に保存し、外部には送らない。
+ */
+(function () {
+  'use strict';
+  const L = window.ShohoLogic;
+  const KEY = 'shohoKanri.v1';
+  const MASTER_KEY = 'shohoKanri.master';   // 患者マスタ（取込のたびに置き換え）
+
+  const $ = (s, el) => (el || document).querySelector(s);
+  const $$ = (s, el) => Array.from((el || document).querySelectorAll(s));
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  }
+  const today = () => L.localToday();
+  function nowStr() { const d = new Date(); return today() + 'T' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); }
+  const D = (iso) => L.fmtDate(iso);
+  const DS = (iso) => (iso ? L.fmtShort(iso) : '');
+
+  // ---------- 保存 ----------
+  let db = load();
+  let master = loadMaster();
+  function load() {
+    let d = null;
+    try { d = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) { d = null; }
+    d = d && typeof d === 'object' ? d : {};
+    return {
+      version: 1,
+      patients: Array.isArray(d.patients) ? d.patients.map((p) => L.newPatient(Object.assign({}, p, { manual: L.manualOf(p) }))) : [],
+      log: Array.isArray(d.log) ? d.log : [],
+      facilities: Array.isArray(d.facilities) ? d.facilities.map(L.newFacility) : [],
+      holidays: Array.isArray(d.holidays) ? d.holidays : [],
+      addrRules: Array.isArray(d.addrRules) ? d.addrRules : [],
+      extraIds: Array.isArray(d.extraIds) ? d.extraIds : [],
+      pharmacies: Array.isArray(d.pharmacies) ? d.pharmacies : [],
+      sender: Object.assign({ name: '', tel: '', fax: '' }, d.sender || {}),
+      importedFrom: d.importedFrom || null,
+    };
+  }
+  function loadMaster() {
+    let m = null;
+    try { m = JSON.parse(localStorage.getItem(MASTER_KEY) || 'null'); } catch (e) { m = null; }
+    return m && Array.isArray(m.list) ? m : { list: [], hasPharmacy: false };
+  }
+  function save() {
+    try {
+      localStorage.setItem(KEY, JSON.stringify(db));
+      $('#save-status').textContent = '保存しました ' + new Date().toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit' });
+      return true;
+    } catch (e) {
+      alert('保存できませんでした（ブラウザの保存領域がいっぱいの可能性があります）。\n' + e.message);
+      return false;
+    }
+  }
+  window.addEventListener('storage', (e) => {
+    if (e.key === KEY) { db = load(); renderAll(); }
+    if (e.key === MASTER_KEY) { master = loadMaster(); renderAll(); }
+  });
+
+  // ---------- 日付の欄（年/月/日 の文字＋カレンダー） ----------
+  const CAL_SVG = '<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><rect x="1.5" y="2.5" width="13" height="12" rx="2" fill="none" stroke="currentColor"/><path d="M1.5 6h13M5 1v3M11 1v3" stroke="currentColor"/></svg>';
+  $$('.date-in').forEach((box) => {
+    box.innerHTML = '<input id="' + box.dataset.id + '" class="date-text" inputmode="numeric" placeholder="年/月/日" autocomplete="off">' +
+      '<span class="cal-btn" title="カレンダーから選ぶ">' + CAL_SVG + '<input type="date" class="cal-native" tabindex="-1" aria-label="カレンダーから選ぶ"></span>';
+    const text = $('.date-text', box), nat = $('.cal-native', box);
+    const prime = () => { nat.value = L.dateFromInput(text.value, today()) || today(); };
+    nat.addEventListener('pointerdown', prime);
+    nat.addEventListener('focus', prime);
+    nat.addEventListener('change', () => { if (nat.value) { setDate(text, nat.value); text.dispatchEvent(new Event('change', { bubbles: true })); } });
+    text.addEventListener('change', () => {
+      const iso = L.dateFromInput(text.value, today());
+      if (iso) setDate(text, iso); else text.classList.toggle('bad', text.value.trim() !== '');
+    });
+  });
+  function setDate(input, iso) { input.value = iso ? L.fmtDate(iso) : ''; input.classList.remove('bad'); }
+  // 欄の日付（空欄は ''、読めないときは null）
+  function getDate(input) { const v = input.value.trim(); return v ? L.dateFromInput(v, today()) : ''; }
+
+  // ---------- 処方日を更新（開いたとき・画面に戻ったときに自動） ----------
+  function rollAll(manual) {
+    const t = today(), ns = nowStr();
+    let people = 0, times = 0;
+    db.patients = db.patients.map((p) => {
+      const r = L.rollForward(p, t, ns);
+      if (r.logs.length) { people++; times += r.logs.length; db.log.push.apply(db.log, r.logs); }
+      return r.patient;
+    });
+    if (times) {
+      save();
+      showNotice(people + ' 名の往診日を繰り上げました（' + times + ' 回分。処方履歴に記録しました）。', false);
+    } else if (manual) {
+      showNotice('繰り上げる患者はいませんでした（往診日は最新です）。', false);
+    }
+    return times;
+  }
+  function showNotice(msg, warn) {
+    const n = $('#notice');
+    n.innerHTML = '<span>' + esc(msg) + '</span><span class="spacer"></span><button type="button" class="small">閉じる</button>';
+    n.classList.toggle('warn', !!warn);
+    n.hidden = false;
+    $('button', n).onclick = () => { n.hidden = true; };
+  }
+  let lastRollDay = '';
+  function autoRoll() {
+    rollAll(false);
+    lastRollDay = today();
+  }
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && lastRollDay !== today()) { autoRoll(); renderAll(); } });
+  window.addEventListener('focus', () => { if (lastRollDay !== today()) { autoRoll(); renderAll(); } });
+  $('#btn-roll').addEventListener('click', () => { rollAll(true); lastRollDay = today(); renderAll(); });
+
+  // ---------- タブ ----------
+  let tab = 'list';
+  $('#tabs').addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-tab]');
+    if (!b) return;
+    tab = b.dataset.tab;
+    $$('#tabs button').forEach((x) => x.classList.toggle('on', x === b));
+    ['list', 'fac', 'log', 'set'].forEach((t) => { $('#tab-' + t).hidden = t !== tab; });
+    renderAll();
+  });
+
+  // ---------- 患者一覧 ----------
+  let sortKey = 'kana', sortDesc = false;
+  function masterIds() {
+    if (!master.list.length) return null;
+    return new Map(master.list.map((m) => [L.normId(m.id), m]));
+  }
+  function idCounts() {
+    const c = new Map();
+    db.patients.forEach((p) => { const k = L.normId(p.id); c.set(k, (c.get(k) || 0) + 1); });
+    return c;
+  }
+  function facilityOrder() {
+    const m = new Map();
+    db.facilities.forEach((f, i) => m.set(L.facilityKey(f.gh), i));
+    return m;
+  }
+  function fillSelect(sel, values, allLabel, extra) {
+    const cur = sel.value;
+    sel.innerHTML = '<option value="">' + allLabel + '</option>' + (extra || '') + values.map((v) => '<option value="' + esc(v) + '">' + esc(v) + '</option>').join('');
+    if ([...sel.options].some((o) => o.value === cur)) sel.value = cur;
+  }
+  function renderFilters() {
+    const ghs = [];
+    const seen = new Set();
+    db.facilities.forEach((f) => { const k = L.facilityKey(f.gh); if (!seen.has(k)) { seen.add(k); ghs.push(f.gh); } });
+    db.patients.forEach((p) => { const k = L.facilityKey(p.gh); if (p.gh && !seen.has(k)) { seen.add(k); ghs.push(p.gh); } });
+    fillSelect($('#f-gh'), ghs, 'すべて', '<option value="__home">個人宅（施設なし）</option>');
+    const ph = [...new Set(db.patients.map((p) => p.pharmacy).filter(Boolean).concat(db.pharmacies))].sort((a, b) => a.localeCompare(b, 'ja'));
+    fillSelect($('#f-pharm'), ph, 'すべて', '<option value="__none">（未設定）</option>');
+    $('#pharm-list').innerHTML = ph.map((v) => '<option value="' + esc(v) + '">').join('');
+    $('#gh-list').innerHTML = ghs.map((v) => '<option value="' + esc(v) + '">').join('');
+  }
+  function filtered() {
+    const t = today();
+    const q = $('#q').value, st = $('#f-status').value, gh = $('#f-gh').value, ph = $('#f-pharm').value, fl = $('#f-flag').value;
+    const mids = masterIds(), cnt = idCounts();
+    return db.patients.filter((p) => {
+      const s = String(p.status || '在籍');
+      if (st === 'active' && s === '終了') return false;
+      if (st !== 'active' && st !== 'all' && s !== st) return false;
+      if (gh === '__home' && p.gh) return false;
+      if (gh && gh !== '__home' && L.facilityKey(p.gh) !== L.facilityKey(gh)) return false;
+      if (ph === '__none' && p.pharmacy) return false;
+      if (ph && ph !== '__none' && p.pharmacy !== ph) return false;
+      if (q && !L.matches(p, q)) return false;
+      if (fl) {
+        const f = L.flags(p, t, L.masterCheck(p, mids, cnt));
+        if (fl === 'overdue' && !f.overdue) return false;
+        if (fl === 'zan' && !(f.zanPast || f.zanSoon)) return false;
+        if (fl === 'need' && !f.needBasic) return false;
+        if (fl === 'check' && !(f.manualOrder || f.manualAfterZan)) return false;
+        if (fl === 'master' && !f.master) return false;
+      }
+      return true;
+    });
+  }
+  const STATUS_ORDER = { '在籍': 0, '': 0, '休止': 1, '終了': 2 };
+  function sortList(list) {
+    const fo = facilityOrder();
+    const val = (p) => {
+      const c = L.calc(p);
+      switch (sortKey) {
+        case 'id': return L.normId(p.id);
+        case 'gh': return p.gh ? String(1000 + (fo.has(L.facilityKey(p.gh)) ? fo.get(L.facilityKey(p.gh)) : 900)) + L.facilityKey(p.gh) : '9999';
+        case 'last': return p.last || '9999';
+        case 'next': return c.next || '9999';
+        case 'zan': return c.zanNow || '9999';
+        case 'status': return String(STATUS_ORDER[p.status || ''] != null ? STATUS_ORDER[p.status || ''] : 3);
+        default: return '';
+      }
+    };
+    return list.map((p) => ({ p, v: val(p), k: L.kanaKey(p) })).sort((a, b) => {
+      let r = a.v < b.v ? -1 : a.v > b.v ? 1 : 0;
+      if (sortDesc) r = -r;
+      return r || a.k.localeCompare(b.k, 'ja');
+    }).map((x) => x.p);
+  }
+  function renderList() {
+    const t = today();
+    const mids = masterIds(), cnt = idCounts();
+    const list = sortList(filtered());
+    $$('#list th[data-sort]').forEach((th) => { th.classList.toggle('sorted', th.dataset.sort === sortKey); th.classList.toggle('desc', th.dataset.sort === sortKey && sortDesc); });
+    const rows = list.map((p) => {
+      const c = L.calc(p), f = L.flags(p, t, L.masterCheck(p, mids, cnt)), m = L.manualOf(p);
+      const man = m.filter(Boolean).map((d, i) => ['次回', '次々回', '3回先'][m.indexOf(d)] + ' ' + DS(d)).join('<br>');
+      const tag = f.master === 'missing' ? '<span class="tag">マスタに無し</span>' : f.master === 'dup' ? '<span class="tag dup">IDが重複</span>' : '';
+      return '<tr data-id="' + esc(p.id) + '" class="' + (f.ended ? 'ended' : '') + '">' +
+        '<td>' + esc(p.id) + '</td>' +
+        '<td>' + esc(p.name) + '<small>' + esc(p.kana) + '</small></td>' +
+        '<td class="wrap">' + esc(p.gh || '') + '<small>' + esc(p.pharmacy || '') + '</small></td>' +
+        '<td class="d' + (f.needBasic && !p.last ? ' need' : '') + '">' + DS(p.last) + '</td>' +
+        '<td class="num' + (f.needBasic && !L.posInt(p.days) ? ' need' : '') + '">' + esc(p.days) + '<small>' + (c.interval ? c.interval + '日ごと' : '') + '</small></td>' +
+        '<td class="num' + (f.adjusted ? ' adj' : '') + '">' + esc(p.actDays) + '<small>' + (f.adjusted ? '調整 ' + esc(p.spDays) : '') + '</small></td>' +
+        '<td class="d' + (f.adjusted ? ' adj' : '') + '">' + DS(p.zanEnd) + '</td>' +
+        '<td class="d' + (f.manualOrder || f.manualAfterZan ? ' red' : '') + '"' + (f.manualAfterZan ? ' title="次回往診日（手動）が現時点残薬より後です"' : f.manualOrder ? ' title="手動の往診日の順番を確認してください"' : '') + '>' + man + '</td>' +
+        '<td class="d auto' + (f.overdue ? ' red' : '') + '">' + DS(c.next) + '</td>' +
+        '<td class="d auto' + (f.zanPast ? ' red' : f.zanSoon ? ' soon' : '') + '">' + DS(c.zanNow) + '</td>' +
+        '<td class="d auto">' + DS(c.zanNext) + '</td>' +
+        '<td class="st-' + esc(p.status || '在籍') + '">' + esc(p.status || '在籍') + '</td>' +
+        '<td class="wrap">' + esc(p.memo) + (p.note ? '<small>付記: ' + esc(p.note) + '</small>' : '') + '</td>' +
+        '<td>' + tag + '</td></tr>';
+    });
+    $('#list-body').innerHTML = rows.join('') || '<tr><td colspan="14" class="empty">' +
+      (db.patients.length ? '条件に合う患者はいません' : 'まだ患者がいません。「Excel（処方管理台帳）から取込」でこれまでのデータを読み込むか、「患者マスタ取込」で患者を追加してください。') + '</td></tr>';
+    // 状況
+    const all = db.patients;
+    const n = (s) => all.filter((p) => (p.status || '在籍') === s).length;
+    const overdue = all.filter((p) => L.flags(p, t).overdue).length;
+    const missing = mids ? all.filter((p) => L.masterCheck(p, mids, cnt) === 'missing' && p.status !== '終了').length : 0;
+    $('#status-line').innerHTML = '在籍 ' + n('在籍') + '名・休止 ' + n('休止') + '名・終了 ' + n('終了') + '名（表示 ' + list.length + '名）　' +
+      (overdue ? '<span class="bad">往診日が過ぎている患者が ' + overdue + ' 名います（処方日数・前回往診日を確認してください）。</span>' : '往診日は最新です。') +
+      (missing ? '　<span class="bad">患者マスタに見当たらない患者が ' + missing + ' 名います（照合欄）。退院・死亡などなら状態を「終了」にしてください。</span>' : '') +
+      (master.list.length ? '' : '　<span class="hint">患者マスタ未取込</span>');
+  }
+  $('#list thead').addEventListener('click', (e) => {
+    const th = e.target.closest('th[data-sort]');
+    if (!th) return;
+    if (sortKey === th.dataset.sort) sortDesc = !sortDesc; else { sortKey = th.dataset.sort; sortDesc = false; }
+    renderList();
+  });
+  ['#q', '#f-status', '#f-gh', '#f-pharm', '#f-flag'].forEach((s) => $(s).addEventListener(s === '#q' ? 'input' : 'change', renderList));
+  $('#btn-clear').addEventListener('click', () => {
+    $('#q').value = ''; $('#f-status').value = 'active'; $('#f-gh').value = ''; $('#f-pharm').value = ''; $('#f-flag').value = '';
+    renderList();
+  });
+  $('#list-body').addEventListener('click', (e) => {
+    const tr = e.target.closest('tr[data-id]');
+    if (tr) openEdit(tr.dataset.id);
+  });
+
+  // ---------- 患者の入力 ----------
+  let editId = null;
+  function findPatient(id) { return db.patients.find((p) => p.id === id); }
+  const DATE_FIELDS = { last: '#e-last', zanEnd: '#e-zanend', m1: '#e-m1', m2: '#e-m2', m3: '#e-m3' };
+  function openEdit(id) {
+    const p = findPatient(id);
+    if (!p) return;
+    editId = id;
+    $('#e-title').textContent = p.name + '（' + p.id + '）';
+    $('#e-sub').textContent = [p.kana, p.gh || '個人宅'].filter(Boolean).join('　');
+    const m = L.manualOf(p);
+    setDate($('#e-last'), p.last); setDate($('#e-zanend'), p.zanEnd);
+    setDate($('#e-m1'), m[0]); setDate($('#e-m2'), m[1]); setDate($('#e-m3'), m[2]);
+    $('#e-days').value = p.days; $('#e-spdays').value = p.spDays; $('#e-actdays').value = p.actDays;
+    const st = $('#e-status');
+    if (![...st.options].some((o) => o.value === (p.status || '在籍'))) st.insertAdjacentHTML('beforeend', '<option>' + esc(p.status) + '</option>');
+    st.value = p.status || '在籍';
+    $('#e-pharm').value = p.pharmacy || '';
+    $('#e-memo').value = p.memo || ''; $('#e-note').value = p.note || '';
+    $('#e-bump').textContent = '';
+    renderCalc();
+    $('#edit').showModal();
+  }
+  // 入力欄の内容（読めない日付があれば { error }）
+  function formValues() {
+    const v = {};
+    for (const k of Object.keys(DATE_FIELDS)) {
+      const d = getDate($(DATE_FIELDS[k]));
+      if (d === null) return { error: '日付が読み取れない欄があります（赤い欄）。年/月/日 の形で入れてください。' };
+      v[k] = d;
+    }
+    const num = (s, label) => {
+      const t = $(s).value.normalize('NFKC').trim();
+      if (!t) return '';
+      const n = L.posInt(t);
+      if (!n || String(n) !== t.replace(/^0+/, '')) throw new Error(label + 'は日数（数字）で入れてください。');
+      return n;
+    };
+    try {
+      v.days = num('#e-days', '前回処方日数（基本）');
+      v.spDays = num('#e-spdays', '次回処方日数（残薬調整）');
+      v.actDays = num('#e-actdays', '前回処方日数（実績）');
+    } catch (e) { return { error: e.message }; }
+    return {
+      last: v.last, zanEnd: v.zanEnd, manual: [v.m1, v.m2, v.m3], days: v.days, spDays: v.spDays, actDays: v.actDays,
+      status: $('#e-status').value, pharmacy: $('#e-pharm').value.trim(), memo: $('#e-memo').value.trim(), note: $('#e-note').value.trim(),
+    };
+  }
+  function renderCalc() {
+    const p = findPatient(editId);
+    const v = formValues();
+    const box = $('#e-calc');
+    if (v.error) { box.innerHTML = '<div class="calc-warn">' + esc(v.error) + '</div>'; return; }
+    const q = Object.assign({}, p, v);
+    const c = L.calc(q), f = L.flags(q, today());
+    const cell = (lbl, val, cls) => '<div><span class="lbl">' + lbl + '</span><b class="' + (cls || '') + '">' + (val || '－') + '</b></div>';
+    box.innerHTML = cell('往診間隔', c.interval ? c.interval + '日' : '') +
+      cell('次回往診予定日', D(c.next), f.overdue ? 'red' : '') +
+      cell('現時点残薬', D(c.zanNow), f.zanPast ? 'red' : '') +
+      cell('次回処方時の残薬', D(c.zanNext)) +
+      (f.needBasic ? '<div class="calc-warn">前回往診日と前回処方日数（基本）を入れると計算できます。</div>' : '') +
+      (f.manualOrder ? '<div class="calc-warn">手動の往診日の順番を確認してください（次々回・3回先は前の回より後の日付にします）。</div>' : '') +
+      (f.manualAfterZan ? '<div class="calc-warn">次回往診日（手動）が現時点残薬より後です。残薬が足りるか確認してください。</div>' : '');
+  }
+  $('#edit-form').addEventListener('input', renderCalc);
+  $('#edit-form').addEventListener('change', (e) => {
+    // 手動の往診日: 今年の日付で90日以上前なら翌年にする（12月に「1/5」と入れたとき用）
+    if (['e-m1', 'e-m2', 'e-m3'].includes(e.target.id)) {
+      const d = getDate(e.target);
+      if (d) {
+        const b = L.bumpYear(d, today());
+        if (b !== d) { setDate(e.target, b); $('#e-bump').textContent = '※ ' + D(d) + ' は過去の日付なので、翌年の ' + D(b) + ' にしました。'; }
+      }
+    }
+    renderCalc();
+  });
+  function applyForm() {
+    const v = formValues();
+    if (v.error) { alert(v.error); return false; }
+    const i = db.patients.findIndex((p) => p.id === editId);
+    db.patients[i] = Object.assign({}, db.patients[i], v);
+    return true;
+  }
+  $('#edit-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    if (!applyForm()) return;
+    // 入力した日付によっては、すぐ繰り上げの対象になる（Excel で開き直したときと同じ）
+    const i = db.patients.findIndex((p) => p.id === editId);
+    const r = L.rollForward(db.patients[i], today(), nowStr());
+    if (r.logs.length) {
+      db.patients[i] = r.patient; db.log.push.apply(db.log, r.logs);
+      showNotice(db.patients[i].name + ' さんの往診日を ' + r.logs.length + ' 回分繰り上げました（入力した往診日が過ぎていたため。処方履歴に記録）。', false);
+    }
+    save();
+    $('#edit').close();
+    renderAll();
+  });
+  $('#e-cancel').addEventListener('click', () => $('#edit').close());
+  $('#e-today').addEventListener('click', () => {
+    const p = findPatient(editId);
+    const v = formValues();
+    if (v.error) { alert(v.error); return; }
+    const q = Object.assign({}, p, v);
+    const t = today();
+    const pre = L.recordToday(q, t, nowStr());
+    if (pre.error) { alert(pre.error); return; }
+    if (!confirm(p.name + ' さんの往診日を本日（' + D(t) + '）に設定します。\n次回往診日は ' + D(pre.next) + ' になります。よろしいですか?')) return;
+    const i = db.patients.findIndex((x) => x.id === editId);
+    db.patients[i] = pre.patient;
+    db.log.push(pre.log);
+    save();
+    $('#edit').close();
+    renderAll();
+  });
+  $('#e-delete').addEventListener('click', () => {
+    const p = findPatient(editId);
+    if (!confirm(p.name + ' さんを処方管理から削除します（処方履歴は残ります）。\n退院・死亡などで処方が無くなったときは、削除せずに状態を「終了」にすることもできます。\n削除してよろしいですか?')) return;
+    db.patients = db.patients.filter((x) => x.id !== editId);
+    save();
+    $('#edit').close();
+    renderAll();
+  });
+  $('#e-history').addEventListener('click', () => {
+    const p = findPatient(editId);
+    $('#edit').close();
+    $('#log-q').value = p.id;
+    $('#tabs button[data-tab="log"]').click();
+  });
+
+  // ---------- 患者の追加 ----------
+  $('#btn-add').addEventListener('click', () => {
+    $('#add-form').reset();
+    $('#a-hint').textContent = '';
+    $('#add').showModal();
+  });
+  $('#a-id').addEventListener('change', () => {
+    const m = master.list.find((x) => L.normId(x.id) === L.normId($('#a-id').value));
+    if (m) { $('#a-name').value = m.name; $('#a-kana').value = m.kana; $('#a-gh').value = m.gh; $('#a-hint').textContent = '患者マスタから名前などを入れました。'; }
+  });
+  $('#a-cancel').addEventListener('click', () => $('#add').close());
+  $('#add-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const id = $('#a-id').value.trim(), name = $('#a-name').value.trim();
+    if (!id || !name) return;
+    if (db.patients.some((p) => L.normId(p.id) === L.normId(id))) { alert('ID「' + id + '」の患者はすでにいます。'); return; }
+    const m = master.list.find((x) => L.normId(x.id) === L.normId(id));
+    db.patients.push(L.newPatient({ id, name, kana: $('#a-kana').value.trim(), gh: $('#a-gh').value.trim(), pharmacy: m ? m.pharmacy : '' }));
+    save();
+    $('#add').close();
+    renderAll();
+    openEdit(id);
+  });
+
+  // ---------- 患者マスタ取込 ----------
+  async function readSheets(file, names) {
+    const wb = XLSX.read(await file.arrayBuffer(), { type: 'array' });
+    const out = {};
+    (names || wb.SheetNames).forEach((n) => {
+      if (wb.Sheets[n]) out[n] = XLSX.utils.sheet_to_json(wb.Sheets[n], { header: 1, defval: '', raw: true });
+    });
+    return { wb, sheets: out };
+  }
+  // 新しく出てきたグループホームを施設の一覧（並び順）の最後に加える
+  function addNewFacilities(names) {
+    const have = new Set(db.facilities.map((f) => L.facilityKey(f.gh)));
+    let n = 0;
+    names.forEach((g) => {
+      const k = L.facilityKey(g);
+      if (g && !have.has(k)) { have.add(k); db.facilities.push(L.newFacility({ gh: g })); n++; }
+    });
+    return n;
+  }
+  function applyMaster(pm, fileName) {
+    master = { list: pm.list, hasPharmacy: pm.hasPharmacy, fileName, importedAt: new Date().toISOString() };
+    localStorage.setItem(MASTER_KEY, JSON.stringify(master));
+    const r = L.syncWithMaster(db.patients, pm.list, pm.hasPharmacy);
+    db.patients = r.patients;
+    const nf = addNewFacilities(pm.list.map((m) => m.gh));
+    return Object.assign(r, { newFacilities: nf });
+  }
+  $('#master-file').addEventListener('change', async (e) => {
+    const file = e.target.files[0];
+    e.target.value = '';
+    if (!file) return;
+    try {
+      const { wb } = await readSheets(file, []);
+      // 患者マスタのシート（ID と 名前 の見出しがあるシート。処方管理台帳なら「患者マスタ」）
+      let pm = null;
+      const order = wb.SheetNames.includes('患者マスタ') ? ['患者マスタ'].concat(wb.SheetNames) : wb.SheetNames;
+      for (const n of order) {
+        const rows = XLSX.utils.sheet_to_json(wb.Sheets[n], { header: 1, defval: '', raw: true });
+        const r = L.parseMasterRows(rows, { extraIds: db.extraIds, addrRules: db.addrRules });
+        if (!r.error && r.list.length) { pm = r; break; }
+        if (!pm) pm = r;
+      }
+      if (!pm || pm.error) { alert('患者マスタを読み込めませんでした。\n' + (pm && pm.error || '')); return; }
+      const r = applyMaster(pm, file.name);
+      save();
+      renderAll();
+      alert(pm.list.length + '名を読み込みました' + (pm.excluded ? '（' + pm.excluded + '名は除外）' : '') + '。\n' +
+        '新しく追加した患者: ' + r.added + '名\n患者マスタに見当たらない患者: ' + r.missing + '名' +
+        (r.newFacilities ? '\n新しいグループホーム: ' + r.newFacilities + '件（設定の一番下に加えました）' : '') +
+        (r.added ? '\n※ 追加した患者は前回往診日・処方日数（赤い欄）を入れてください。' : '') +
+        (r.missing ? '\n※ マスタに見当たらない患者は「照合」欄に表示しています。退院・死亡などなら状態を「終了」にしてください（自動では消しません）。' : '') +
+        (pm.hasPharmacy ? '' : '\n※ 患者マスタに「担当薬局」の列が無いため、担当薬局は変えていません。'));
+    } catch (err) {
+      alert('患者マスタを読み込めませんでした。\n' + err.message);
+    }
+  });
+
+  // ---------- Excel（処方管理台帳）からの取込 ----------
+  let pending = null;
+  $('#book-file').addEventListener('change', async (e) => {
+    const file = e.target.files[0];
+    e.target.value = '';
+    if (!file) return;
+    let res;
+    try {
+      const { sheets } = await readSheets(file, ['処方管理', '患者マスタ', '設定', '施設残薬・FAX', '月間カレンダー', '処方履歴']);
+      res = L.parseWorkbook(sheets, today());
+    } catch (err) { alert('Excel ファイルを読み込めませんでした。\n' + err.message); return; }
+    if (res.error) { alert(res.error); return; }
+    pending = { res, fileName: file.name };
+    const st = (s) => res.patients.filter((p) => (p.status || '在籍') === s).length;
+    const has = db.patients.length || db.log.length;
+    let html = '<p>「' + esc(file.name) + '」から次の内容を読み込みます。</p><ul>' +
+      '<li>処方管理: <b>' + res.patients.length + '名</b>（在籍 ' + st('在籍') + '・休止 ' + st('休止') + '・終了 ' + st('終了') + '）</li>' +
+      '<li>処方履歴: ' + res.log.length + '件</li>' +
+      '<li>患者マスタ: ' + (res.master ? res.master.list.length + '名' + (res.master.hasPharmacy ? '（担当薬局あり）' : '') : 'なし') + '</li>' +
+      '<li>施設（並び順・略称・FAX の情報）: ' + res.facilities.length + '件、休日: ' + res.holidays.length + '件、住所から施設名: ' + res.addrRules.length + '件</li>' +
+      '<li>月間カレンダーの薬局: ' + res.pharmacies.length + '件' + (res.sender && res.sender.name ? '、FAX用紙の差出人' : '') + '</li></ul>';
+    if (res.mismatch.length) {
+      html += '<p class="warn">Excel で計算されていた値と、このアプリの計算が違う欄が ' + res.mismatch.length + ' 件あります（Excel を保存した後に入力を変えた・式を書き換えた など）。取り込んだ後に確認してください。</p>' +
+        '<table class="list"><thead><tr><th>患者ID</th><th>名前</th><th>欄</th><th>Excel</th><th>アプリ</th></tr></thead><tbody>' +
+        res.mismatch.slice(0, 10).map((m) => '<tr><td>' + esc(m.id) + '</td><td>' + esc(m.name) + '</td><td>' + esc(m.label) + '</td><td>' + D(m.excel) + '</td><td>' + D(m.app) + '</td></tr>').join('') +
+        '</tbody></table>' + (res.mismatch.length > 10 ? '<p class="hint">ほか ' + (res.mismatch.length - 10) + ' 件</p>' : '');
+    } else if (res.patients.length) {
+      html += '<p>次回往診予定日・現時点残薬・次回処方時の残薬は、全員 Excel の計算と同じでした。</p>';
+    }
+    if (res.warnings.length) html += '<ul class="warn">' + res.warnings.slice(0, 10).map((w) => '<li>' + esc(w) + '</li>').join('') + '</ul>';
+    html += '<p>取り込んだ後、往診日を過ぎた患者は Excel を開いたときと同じように繰り上げます。</p>';
+    if (has) html += '<p class="warn"><b>このアプリに入っている今のデータ（患者 ' + db.patients.length + '名・履歴 ' + db.log.length + '件）は、読み込んだ内容に置き換わります。</b></p>';
+    $('#imp-body').innerHTML = html;
+    $('#imp').showModal();
+  });
+  $('#imp-cancel').addEventListener('click', () => { pending = null; $('#imp').close(); });
+  $('#imp-ok').addEventListener('click', () => {
+    if (!pending) return;
+    const { res, fileName } = pending;
+    pending = null;
+    db.patients = res.patients;
+    db.log = res.log;
+    db.facilities = res.facilities;
+    db.holidays = res.holidays;
+    db.addrRules = res.addrRules;
+    db.extraIds = res.extraIds.filter((x) => L.normId(x) !== 'WA');
+    db.pharmacies = res.pharmacies;
+    if (res.sender) db.sender = res.sender;
+    db.importedFrom = { fileName, at: new Date().toISOString() };
+    // 担当薬局は Excel の患者マスタから
+    if (res.master) {
+      const byId = new Map(res.master.list.map((m) => [L.normId(m.id), m]));
+      db.patients.forEach((p) => { const m = byId.get(L.normId(p.id)); if (m && m.pharmacy) p.pharmacy = m.pharmacy; });
+      if (!master.list.length) { master = { list: res.master.list, hasPharmacy: res.master.hasPharmacy, fileName, importedAt: new Date().toISOString() }; localStorage.setItem(MASTER_KEY, JSON.stringify(master)); }
+    }
+    addNewFacilities(db.patients.map((p) => p.gh));
+    $('#imp').close();
+    save();
+    const n = rollAll(false);
+    lastRollDay = today();
+    if (!n) showNotice('Excel から ' + db.patients.length + '名を取り込みました。', false);
+    renderAll();
+  });
+
+  // ---------- 施設残薬・FAX ----------
+  function holidaySet() { return db.holidays.map((h) => h.date); }
+  function renderFac() {
+    const t = today(), hol = holidaySet();
+    const rows = db.facilities.map((f, i) => {
+      const c = L.facilityCalc(f, db.patients, t, hol);
+      const inp = (k, cls, ph) => '<input data-i="' + i + '" data-k="' + k + '" class="' + (cls || '') + '" value="' + esc(f[k]) + '"' + (ph ? ' placeholder="' + esc(ph) + '"' : '') + '>';
+      return '<tr>' +
+        '<td>' + (i + 1) + '</td>' +
+        '<td>' + inp('name', 'w-m', f.abbr || f.gh) + '<small>' + esc(f.gh) + '</small></td>' +
+        '<td class="num">' + c.count + '</td>' +
+        '<td class="d auto">' + DS(c.zan) + '</td><td class="d auto">' + DS(c.zanNext) + '</td>' +
+        '<td><input type="checkbox" data-i="' + i + '" data-k="fax"' + (f.fax ? ' checked' : '') + ' title="FAX用紙を作る施設"></td>' +
+        '<td>' + inp('atena', 'w-m') + '</td><td>' + inp('tel', 'w-s') + '</td><td>' + inp('faxNo', 'w-s') + '</td>' +
+        '<td class="d auto">' + DS(c.visit) + (f.visitManual ? '<small>手動</small>' : '') + '</td>' +
+        '<td class="d auto' + (c.shime === t ? ' today' : '') + '">' + DS(c.shime) + '</td>' +
+        '<td class="d auto' + (c.faxDay === t ? ' today' : '') + '">' + DS(c.faxDay) + '</td>' +
+        '<td class="d auto">' + DS(c.nextReg) + '</td>' +
+        '<td>' + inp('memo', 'w-m') + '</td>' +
+        '<td><input data-i="' + i + '" data-k="visitManual" class="w-s" placeholder="年/月/日" value="' + esc(f.visitManual ? L.fmtDate(f.visitManual, false) : '') + '"></td>' +
+        '</tr>';
+    });
+    $('#fac-body').innerHTML = rows.join('') || '<tr><td colspan="15" class="empty">施設がありません（「設定」で追加するか、Excel から取り込んでください）</td></tr>';
+  }
+  $('#fac-body').addEventListener('change', (e) => {
+    const el = e.target, f = db.facilities[+el.dataset.i];
+    if (!f) return;
+    const k = el.dataset.k;
+    if (k === 'fax') f.fax = el.checked;
+    else if (k === 'visitManual') {
+      const v = el.value.trim();
+      const d = v ? L.dateFromInput(v, today()) : '';
+      if (d === null) { el.classList.add('bad'); alert('日付が読み取れません。年/月/日 の形で入れてください。'); return; }
+      f.visitManual = d ? L.bumpYear(d, today()) : '';
+    } else f[k] = el.value.trim();
+    save();
+    renderFac();
+  });
+
+  // ---------- 処方履歴 ----------
+  function renderLog() {
+    const q = $('#log-q').value, kind = $('#log-kind').value;
+    const list = db.log.map((l, i) => ({ l, i })).filter(({ l }) =>
+      (!kind || l.kind === kind) && (!q || L.matches({ name: l.name, id: l.id }, q)));
+    list.sort((a, b) => (b.l.at || '').localeCompare(a.l.at || '') || (b.l.presc || '').localeCompare(a.l.presc || '') || b.i - a.i);
+    const shown = list.slice(0, 500);
+    $('#log-count').textContent = list.length + '件' + (list.length > shown.length ? '（新しい500件を表示）' : '');
+    $('#log-body').innerHTML = shown.map(({ l, i }) => '<tr>' +
+      '<td>' + esc(String(l.at || '').replace('T', ' ').replace(/-/g, '/')) + '</td><td>' + esc(l.id) + '</td><td>' + esc(l.name) + '</td>' +
+      '<td>' + D(l.presc) + '</td><td class="num">' + esc(l.days) + '</td><td>' + D(l.zanEnd) + '</td><td>' + D(l.next) + '</td><td>' + esc(l.kind) + '</td>' +
+      '<td><button type="button" class="small danger" data-del="' + i + '">削除</button></td></tr>').join('') ||
+      '<tr><td colspan="9" class="empty">履歴はありません</td></tr>';
+  }
+  $('#log-q').addEventListener('input', renderLog);
+  $('#log-kind').addEventListener('change', renderLog);
+  $('#log-body').addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-del]');
+    if (!b) return;
+    const l = db.log[+b.dataset.del];
+    if (!confirm(l.name + ' さんの ' + D(l.presc) + ' の履歴を削除します。よろしいですか?\n（患者一覧の日付は変わりません）')) return;
+    db.log.splice(+b.dataset.del, 1);
+    save();
+    renderLog();
+  });
+
+  // ---------- 設定 ----------
+  function renderSet() {
+    const active = (g) => db.patients.filter((p) => L.facilityKey(p.gh) === L.facilityKey(g) && L.isActive(p)).length;
+    $('#set-fac').innerHTML = db.facilities.map((f, i) => '<tr>' +
+      '<td>' + (i + 1) + '</td><td>' + esc(f.gh) + '</td>' +
+      '<td><input data-fi="' + i + '" value="' + esc(f.abbr) + '" placeholder="省略可"></td>' +
+      '<td class="num">' + active(f.gh) + '</td>' +
+      '<td class="nowrap"><button type="button" class="small" data-up="' + i + '"' + (i ? '' : ' disabled') + '>↑</button> ' +
+      '<button type="button" class="small" data-down="' + i + '"' + (i < db.facilities.length - 1 ? '' : ' disabled') + '>↓</button> ' +
+      '<button type="button" class="small danger" data-fdel="' + i + '">削除</button></td></tr>').join('') ||
+      '<tr><td colspan="5" class="empty">まだありません</td></tr>';
+    const hol = db.holidays.map((h, i) => ({ h, i })).sort((a, b) => a.h.date.localeCompare(b.h.date));
+    $('#set-hol').innerHTML = hol.map(({ h, i }) => '<tr' + (h.date < today() ? ' class="past"' : '') + '><td>' + D(h.date) + '</td><td>' + esc(h.label) + '</td>' +
+      '<td><button type="button" class="small danger" data-hdel="' + i + '">削除</button></td></tr>').join('') ||
+      '<tr><td colspan="3" class="empty">まだありません</td></tr>';
+    $('#set-addr').innerHTML = db.addrRules.map((r, i) => '<tr><td>' + esc(r.text) + '</td><td>' + esc(r.gh) + '</td>' +
+      '<td><button type="button" class="small danger" data-adel="' + i + '">削除</button></td></tr>').join('') ||
+      '<tr><td colspan="3" class="empty">まだありません</td></tr>';
+    $('#set-exc').innerHTML = '<span class="chip fixed">WA（共通）</span><span class="chip fixed">名前の [亘]（共通）</span>' +
+      db.extraIds.map((x, i) => '<span class="chip">' + esc(x) + '<button type="button" data-xdel="' + i + '" title="削除">×</button></span>').join('');
+    $('#set-pharm').innerHTML = db.pharmacies.map((x, i) => '<span class="chip">' + (i + 1) + '. ' + esc(x) + '<button type="button" data-pdel="' + i + '" title="削除">×</button></span>').join('') ||
+      '<span class="hint">まだありません</span>';
+    $('#snd-name').value = db.sender.name; $('#snd-tel').value = db.sender.tel; $('#snd-fax').value = db.sender.fax;
+  }
+  $('#tab-set').addEventListener('click', (e) => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    const d = b.dataset;
+    if (d.up != null) { const i = +d.up; [db.facilities[i - 1], db.facilities[i]] = [db.facilities[i], db.facilities[i - 1]]; }
+    else if (d.down != null) { const i = +d.down; [db.facilities[i + 1], db.facilities[i]] = [db.facilities[i], db.facilities[i + 1]]; }
+    else if (d.fdel != null) { if (!confirm('「' + db.facilities[+d.fdel].gh + '」を一覧から削除します（FAX の情報も消えます）。よろしいですか?')) return; db.facilities.splice(+d.fdel, 1); }
+    else if (d.hdel != null) db.holidays.splice(+d.hdel, 1);
+    else if (d.adel != null) db.addrRules.splice(+d.adel, 1);
+    else if (d.xdel != null) db.extraIds.splice(+d.xdel, 1);
+    else if (d.pdel != null) db.pharmacies.splice(+d.pdel, 1);
+    else if (b.id === 'btn-new-fac') {
+      const v = $('#new-fac').value.trim();
+      if (!v) return;
+      if (!addNewFacilities([v])) { alert('すでにあります。'); return; }
+      $('#new-fac').value = '';
+    } else if (b.id === 'btn-new-hol') {
+      const dt = getDate($('#new-hol'));
+      if (!dt) { alert('日付を入れてください。'); return; }
+      if (db.holidays.some((h) => h.date === dt)) { alert('すでにあります。'); return; }
+      db.holidays.push({ date: dt, label: $('#new-hol-label').value.trim() });
+      setDate($('#new-hol'), ''); $('#new-hol-label').value = '';
+    } else if (b.id === 'btn-new-addr') {
+      const t = $('#new-addr-text').value.trim(), g = $('#new-addr-gh').value.trim();
+      if (!t || !g) { alert('両方入れてください。'); return; }
+      db.addrRules.push({ text: t, gh: g });
+      $('#new-addr-text').value = ''; $('#new-addr-gh').value = '';
+    } else if (b.id === 'btn-new-exc') {
+      const v = $('#new-exc').value.trim();
+      if (!v) return;
+      if (!db.extraIds.includes(v)) db.extraIds.push(v);
+      $('#new-exc').value = '';
+    } else if (b.id === 'btn-new-pharm') {
+      const v = $('#new-pharm').value.trim();
+      if (!v) return;
+      if (!db.pharmacies.includes(v)) db.pharmacies.push(v);
+      $('#new-pharm').value = '';
+    } else return;
+    save();
+    renderAll();
+  });
+  $('#tab-set').addEventListener('change', (e) => {
+    const el = e.target;
+    if (el.dataset.fi != null) db.facilities[+el.dataset.fi].abbr = el.value.trim();
+    else if (el.id === 'snd-name') db.sender.name = el.value.trim();
+    else if (el.id === 'snd-tel') db.sender.tel = el.value.trim();
+    else if (el.id === 'snd-fax') db.sender.fax = el.value.trim();
+    else return;
+    save();
+  });
+
+  // ---------- 表示 ----------
+  function renderAll() {
+    renderFilters();
+    if (tab === 'list') renderList();
+    if (tab === 'fac') renderFac();
+    if (tab === 'log') renderLog();
+    if (tab === 'set') renderSet();
+  }
+  autoRoll();
+  renderAll();
+})();

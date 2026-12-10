@@ -56,7 +56,11 @@
       orderMaster: (readJSON('homeTransitionOrder.master.v1') || {}).patients || [],
       orderHistory: readJSON('homeTransitionOrder.history.v1') || [],
       jisan: await readJisan(),
+      shoho: readJSON('shohoKanri.v1') || {},
+      shohoMaster: (readJSON('shohoKanri.master') || {}).list || [],
     };
+    if (!Array.isArray(d.shoho.patients)) d.shoho.patients = [];
+    if (!Array.isArray(d.shoho.log)) d.shoho.log = [];
     ['patients', 'stocks', 'usages'].forEach((k) => { if (!Array.isArray(d.stock[k])) d.stock[k] = []; });
     if (!Array.isArray(d.renal.patients)) d.renal.patients = [];
     if (!Array.isArray(d.pd.patients)) d.pd.patients = [];
@@ -72,6 +76,8 @@
     d.orderMaster.forEach((p) => add('order', p.id, p.name, { kana: p.kana, birth: p.birth, sex: p.sex, addr: p.address }));
     d.renalMaster.forEach((p) => add('renal', p.id, p.name, { kana: p.kana, birth: p.birth, sex: p.sex }));
     d.pdMaster.forEach((p) => add('pd', p.id, p.name, { kana: p.kana }));
+    d.shohoMaster.forEach((p) => add('shoho', p.id, p.name, { kana: p.kana, birth: p.birth, addr: p.addr, gh: p.gh }));
+    d.shoho.patients.forEach((p) => add('shoho', p.id, p.name, { kana: p.kana, gh: p.gh }));
     d.stock.patients.forEach((p) => add('stock', p.id, p.name, { kana: p.kana }));
     d.jisan.master.forEach((p) => add('jisan', p.pid, p.name, { kana: p.kana }));
     d.renal.patients.forEach((p) => add('renal', p.pid, p.name, { kana: p.kana, birth: p.birth, sex: p.sex }));
@@ -97,11 +103,14 @@
       pd: by(d.pd.patients, (x) => [x.pid, x.name]),
       vaccine: VACCINES.map((v) => ({ v, list: p.id ? (d.vaccineEntries[v.id] || []).filter((e) => P.normId(e.pid) === P.normId(p.id)) : [] })),
       order: by(d.orderHistory.filter((h) => h && h.doc), (h) => [h.doc.pt_id, h.doc.pt_name]),
+      shoho: by(d.shoho.patients, (x) => [x.id, x.name]),
+      shohoLog: by(d.shoho.log, (x) => [x.id, x.name]),
     };
   }
   // 患者リストに出す「どのアプリに記録があるか」
   function summaryOf(p) {
     const g = gather(p), out = [];
+    if (g.shoho.some((o) => o.x.status !== '終了')) out.push('処方');
     if (g.renal.some((o) => (o.x.labs || []).length)) out.push('腎');
     if (g.stocks.some((o) => o.x.state === '在庫')) out.push('お守り');
     if (g.jisan.length) out.push('持参');
@@ -115,7 +124,7 @@
     { id: 'flu', label: 'インフルエンザ' }, { id: 'covid', label: 'コロナ' },
     { id: 'zoster', label: '帯状疱疹' }, { id: 'pneumo', label: '肺炎球菌' },
   ];
-  const APP_LABEL = { renal: '腎機能管理', stock: '薬剤在庫管理', jisan: '持参薬管理', pd: '腹膜透析管理', vaccine: 'ワクチン接種管理', order: '指示書' };
+  const APP_LABEL = { shoho: '処方管理', renal: '腎機能管理', stock: '薬剤在庫管理', jisan: '持参薬管理', pd: '腹膜透析管理', vaccine: 'ワクチン接種管理', order: '指示書' };
 
   // ---------- 患者リスト ----------
   function renderList() {
@@ -251,6 +260,26 @@
     return section('pd', '腹膜透析', body, { byName: byName(g.pd) });
   }
 
+  // 処方管理（次回往診予定日・残薬の日付は処方管理と同じ計算）
+  function renderShoho(p, g) {
+    if (!g.shoho.length) return section('shoho', '処方・往診予定（処方管理）', none(), { empty: true });
+    const S = window.ShohoLogic, x = g.shoho[0].x, c = S.calc(x), f = S.flags(x, S.localToday());
+    const d = (iso, bad) => (iso ? '<b' + (bad ? ' class="warn"' : '') + '>' + esc(S.fmtDate(iso)) + '</b>' : '－');
+    const man = S.manualOf(x).map((v, i) => (v ? ['次回', '次々回', '3回先'][i] + ' ' + esc(S.fmtDate(v)) : '')).filter(Boolean);
+    const logs = g.shohoLog.map((o) => o.x).sort((a, b) => String(b.presc || '').localeCompare(String(a.presc || ''))).slice(0, 3);
+    const body =
+      '<p class="sub">状態 <b>' + esc(x.status || '在籍') + '</b>　' + esc(x.gh || '個人宅') + (x.pharmacy ? '　担当薬局 ' + esc(x.pharmacy) : '') + '</p>' +
+      '<table class="list"><tbody>' +
+      '<tr><th>前回往診日</th><td>' + d(x.last) + '</td><th>処方日数</th><td>' + (x.days ? esc(x.days) + '日' + (c.interval ? '（' + c.interval + '日ごと）' : '') : '－') +
+        (x.spDays ? '　<small>次回は残薬調整 ' + esc(x.spDays) + '日</small>' : '') + '</td></tr>' +
+      '<tr><th>次回往診予定日</th><td>' + d(c.next, f.overdue) + (man.length ? '<br><small>手動: ' + man.join('、') + '</small>' : '') + '</td>' +
+        '<th>現時点の残薬</th><td>' + d(c.zanNow, f.zanPast) + (f.zanSoon ? ' <span class="warn">3日以内</span>' : '') + '<br><small>次回処方時の残薬 ' + (c.zanNext ? esc(S.fmtDate(c.zanNext)) : '－') + '</small></td></tr>' +
+      '</tbody></table>' +
+      (x.memo || x.note ? '<p class="sub">' + esc([x.memo, x.note ? '付記: ' + x.note : ''].filter(Boolean).join('　')) + '</p>' : '') +
+      (logs.length ? '<p class="sub">最近の処方: ' + logs.map((l) => esc(S.fmtDate(l.presc) + ' ' + l.days + '日分（' + l.kind + '）')).join('、') + '</p>' : '');
+    return section('shoho', '処方・往診予定（処方管理）', body);
+  }
+
   function renderVaccine(p, g) {
     const today = todayISO();
     const any = g.vaccine.some((v) => v.list.length);
@@ -286,7 +315,7 @@
     }
     const g = gather(p);
     $('#print-date').textContent = '印刷日 ' + P.fmtDate(todayISO());
-    $('#detail').innerHTML = renderBasic(p) + renderRenal(p, g) + renderStock(p, g) + renderJisan(p, g) + renderPd(p, g) + renderVaccine(p, g) + renderOrder(p, g);
+    $('#detail').innerHTML = renderBasic(p) + renderShoho(p, g) + renderRenal(p, g) + renderStock(p, g) + renderJisan(p, g) + renderPd(p, g) + renderVaccine(p, g) + renderOrder(p, g);
   }
 
   // ---------- 操作 ----------

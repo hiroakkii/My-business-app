@@ -187,6 +187,7 @@ nav .reset[hidden]{display:none}
     { id:'stock',      label:'薬剤在庫管理',         src:'apps/stock/index.html' },
     { id:'order',      label:'在宅移行初期管理料 指示書', src:'apps/order/index.html' },
     { id:'visit-list', label:'訪問リスト印刷',        src:'apps/visit-list/index.html' },
+    { id:'shoho',      label:'処方管理',             src:'apps/shoho/index.html' },   // 処方日・残薬の管理（以前の Excel「処方管理台帳」）
     { id:'vaccine',    label:'ワクチン接種管理',      src:'apps/vaccine/index.html' },
     { id:'jisan',      label:'持参薬管理',           src:'apps/jisan/index.html' },
     { id:'pd',         label:'腹膜透析管理',         src:'apps/pd/index.html' },
@@ -658,7 +659,8 @@ nav .reset[hidden]{display:none}
     'vaccine':    { ls: ['vaccineKanri.'],        idb: ['vaccineKanri.fs'] },      // IndexedDB は保存先フォルダの記録
     'jisan':      { ls: ['jisan-yaku-'],          idb: ['jisan-yaku-db'] },
     'pd':         { ls: ['pdKanri.'],             idb: [] },
-    'renal':      { ls: ['renalKanri.'],          idb: [] }
+    'renal':      { ls: ['renalKanri.'],          idb: [] },
+    'shoho':      { ls: ['shohoKanri.'],          idb: [] }
   };
   // バックアップに入れない IndexedDB（郵便番号データは公開データで読み込み直せる・フォルダの記録はファイルにできない）
   var IDB_NO_BACKUP = ['homeTransitionOrder', 'vaccineKanri.fs', 'image-edit'];
