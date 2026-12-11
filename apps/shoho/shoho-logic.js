@@ -580,6 +580,193 @@
     return Object.assign({ gh: '', abbr: '', name: '', fax: false, atena: '', tel: '', faxNo: '', memo: '', visitManual: '' }, o || {});
   }
 
+  // ---------- 印刷用 ----------
+  // 1人の往診予定（to まで）。在籍で処方日数があり、前回往診日か次回の手動の日付がある患者だけ。
+  //   最初の3回は plan（手動の日付・その回だけの日数）、それより先は往診間隔ごと・基本の日数。
+  //   [{ date, days, prev, zanBefore, special, cyc }]（zanBefore＝その往診の前の残薬最終日）
+  function projectVisits(p, to) {
+    const days = posInt(p.days);
+    if (!isActive(p) || !days || !(isISO(p.last) || isISO(manualOf(p)[0]))) return [];
+    const itv = visitInterval(p) || days;
+    const r = plan(p);
+    const out = [];
+    let prev = isISO(p.last) ? p.last : '', zan = '', date = r[0].date;
+    for (let k = 0; k < 1000 && isISO(date) && date <= to; k++) {
+      const row = k < 3 ? r[k] : null;
+      const d = row ? row.days : days;
+      const zb = row ? row.zanBefore : zan;
+      out.push({ date, days: d, prev, zanBefore: zb, special: !!(row && row.special), cyc: k });
+      zan = zb && d ? addDays(zb, d) : '';
+      prev = date;
+      const nx = k + 1 < 3 ? r[k + 1].date : addDays(date, itv);
+      date = isISO(nx) && nx > date ? nx : addDays(date, itv);
+    }
+    return out;
+  }
+  // 施設の並び順と略称（設定の順。無い施設は 999 番・グループホーム名）
+  function facilityIndex(facilities) {
+    const m = new Map();
+    (facilities || []).forEach((f, i) => {
+      const k = facilityKey(f.gh);
+      if (k && !m.has(k)) m.set(k, { order: i, label: String(f.abbr || '').trim() || String(f.gh).trim() });
+    });
+    return m;
+  }
+  function facInfo(gh, idx) {
+    const k = facilityKey(gh);
+    if (!k) return null;
+    return idx.get(k) || { order: 999, label: String(gh).trim() };
+  }
+  // 並べ替えの鍵: 個人宅（ふりがな順）→ 施設（設定の順 → ふりがな順）
+  function sortKey(p, idx) {
+    const f = facInfo(p.gh, idx);
+    const nm = String(p.name || p.id || '');
+    return f ? '1\t' + String(f.order).padStart(3, '0') + facilityKey(p.gh) + '\t' + kanaKey(p) + '\t' + nm
+      : '0\t' + kanaKey(p) + '\t' + nm;
+  }
+  // from〜to の日ごとの往診予定（週間一覧・詳細一覧）
+  //   { 'YYYY-MM-DD': { count, groups:[{ gh, label, items:[{ p, name, days, prev, zanBefore, special, memo, note }] }] } }
+  //   gh が '' のグループは個人宅（先頭）
+  function visitsByDay(patients, facilities, from, to) {
+    const idx = facilityIndex(facilities);
+    const out = {};
+    for (let d = from; d <= to; d = addDays(d, 1)) out[d] = { count: 0, groups: [], _e: [] };
+    (patients || []).forEach((p) => {
+      projectVisits(p, to).forEach((v) => {
+        if (v.date < from || !out[v.date]) return;
+        out[v.date]._e.push({ key: sortKey(p, idx), p, name: String(p.name || p.id || ''), days: v.days, prev: v.prev,
+          zanBefore: v.zanBefore, special: v.special, memo: String(p.memo || '').trim(), note: String(p.note || '').trim() });
+      });
+    });
+    Object.keys(out).forEach((d) => {
+      const day = out[d];
+      day._e.sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
+      day._e.forEach((e) => {
+        const f = facInfo(e.p.gh, idx);
+        const gk = f ? facilityKey(e.p.gh) : '';
+        let g = day.groups[day.groups.length - 1];
+        if (!g || g.key !== gk) { g = { key: gk, gh: f ? String(e.p.gh).trim() : '', label: f ? f.label : '', items: [] }; day.groups.push(g); }
+        delete e.key;
+        g.items.push(e);
+      });
+      day.count = day._e.length;
+      delete day._e;
+    });
+    return out;
+  }
+  // 週間一覧の名前の付記（備考が （ か ( で始まるときはそのまま）
+  function withNote(name, note) {
+    const n = String(note || '').trim();
+    if (!n) return name;
+    return name + (/^[（(]/.test(n) ? n : '（' + n + '）');
+  }
+
+  // 月間カレンダー（担当薬局ごと）
+  const NO_PHARM = '（薬局未設定）';
+  function monthStart(iso) { return iso.slice(0, 7) + '-01'; }
+  function monthEnd(iso) { const d = new Date(parseISO(monthStart(iso))); return toISO(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)); }
+  //   ym: 'YYYY-MM'。{ start, end, weeks:[[7日]], pharmacies:{ 名前: { count, days:{ iso:[{ text, fac }] } } }, list:[登録のある薬局] }
+  //   ① 処方履歴の往診日（前回往診日を実際の日に直したときに残る1件古い予定日は除く）
+  //   ② 前回往診日 ③ この先の予定（在籍のみ）。同じ患者・同じ日は1回。施設の患者は＜略称＞1行にまとめる。
+  function calendarData(patients, log, facilities, ym) {
+    const start = ym + '-01', end = monthEnd(start);
+    const idx = facilityIndex(facilities);
+    const byId = new Map();
+    (patients || []).forEach((p) => { const id = normId(p.id); if (id && !byId.has(id)) byId.set(id, p); });
+    // 1件古いまま残った履歴（処方日数が14日以上・前回往診日と1〜6日ずれ・いちばん近い1件。同じ日の履歴があれば除かない）
+    const best = new Map(), stale = new Map(), exact = new Set();
+    (log || []).forEach((l, i) => {
+      const id = normId(l.id), p = byId.get(id);
+      if (!p || !isISO(l.presc) || !isISO(p.last) || !posInt(p.days) || visitInterval(p) < 14) return;
+      const dd = Math.abs(diffDays(l.presc, p.last));
+      if (dd === 0) exact.add(id);
+      else if (dd <= 6 && (!best.has(id) || dd < best.get(id))) { best.set(id, dd); stale.set(id, i); }
+    });
+    const seen = new Set(), facSeen = new Set(), ph = {};
+    const add = (p, d) => {
+      if (!isISO(d) || d < start || d > end) return;
+      const id = normId(p.id);
+      if (!id || seen.has(id + '|' + d)) return;
+      seen.add(id + '|' + d);
+      const name = String(p.pharmacy || '').trim() || NO_PHARM;
+      const P = ph[name] || (ph[name] = { count: 0, days: {} });
+      P.count++;
+      const list = P.days[d] || (P.days[d] = []);
+      const f = facInfo(p.gh, idx);
+      if (f) {
+        const fk = name + '|' + d + '|' + facilityKey(p.gh);
+        if (facSeen.has(fk)) return;
+        facSeen.add(fk);
+        list.push({ key: '1\t' + String(f.order).padStart(3, '0') + facilityKey(p.gh), text: '＜' + f.label + '＞', fac: true });
+      } else {
+        const nm = String(p.name || p.id);
+        list.push({ key: '0\t' + kanaKey(p) + '\t' + nm, text: nm, fac: false });
+      }
+    };
+    (log || []).forEach((l, i) => {
+      const id = normId(l.id), p = byId.get(id);
+      if (!p || !isISO(l.presc)) return;
+      if (stale.get(id) === i && !exact.has(id)) return;
+      add(p, l.presc);
+    });
+    (patients || []).forEach((p) => {
+      if (isISO(p.last)) add(p, p.last);
+      projectVisits(p, end).forEach((v) => add(p, v.date));
+    });
+    Object.keys(ph).forEach((n) => Object.keys(ph[n].days).forEach((d) => {
+      ph[n].days[d].sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
+      ph[n].days[d].forEach((x) => delete x.key);
+    }));
+    const wd = new Date(parseISO(start)).getUTCDay();
+    const gs = addDays(start, -((wd + 6) % 7));
+    const weeks = [];
+    for (let w = gs; w <= end; w = addDays(w, 7)) weeks.push([0, 1, 2, 3, 4, 5, 6].map((i) => addDays(w, i)));
+    return { start, end, weeks, pharmacies: ph };
+  }
+  // その日のマスに要る行数（患者名は2人で1行、＜施設＞は1つで1行）
+  function dayRows(lines) {
+    const np = (lines || []).filter((x) => !x.fac).length, nf = (lines || []).length - np;
+    return Math.ceil(np / 2) + nf;
+  }
+
+  // FAX用紙・施設残薬一覧・往診日程
+  function facName(f) { return String(f.name || '').trim() || String(f.gh || '').trim(); }
+  //   FAX用紙: FAX にチェックがあり、全体往診日（締切・FAX日）が決まる施設。
+  //   「から」= 作成日の翌々月1日、「まで」= 次回処方時の残薬（「から」の月の末日まで）
+  function faxSheets(facilities, patients, today, holidays) {
+    const from = addDays(monthEnd(addDays(monthEnd(today), 1)), 1);
+    const fromEnd = monthEnd(from);
+    const sheets = [], skipped = [];
+    (facilities || []).forEach((f) => {
+      if (!f.fax || !facName(f)) return;
+      const c = facilityCalc(f, patients, today, holidays);
+      if (!c.faxDay || !c.shime) { skipped.push(facName(f)); return; }
+      sheets.push({ atena: String(f.atena || '').trim() || facName(f), faxDay: c.faxDay, shime: c.shime, from,
+        to: c.zanNext ? (c.zanNext > fromEnd ? fromEnd : c.zanNext) : '' });
+    });
+    return { sheets, skipped };
+  }
+  //   施設残薬一覧: 残薬日がある施設（名前はグループホーム名）
+  function facilityZanList(facilities, patients, today, holidays) {
+    const rows = [];
+    let skipped = 0;
+    (facilities || []).forEach((f) => {
+      if (!facName(f)) return;
+      const c = facilityCalc(f, patients, today, holidays);
+      if (c.zan) rows.push({ name: String(f.gh || '').trim() || facName(f), zan: c.zan });
+      else skipped++;
+    });
+    return { rows, skipped };
+  }
+  //   往診日程: FAX にチェックがある施設
+  function visitSchedule(facilities, patients, today, holidays) {
+    return (facilities || []).filter((f) => f.fax && facName(f)).map((f) => {
+      const c = facilityCalc(f, patients, today, holidays);
+      return { name: String(f.atena || '').trim() || facName(f), tel: String(f.tel || '').trim(), faxNo: String(f.faxNo || '').trim(),
+        visit: c.visit, shime: c.shime, faxDay: c.faxDay, nextReg: c.nextReg };
+    });
+  }
+
   const api = {
     DAY, STATUSES, DAYS_CHOICES, YEAR_BUMP_DAYS,
     toISO, parseISO, isISO, addDays, diffDays, localToday, dateFromInput, weekday, fmtDate, fmtShort, excelDate, excelDateTime, posInt,
@@ -587,6 +774,7 @@
     majorityDate, prevWorkday, facilityKey, facilityCalc,
     normId, normName, isExcludedPatient, ghFromAddress, resolveGh, parseMasterRows, syncWithMaster, newPatient, masterCheck,
     searchNorm, matches, kanaKey, parseWorkbook, newFacility,
+    projectVisits, facilityIndex, visitsByDay, withNote, NO_PHARM, monthStart, monthEnd, calendarData, dayRows, faxSheets, facilityZanList, visitSchedule,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.ShohoLogic = api;

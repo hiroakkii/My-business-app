@@ -122,8 +122,9 @@
     const b = e.target.closest('button[data-tab]');
     if (!b) return;
     tab = b.dataset.tab;
+    if (tab !== 'print' && pvKind) closePreview();
     $$('#tabs button').forEach((x) => x.classList.toggle('on', x === b));
-    ['list', 'fac', 'log', 'set'].forEach((t) => { $('#tab-' + t).hidden = t !== tab; });
+    ['list', 'fac', 'print', 'log', 'set'].forEach((t) => { $('#tab-' + t).hidden = t !== tab; });
     renderAll();
   });
 
@@ -813,10 +814,86 @@
   });
 
   // ---------- 表示 ----------
+  // ---------- 印刷 ----------
+  const PR = window.ShohoPrint;
+  let pvKind = '';
+  function renderPrintMenu() {
+    const t = today();
+    ['#pr-week-start', '#pr-detail-start'].forEach((s) => { if (!$(s).value.trim()) setDate($(s), t); });
+    if (!$('#pr-cal-month').value) $('#pr-cal-month').value = t.slice(0, 7);
+    const sel = $('#pr-cal-pharm'), cur = sel.value;
+    const { have, inPatients } = PR.calendarPharmacies(db, $('#pr-cal-month').value);
+    const names = Array.from(new Set(have.filter((x) => x !== L.NO_PHARM).concat(Array.from(inPatients))))
+      .sort((a, b) => { const ia = db.pharmacies.indexOf(a), ib = db.pharmacies.indexOf(b); return (ia < 0 ? 1e9 : ia) - (ib < 0 ? 1e9 : ib) || a.localeCompare(b, 'ja'); });
+    if (have.includes(L.NO_PHARM)) names.push(L.NO_PHARM);
+    sel.innerHTML = (db.pharmacies.length ? '<option value="">★ 登録した薬局をまとめて（設定の順）</option>' : '') +
+      names.map((n) => '<option value="' + esc(n) + '">' + esc(n) + '</option>').join('') +
+      (!names.length && !db.pharmacies.length ? '<option value="' + esc(L.NO_PHARM) + '">' + esc(L.NO_PHARM) + '</option>' : '');
+    if (Array.from(sel.options).some((o) => o.value === cur)) sel.value = cur;
+  }
+  $('#pr-cal-month').addEventListener('change', renderPrintMenu);
+  function buildPrint(kind) {
+    const t = today(), hol = holidaySet();
+    const start = (s) => { const d = getDate($(s)); return d || null; };
+    if (kind === 'week' || kind === 'detail') {
+      const d = start(kind === 'week' ? '#pr-week-start' : '#pr-detail-start');
+      if (!d) return { error: '開始日を 年/月/日 の形で入れてください。' };
+      return kind === 'week' ? PR.week(db, d, $('#pr-week-paper').value === 'l', t) : PR.detail(db, d, t);
+    }
+    if (kind === 'calendar') {
+      const ym = $('#pr-cal-month').value;
+      if (!/^\d{4}-\d{2}$/.test(ym)) return { error: '月を選んでください。' };
+      return PR.calendar(db, ym, $('#pr-cal-pharm').value, t, hol);
+    }
+    if (kind === 'fax') return PR.fax(db, t, hol, t);
+    if (kind === 'facZan') return PR.facilityZan(db, t, hol, t);
+    if (kind === 'schedule') return PR.schedule(db, t, hol, t);
+    return { error: '' };
+  }
+  function showPreview(kind) {
+    const r = buildPrint(kind);
+    if (r.error) { closePreview(); alert(r.error); return; }
+    pvKind = kind;
+    $('#pv-title').textContent = r.title;
+    $('#pv-info').textContent = r.info || '';
+    $('#pv-bar').hidden = false;
+    $('#pv-note').hidden = false;
+    $('#pr-menu').hidden = true;
+    const pv = $('#pv');
+    pv.innerHTML = r.pages.join('');
+    PR.fitText(pv);
+    let st = $('#print-page-style');
+    if (!st) { st = document.createElement('style'); st.id = 'print-page-style'; document.head.appendChild(st); }
+    st.textContent = '@page { size: ' + r.paper + '; margin: ' + r.margin[0] + 'mm ' + r.margin[1] + 'mm; }';
+    document.body.classList.add('has-pv');
+    window.scrollTo(0, 0);
+  }
+  function closePreview() {
+    pvKind = '';
+    $('#pv').innerHTML = '';
+    $('#pv-bar').hidden = true;
+    $('#pv-note').hidden = true;
+    $('#pr-menu').hidden = false;
+    document.body.classList.remove('has-pv');
+    const st = $('#print-page-style');
+    if (st) st.textContent = '';
+  }
+  $('#pr-menu').addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-pv]');
+    if (b) showPreview(b.dataset.pv);
+  });
+  $('#pv-close').addEventListener('click', closePreview);
+  $('#pv-print').addEventListener('click', () => {
+    if (!pvKind) return;
+    showPreview(pvKind);   // 最新の内容で作り直してから印刷
+    window.print();
+  });
+
   function renderAll() {
     renderFilters();
     if (tab === 'list') renderList();
     if (tab === 'fac') renderFac();
+    if (tab === 'print') renderPrintMenu();
     if (tab === 'log') renderLog();
     if (tab === 'set') renderSet();
   }

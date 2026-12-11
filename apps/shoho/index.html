@@ -14,6 +14,7 @@
   <nav class="tabs" id="tabs">
     <button type="button" data-tab="list" class="on">患者一覧</button>
     <button type="button" data-tab="fac">施設残薬・FAX</button>
+    <button type="button" data-tab="print">印刷</button>
     <button type="button" data-tab="log">処方履歴</button>
     <button type="button" data-tab="set">設定</button>
   </nav>
@@ -102,7 +103,60 @@
       <tbody id="fac-body"></tbody>
     </table>
   </div>
-  <p class="hint legend"><span class="lg lg-today">今日が締切日・FAX日</span>　印刷（FAX用紙・施設残薬一覧・往診日程）は次の段階で追加します。</p>
+  <p class="hint legend"><span class="lg lg-today">今日が締切日・FAX日</span>　FAX用紙・施設残薬一覧・往診日程は「印刷」タブから印刷します。</p>
+</main>
+
+<!-- 印刷 -->
+<main id="tab-print" class="tab-body" hidden>
+  <div class="pr-menu" id="pr-menu">
+    <section class="pr-card">
+      <h3>週間一覧</h3>
+      <p class="hint">開始日から7日分の往診予定。日ごとの列に、個人宅の患者（ふりがな順）→ 施設（設定の順）で並びます。</p>
+      <div class="pr-opts">
+        <label class="f">開始日<span class="date-in" data-id="pr-week-start"></span></label>
+        <label class="f">用紙<select id="pr-week-paper"><option value="p">A4 縦</option><option value="l">A4 横</option></select></label>
+      </div>
+      <button type="button" data-pv="week">表示する</button>
+    </section>
+    <section class="pr-card">
+      <h3>詳細一覧</h3>
+      <p class="hint">開始日から7日分。1日1ページ（A4 縦）で、処方日数・前回往診日・残薬最終日と、調剤・監査・お届けのチェック欄。</p>
+      <div class="pr-opts">
+        <label class="f">開始日<span class="date-in" data-id="pr-detail-start"></span></label>
+      </div>
+      <button type="button" data-pv="detail">表示する</button>
+    </section>
+    <section class="pr-card">
+      <h3>月間カレンダー</h3>
+      <p class="hint">担当薬局ごとに A4 横1枚。済んだ往診（処方履歴）と、この先の予定。施設の患者は＜施設名＞1行にまとめます。</p>
+      <div class="pr-opts">
+        <label class="f">月<input type="month" id="pr-cal-month"></label>
+        <label class="f">薬局<select id="pr-cal-pharm"></select></label>
+      </div>
+      <button type="button" data-pv="calendar">表示する</button>
+    </section>
+    <section class="pr-card">
+      <h3>FAX用紙</h3>
+      <p class="hint">「施設残薬・FAX」で FAX にチェックのある施設ごとに A4 縦1枚。宛名・FAX日・締切日・翌月定期処方予定日・差出人（「設定」）が入ります。</p>
+      <button type="button" data-pv="fax">表示する</button>
+    </section>
+    <section class="pr-card">
+      <h3>施設残薬一覧</h3>
+      <p class="hint">施設ごとの残薬日（A5 縦1枚）。</p>
+      <button type="button" data-pv="facZan">表示する</button>
+    </section>
+    <section class="pr-card">
+      <h3>往診日程</h3>
+      <p class="hint">FAX にチェックのある施設の TEL・FAX番号・全体往診日・締め切り・FAX日・次回定期予定（A5 横1枚）。</p>
+      <button type="button" data-pv="schedule">表示する</button>
+    </section>
+  </div>
+  <div class="pv-bar" id="pv-bar" hidden>
+    <b id="pv-title"></b><span class="hint" id="pv-info"></span><span class="spacer"></span>
+    <button type="button" id="pv-close">閉じる</button><button type="button" class="primary" id="pv-print">印刷する</button>
+  </div>
+  <p class="hint pv-note" id="pv-note" hidden>印刷の画面では、用紙の大きさと向きが合っているか、「倍率」が 100%（既定）になっているかを確認してください。</p>
+  <div class="pv" id="pv"></div>
 </main>
 
 <!-- 処方履歴 -->
@@ -276,6 +330,7 @@
 
 <script src="vendor/xlsx.full.min.js"></script>
 <script src="shoho-logic.js"></script>
+<script src="print.js"></script>
 <script src="app.js"></script>
 <!-- まとめ版の「患者マスタ一括取込」用（単独で開いたときは何もしません） -->
 <script src="../common/portal-import.js" data-app="shoho"></script>

@@ -151,3 +151,113 @@ table.plan td small { display: block; font-weight: normal; color: var(--muted); 
 .b-preview table { font-size: 12px; }
 .b-preview .chg { color: var(--accent); font-weight: bold; }
 .b-preview .err { color: var(--red-ink); }
+
+/* ---------- 印刷 ---------- */
+.pr-menu { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; }
+.pr-card { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; }
+.pr-card h3 { margin: 0; font-size: 15px; }
+.pr-card .hint { margin: 0; flex: 1; }
+.pr-card > button { align-self: flex-start; }
+.pr-opts { display: flex; flex-wrap: wrap; gap: 8px; }
+.pr-opts label.f { width: auto; }
+.pr-opts select, .pr-opts input[type=month] { width: auto; }
+.pv-bar { display: flex; gap: 10px; align-items: center; position: sticky; top: 0; z-index: 5; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; flex-wrap: wrap; }
+.pv-bar .hint { margin: 0; }
+.pv-note { margin: 6px 2px; }
+.pv { overflow-x: auto; padding: 4px 0 20px; }
+
+/* 用紙（.page は余白を除いた大きさ。画面では紙のように見せる） */
+.page { background: #fff; color: #000; position: relative; overflow: hidden; display: flex; flex-direction: column;
+  font-family: "BIZ UDPGothic", "BIZ UDPゴシック", "Yu Gothic", "Meiryo", sans-serif; font-size: 10pt; line-height: 1.25;
+  -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.pv .page { margin: 0 auto 16px; outline: 1px solid #c9ced4; box-shadow: 0 0 0 10mm #fff, 0 2px 14px 10mm rgba(0, 0, 0, .08); }
+.pv .page + .page { margin-top: 26mm; }
+.page .fit { white-space: nowrap; overflow: hidden; }
+.page.p-week, .page.p-detail, .page.p-cal { padding: 0 .4mm; }
+.page table { border-collapse: collapse; width: 100%; table-layout: fixed; }
+.page .pf { margin-top: auto; display: flex; justify-content: space-between; gap: 8mm; font-size: 8pt; color: #333; padding-top: 1.5mm; }
+.page .pt { font-size: 13pt; font-weight: bold; height: 10mm; display: flex; align-items: center; }
+
+/* 週間一覧 */
+.wk th { background: rgb(31, 78, 121); color: #fff; border: 1px solid #555; height: 12mm; font-weight: bold; font-size: 10pt; vertical-align: middle; }
+.wk th small { font-size: 8pt; margin-left: 2px; }
+.wk td { border: 1px solid #777; vertical-align: top; padding: 0 1mm; }
+.wk .ln { height: var(--ln); line-height: var(--ln); font-size: 9.5pt; }
+.wk .ln.fac { background: rgb(226, 239, 218); font-weight: bold; margin: 0 -1mm; padding: 0 1mm; }
+.wk .ln.in { padding-left: 2.5mm; }
+.wk .ln.none { text-align: center; color: #555; }
+
+/* 詳細一覧 */
+.p-detail .band { background: rgb(31, 78, 121); color: #fff; font-weight: bold; font-size: 14pt; height: 11mm; display: flex; align-items: center; padding: 0 3mm; }
+.dt th { height: 8mm; border: 1px solid #666; background: #f2f2f2; font-size: 9.5pt; }
+.dt td { height: var(--row); border: 1px solid #888; padding: 0 1.5mm; font-size: 11pt; vertical-align: middle; }
+.dt td.c { text-align: center; padding: 0; font-size: 10pt; }
+.dt td.zan { font-weight: bold; color: rgb(156, 0, 6); }
+.dt td .in { padding-left: 3mm; }
+.dt tr.fac td { height: var(--frow); background: rgb(226, 239, 218); font-weight: bold; font-size: 10.5pt; }
+.dt td.none { text-align: center; height: 14mm; color: #555; }
+.dt .ck { display: inline-block; width: 4.5mm; height: 4.5mm; border: 1px solid #333; vertical-align: middle; }
+.dt td:last-child { font-size: 9.5pt; }
+
+/* 月間カレンダー */
+.p-cal .ct { height: 12mm; background: rgb(221, 235, 247); display: flex; align-items: center; justify-content: space-between; padding: 0 4mm; gap: 6mm; }
+.p-cal .cy { font-size: 18pt; font-weight: bold; white-space: nowrap; }
+.p-cal .cp { border: 1.5px solid #333; background: #fff; padding: .5mm 4mm; font-size: 13pt; font-weight: bold; max-width: 60%; }
+.p-cal .cwd { display: grid; grid-template-columns: repeat(7, 1fr); height: 7mm; background: rgb(189, 215, 238); }
+.p-cal .cwd div { display: flex; align-items: center; justify-content: center; font-weight: bold; border: 1px solid #666; border-left-width: 0; }
+.p-cal .cwd div:first-child { border-left-width: 1px; }
+.p-cal .cw { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
+.p-cal .cd { border: 1px solid #666; border-top: 0; border-left-width: 0; display: flex; flex-direction: column; min-width: 0; }
+.p-cal .cd:first-child { border-left-width: 1px; }
+.p-cal .cn { height: 5.5mm; line-height: 5.5mm; padding: 0 1.5mm; background: rgb(234, 242, 250); font-weight: bold; font-size: 10pt; }
+.p-cal .cd.out .cn { background: #e6e6e6; color: #999; }
+.p-cal .cd.sat .cn { color: #1a55b0; }
+.p-cal .cd.sun .cn { color: #c0392b; }
+.p-cal .cd.out .cn { color: #999; }
+.p-cal .cl { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: var(--ln); padding: 0 .8mm; column-gap: .8mm; }
+.p-cal .cl div { line-height: var(--ln); font-size: calc(var(--ln) * .74); }
+.p-cal .cl div.fac { grid-column: 1 / -1; font-weight: bold; }
+.p-cal .pf { font-size: 8pt; height: 7mm; align-items: flex-end; }
+
+/* FAX用紙（Excel の行の高さ pt × 0.96） */
+.p-fax { font-size: 12pt; padding: 0 4mm; }
+.p-fax .d { display: inline-block; margin: 0 2mm; }
+.fx-at { height: 33pt; display: flex; align-items: center; font-size: 20pt; margin-bottom: 21pt; }
+.fx-at .nm { width: 64%; text-align: right; padding-right: 3mm; }
+.fx-tt { height: 22pt; font-size: 20pt; text-align: center; }
+.fx-dt { height: 27pt; font-size: 22pt; display: flex; justify-content: flex-end; padding-right: 12mm; margin-bottom: 26pt; }
+.fx-dt .fit { max-width: 46%; }
+.fx-ex { font-size: 14pt; line-height: 16.5pt; padding-left: 9mm; margin-bottom: 16pt; }
+.fx-sh { height: 54pt; display: flex; align-items: center; font-size: 20pt; margin-bottom: 13pt; }
+.fx-sh .d { font-size: 16pt; }
+.fx-tb { width: calc(100% - 18mm) !important; margin: 0 9mm; }
+.fx-tb th { height: 34pt; font-size: 18pt; font-weight: normal; border: 1px solid #000; }
+.fx-tb th:first-child { width: 26%; }
+.fx-tb td { height: 23.7pt; border: 1px solid #000; }
+.fx-nx { height: 29.5pt; display: flex; align-items: center; justify-content: center; font-size: 17.5pt; }
+.fx-nx .d { font-size: 13pt; }
+.fx-snd { margin-left: 52%; font-size: 12pt; line-height: 18pt; margin-top: 16pt; }
+
+/* 施設残薬一覧・往診日程（A5） */
+.a5t { display: flex; justify-content: space-between; align-items: flex-end; height: 10mm; margin-bottom: 4mm; }
+.a5t .t1 { font-size: 14pt; }
+.a5t .t1.big { font-size: 18pt; }
+.a5t .t2 { font-size: 9pt; }
+.a5tb th { border: 1px solid #000; font-size: 11pt; font-weight: normal; height: var(--row); }
+.a5tb th.l { text-align: left; padding-left: 1.5mm; }
+.a5tb td { border: 1px solid #000; height: var(--row); padding: 0 1.5mm; font-size: 10.5pt; }
+.a5tb td.c { text-align: center; font-size: 11pt; }
+.p-sc .a5tb td { font-size: 11pt; }
+.p-sc .a5tb th { font-size: 10pt; white-space: nowrap; }
+.p-sc .a5tb td:first-child { font-size: 10pt; }
+.p-sc .a5tb td.d { font-size: 14pt; }
+
+@media print {
+  body.has-pv { background: #fff; }
+  body.has-pv > *:not(#tab-print) { display: none !important; }
+  body.has-pv #tab-print { padding: 0; }
+  body.has-pv #tab-print > *:not(#pv) { display: none !important; }
+  body.has-pv .pv { padding: 0; overflow: visible; }
+  body.has-pv .pv .page { margin: 0; outline: 0; box-shadow: none; break-after: page; }
+  body.has-pv .pv .page:last-child { break-after: auto; }
+}
