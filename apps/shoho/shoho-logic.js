@@ -87,37 +87,60 @@
   }
 
   // ---------- 1人分の計算（処方管理シートの式） ----------
-  // 往診間隔: 14→14 / 28・30→28 / それ以外はその日数
-  function visitInterval(days) {
+  // 往診間隔（自動）: 14→14 / 28・30→28 / それ以外はその日数
+  function autoInterval(days) {
     const d = posInt(days);
     if (!d) return null;
     return d === 14 ? 14 : (d === 28 || d === 30) ? 28 : d;
   }
+  // 往診間隔: 手入力（p.interval）があればそれ、無ければ処方日数から自動。数字を渡したときは自動の値
+  function visitInterval(p) {
+    if (p == null || typeof p !== 'object') return autoInterval(p);
+    return posInt(p.interval) || autoInterval(p.days);
+  }
   function isActive(p) { const s = String(p.status || '').trim(); return s === '' || s === '在籍'; }
   function manualOf(p) { const m = Array.isArray(p.manual) ? p.manual : []; return [m[0] || '', m[1] || '', m[2] || '']; }
-  function effDays(p) { return posInt(p.spDays) || posInt(p.days); }          // 次回処方日数（残薬調整）があればそれ
+  // その回だけの処方日数（次回・次々回・3回先）。以前の「次回処方日数（残薬調整）」spDays は次回の分
+  function mdaysOf(p) {
+    const m = Array.isArray(p.mdays) ? p.mdays : [];
+    return [posInt(m[0]) || posInt(p.spDays) || '', posInt(m[1]) || '', posInt(m[2]) || ''];
+  }
+  function effDays(p) { return mdaysOf(p)[0] || posInt(p.days); }             // 次回の処方日数（その回だけの日数があればそれ）
   function prevActualDays(p) { return posInt(p.actDays) || posInt(p.days); }  // 前回処方日数（実績）があればそれ
 
-  // { interval, next(M), zanNow(N), zanNext(O) }
-  function calc(p) {
-    const days = posInt(p.days);
-    const itv = visitInterval(days);
-    const man = manualOf(p);
+  // これからの3回の往診（往診日・処方日数・処方前の残薬・その回の処方で残薬が続く日）
+  //   往診日は 手動の日付 か 前の往診日＋往診間隔（その回だけの日数では往診日をずらさない）
+  //   short: その回の往診日が、それまでの残薬が続く日より後（残薬が足りない）
+  function plan(p) {
+    const days = posInt(p.days), itv = visitInterval(p), man = manualOf(p), md = mdaysOf(p);
     const last = isISO(p.last) ? p.last : '';
-    const next = isISO(man[0]) ? man[0] : (last && itv ? addDays(last, itv) : '');
-    let zanNow = '';
+    let zan = '';
     if (isISO(p.zanEnd)) {
-      if (!last) zanNow = p.zanEnd;
-      else if (days) zanNow = addDays(p.zanEnd, prevActualDays(p));
+      if (!last) zan = p.zanEnd;
+      else if (days) zan = addDays(p.zanEnd, prevActualDays(p));
     }
-    const add = effDays(p);
-    const zanNext = zanNow && add ? addDays(zanNow, add) : '';
-    return { interval: itv, next, zanNow, zanNext };
+    const rows = [];
+    let prev = last;
+    for (let k = 0; k < 3; k++) {
+      const date = isISO(man[k]) ? man[k] : (prev && itv ? addDays(prev, itv) : '');
+      const d = md[k] || days || '';
+      const before = zan;
+      const after = before && d ? addDays(before, d) : '';
+      rows.push({ date, manual: isISO(man[k]), days: d, special: !!md[k], zanBefore: before, zanAfter: after, short: !!(date && before && date > before) });
+      prev = date; zan = after;
+    }
+    return rows;
+  }
+
+  // { interval, intervalManual, next(M), zanNow(N), zanNext(O) }
+  function calc(p) {
+    const r = plan(p);
+    return { interval: visitInterval(p), intervalManual: !!posInt(p.interval), next: r[0].date, zanNow: r[0].zanBefore, zanNext: r[0].zanAfter };
   }
 
   // 色分け・注意（処方管理シートの条件付き書式）
   function flags(p, today, inMaster) {
-    const c = calc(p);
+    const r = plan(p), c = calc(p);
     const act = isActive(p);
     const man = manualOf(p);
     const ended = String(p.status || '').trim() === '終了';
@@ -127,40 +150,55 @@
       zanPast: !!c.zanNow && c.zanNow < today,                                    // 現時点残薬が今日より前（赤）
       zanSoon: !!c.zanNow && c.zanNow >= today && c.zanNow <= addDays(today, 3),  // 3日以内
       needBasic: act && (!isISO(p.last) || !posInt(p.days)),                       // 前回往診日・処方日数が未入力
-      manualOrder: (isISO(man[1]) && !!c.next && man[1] <= c.next) || (isISO(man[2]) && isISO(man[1]) && man[2] <= man[1]),
-      manualAfterZan: act && isISO(man[0]) && !!c.zanNow && man[0] > c.zanNow,  // 次回往診日（手動）が残薬より後
-      adjusted: posInt(p.spDays) != null,                                         // 残薬調整あり
+      manualOrder: (isISO(man[1]) && !!c.next && man[1] <= c.next) || (isISO(man[2]) && !!r[1].date && man[2] <= r[1].date),
+      manualAfterZan: act && r[0].short,                                          // 次回往診日が残薬より後
+      short: act ? r.map((x) => x.short) : [false, false, false],                 // 回ごとの残薬不足
+      adjusted: !!mdaysOf(p)[0],                                                  // 次回だけの日数あり
+      special: mdaysOf(p).some(Boolean),
       master: inMaster == null ? '' : inMaster,                                   // '' / 'missing' / 'dup'
     };
   }
 
-  // 繰り上げ時：次々回(手動)があれば次回(手動)へ送る。なければ手動の往診日を空にする
+  // 繰り上げ時：次々回 → 次回、3回先 → 次々回（往診日・その回だけの日数とも）
   function shiftManual(man) {
     const m = [man[0] || '', man[1] || '', man[2] || ''];
-    if (isISO(m[1])) return [m[1], isISO(m[2]) ? m[2] : '', ''];
-    return ['', '', ''];
+    return [m[1], m[2], ''];
   }
 
   function logEntry(p, presc, dys, zanEnd, kind, nowStr) {
     return { at: nowStr, id: p.id, name: p.name || '', presc, days: dys, zanEnd: zanEnd || '', next: addDays(presc, dys), kind };
   }
+  function cloneP(p0) {
+    const p = Object.assign({}, p0, { manual: manualOf(p0), mdays: mdaysOf(p0) });
+    delete p.spDays;
+    return p;
+  }
+  // 1回分を進める（往診日 d に処方した）
+  function advance(p, d, eff, zanEnd) {
+    p.last = d;
+    if (zanEnd) p.zanEnd = zanEnd;
+    p.actDays = eff;      // 今回の往診で出した日数（その回だけの日数があればその日数）を実績として残す
+    p.manual = shiftManual(p.manual);
+    p.mdays = shiftManual(p.mdays);
+  }
 
   // 処方日を更新（ブックを開いたときに自動で行っていた処理）。p は書き換えずに新しい値を返す
   //   { patient, logs:[...] }（繰り上げが無ければ logs は空）
   function rollForward(p0, today, nowStr) {
-    const p = Object.assign({}, p0, { manual: manualOf(p0) });
     const logs = [];
-    if (!String(p.id || '').trim() || !isActive(p)) return { patient: p0, logs };
+    if (!String(p0.id || '').trim() || !isActive(p0)) return { patient: p0, logs };
+    const p = cloneP(p0);
     const days = posInt(p.days);
     // 初診：前回往診日が空欄で、次回往診日(手動)に初診日が入っている。初診日を過ぎたら前回往診日にする
+    //   （前回処方時点残薬は初診時点の残薬なので、そのまま残す）
     if (!isISO(p.last) && isISO(p.manual[0]) && days && p.manual[0] < today) {
       const eff = effDays(p);
       const d = p.manual[0];
       logs.push(logEntry(p, d, eff, isISO(p.zanEnd) ? p.zanEnd : '', '初診', nowStr));
-      p.last = d; p.actDays = eff; p.spDays = ''; p.manual = shiftManual(p.manual);
+      advance(p, d, eff, '');
     }
     if (isISO(p.last) && days) {
-      const itv = visitInterval(days);
+      const itv = visitInterval(p);
       for (let guard = 0; guard < MAX_ROLL; guard++) {
         const eff = effDays(p);
         const dNext = isISO(p.manual[0]) ? p.manual[0] : addDays(p.last, itv);
@@ -168,31 +206,46 @@
         // 前回処方の残薬最終日が、繰り上げ後は前々回の残薬最終日になる
         const zanEnd = isISO(p.zanEnd) ? addDays(p.zanEnd, prevActualDays(p)) : '';
         logs.push(logEntry(p, dNext, eff, zanEnd, '自動繰り上げ', nowStr));
-        p.last = dNext;
-        if (zanEnd) p.zanEnd = zanEnd;
-        p.actDays = eff;      // 今回の往診で出した日数（残薬調整があればその日数）を実績として残す
-        p.spDays = '';        // 残薬調整はその回かぎり
-        p.manual = shiftManual(p.manual);
+        advance(p, dNext, eff, zanEnd);
       }
     }
     return logs.length ? { patient: p, logs } : { patient: p0, logs };
   }
 
-  // 本日処方を記録（選んだ患者の往診日を今日にする）
+  // 往診した日を記録（本日処方を記録・まとめて入力）。date に往診・処方したことにする
   //   { patient, log, next（次回往診日の目安）} か { error }
-  function recordToday(p0, today, nowStr) {
+  function recordVisit(p0, date, nowStr, kind) {
     const days = posInt(p0.days);
     if (!days) return { error: '処方日数（基本）が入力されていません。' };
-    const p = Object.assign({}, p0, { manual: manualOf(p0) });
+    const p = cloneP(p0);
     const eff = effDays(p);
     const first = !isISO(p.last);
+    if (!first && date <= p.last) return { error: '前回往診日（' + fmtDate(p.last) + '）より後の日付にしてください。' };
     let zanEnd = '';
     if (isISO(p.zanEnd)) zanEnd = first ? p.zanEnd : addDays(p.zanEnd, prevActualDays(p));
-    const log = logEntry(p, today, eff, zanEnd, first ? '初診' : '手動記録', nowStr);
-    p.last = today;
-    if (zanEnd && !first) p.zanEnd = zanEnd;
-    p.actDays = eff; p.spDays = ''; p.manual = shiftManual(p.manual);
-    return { patient: p, log, next: addDays(today, visitInterval(days)) };
+    const log = logEntry(p, date, eff, zanEnd, first ? '初診' : (kind || '手動記録'), nowStr);
+    advance(p, date, eff, first ? '' : zanEnd);
+    return { patient: p, log, next: isISO(p.manual[0]) ? p.manual[0] : addDays(date, visitInterval(p)) };
+  }
+  function recordToday(p0, today, nowStr) { return recordVisit(p0, today, nowStr, '手動記録'); }
+
+  // まとめて入力: v の入れた項目だけを変える。visit（往診した日）があれば、項目を入れた後にその日を記録し、
+  //   次回の往診日（手動）・次回の処方日数は記録した後の「次回」に入れる
+  //   { patient, log } か { error }
+  function applyBulk(p0, v, nowStr) {
+    let p = cloneP(p0);
+    ['last', 'zanEnd'].forEach((k) => { if (v[k]) p[k] = v[k]; });
+    ['days', 'interval'].forEach((k) => { if (v[k]) p[k] = v[k]; });
+    if (v.status) p.status = v.status;
+    let log = null;
+    if (v.visit) {
+      const r = recordVisit(p, v.visit, nowStr, 'まとめて記録');
+      if (r.error) return { error: r.error };
+      p = r.patient; log = r.log;
+    }
+    if (v.m1) p.manual[0] = v.m1;
+    if (v.d1) p.mdays[0] = v.d1;
+    return { patient: p, log };
   }
 
   // 入力日を翌年へ補正: 今年の日付で、今日より90日以上前なら翌年にする（12月に「1/5」と入れたとき用）
@@ -343,7 +396,7 @@
   function newPatient(o) {
     return Object.assign({
       id: '', name: '', kana: '', gh: '', pharmacy: '',
-      last: '', days: '', spDays: '', zanEnd: '', manual: ['', '', ''],
+      last: '', days: '', interval: '', zanEnd: '', manual: ['', '', ''], mdays: ['', '', ''],
       status: '在籍', memo: '', actDays: '', note: '',
     }, o || {});
   }
@@ -384,7 +437,7 @@
   }
   const MGR_COLS = {
     id: ['患者ID'], name: ['名前'], kana: ['ふりがな'], gh: ['グループホーム'],
-    last: ['前回往診日'], days: ['前回処方日数(基本)'], spDays: ['次回処方日数(残薬調整)', '今回処方日数(残薬調整)'],
+    last: ['前回往診日'], days: ['前回処方日数(基本)'], interval: ['往診間隔'], spDays: ['次回処方日数(残薬調整)', '今回処方日数(残薬調整)'],
     zanEnd: ['前回処方時点残薬', '前々回処方残薬最終日'],
     m1: ['次回往診日(手動)'], m2: ['次々回往診日(手動)'], m3: ['3回先往診日(手動)'],
     next: ['次回往診予定日'], zanNow: ['現時点残薬', '前回処方残薬最終日'], zanNext: ['次回処方時の残薬', '次回処方残薬予定'],
@@ -412,12 +465,15 @@
       const st = s('status');
       const p = newPatient({
         id, name: s('name'), kana: s('kana'), gh: s('gh'),
-        last: excelDate(g('last')), days: posInt(g('days')) || '', spDays: posInt(g('spDays')) || '',
+        last: excelDate(g('last')), days: posInt(g('days')) || '', mdays: [posInt(g('spDays')) || '', '', ''],
         zanEnd: excelDate(g('zanEnd')),
         manual: [excelDate(g('m1')), excelDate(g('m2')), excelDate(g('m3'))],
         status: STATUSES.includes(st) ? st : (st ? st : '在籍'), memo: s('memo'),
         actDays: posInt(g('actDays')) || '', note: s('note'),
       });
+      // 往診間隔を手で入れていた（自動の値と違う）ときは手入力として残す
+      const itv = posInt(g('interval'));
+      if (itv && itv !== autoInterval(p.days)) p.interval = itv;
       res.patients.push(p);
       // Excel で計算されていた値と、このアプリの計算が同じか確かめる
       const cc = calc(p);
@@ -524,13 +580,201 @@
     return Object.assign({ gh: '', abbr: '', name: '', fax: false, atena: '', tel: '', faxNo: '', memo: '', visitManual: '' }, o || {});
   }
 
+  // ---------- 印刷用 ----------
+  // 1人の往診予定（to まで）。在籍で処方日数があり、前回往診日か次回の手動の日付がある患者だけ。
+  //   最初の3回は plan（手動の日付・その回だけの日数）、それより先は往診間隔ごと・基本の日数。
+  //   [{ date, days, prev, zanBefore, special, cyc }]（zanBefore＝その往診の前の残薬最終日）
+  function projectVisits(p, to) {
+    const days = posInt(p.days);
+    if (!isActive(p) || !days || !(isISO(p.last) || isISO(manualOf(p)[0]))) return [];
+    const itv = visitInterval(p) || days;
+    const r = plan(p);
+    const out = [];
+    let prev = isISO(p.last) ? p.last : '', zan = '', date = r[0].date;
+    for (let k = 0; k < 1000 && isISO(date) && date <= to; k++) {
+      const row = k < 3 ? r[k] : null;
+      const d = row ? row.days : days;
+      const zb = row ? row.zanBefore : zan;
+      out.push({ date, days: d, prev, zanBefore: zb, special: !!(row && row.special), cyc: k });
+      zan = zb && d ? addDays(zb, d) : '';
+      prev = date;
+      const nx = k + 1 < 3 ? r[k + 1].date : addDays(date, itv);
+      date = isISO(nx) && nx > date ? nx : addDays(date, itv);
+    }
+    return out;
+  }
+  // 施設の並び順と略称（設定の順。無い施設は 999 番・グループホーム名）
+  function facilityIndex(facilities) {
+    const m = new Map();
+    (facilities || []).forEach((f, i) => {
+      const k = facilityKey(f.gh);
+      if (k && !m.has(k)) m.set(k, { order: i, label: String(f.abbr || '').trim() || String(f.gh).trim() });
+    });
+    return m;
+  }
+  function facInfo(gh, idx) {
+    const k = facilityKey(gh);
+    if (!k) return null;
+    return idx.get(k) || { order: 999, label: String(gh).trim() };
+  }
+  // 並べ替えの鍵: 個人宅（ふりがな順）→ 施設（設定の順 → ふりがな順）
+  function sortKey(p, idx) {
+    const f = facInfo(p.gh, idx);
+    const nm = String(p.name || p.id || '');
+    return f ? '1\t' + String(f.order).padStart(3, '0') + facilityKey(p.gh) + '\t' + kanaKey(p) + '\t' + nm
+      : '0\t' + kanaKey(p) + '\t' + nm;
+  }
+  // from〜to の日ごとの往診予定（週間一覧・詳細一覧）
+  //   { 'YYYY-MM-DD': { count, groups:[{ gh, label, items:[{ p, name, days, prev, zanBefore, special, memo, note }] }] } }
+  //   gh が '' のグループは個人宅（先頭）
+  function visitsByDay(patients, facilities, from, to) {
+    const idx = facilityIndex(facilities);
+    const out = {};
+    for (let d = from; d <= to; d = addDays(d, 1)) out[d] = { count: 0, groups: [], _e: [] };
+    (patients || []).forEach((p) => {
+      projectVisits(p, to).forEach((v) => {
+        if (v.date < from || !out[v.date]) return;
+        out[v.date]._e.push({ key: sortKey(p, idx), p, name: String(p.name || p.id || ''), days: v.days, prev: v.prev,
+          zanBefore: v.zanBefore, special: v.special, memo: String(p.memo || '').trim(), note: String(p.note || '').trim() });
+      });
+    });
+    Object.keys(out).forEach((d) => {
+      const day = out[d];
+      day._e.sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
+      day._e.forEach((e) => {
+        const f = facInfo(e.p.gh, idx);
+        const gk = f ? facilityKey(e.p.gh) : '';
+        let g = day.groups[day.groups.length - 1];
+        if (!g || g.key !== gk) { g = { key: gk, gh: f ? String(e.p.gh).trim() : '', label: f ? f.label : '', items: [] }; day.groups.push(g); }
+        delete e.key;
+        g.items.push(e);
+      });
+      day.count = day._e.length;
+      delete day._e;
+    });
+    return out;
+  }
+  // 週間一覧の名前の付記（備考が （ か ( で始まるときはそのまま）
+  function withNote(name, note) {
+    const n = String(note || '').trim();
+    if (!n) return name;
+    return name + (/^[（(]/.test(n) ? n : '（' + n + '）');
+  }
+
+  // 月間カレンダー（担当薬局ごと）
+  const NO_PHARM = '（薬局未設定）';
+  function monthStart(iso) { return iso.slice(0, 7) + '-01'; }
+  function monthEnd(iso) { const d = new Date(parseISO(monthStart(iso))); return toISO(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)); }
+  //   ym: 'YYYY-MM'。{ start, end, weeks:[[7日]], pharmacies:{ 名前: { count, days:{ iso:[{ text, fac }] } } }, list:[登録のある薬局] }
+  //   ① 処方履歴の往診日（前回往診日を実際の日に直したときに残る1件古い予定日は除く）
+  //   ② 前回往診日 ③ この先の予定（在籍のみ）。同じ患者・同じ日は1回。施設の患者は＜略称＞1行にまとめる。
+  function calendarData(patients, log, facilities, ym) {
+    const start = ym + '-01', end = monthEnd(start);
+    const idx = facilityIndex(facilities);
+    const byId = new Map();
+    (patients || []).forEach((p) => { const id = normId(p.id); if (id && !byId.has(id)) byId.set(id, p); });
+    // 1件古いまま残った履歴（処方日数が14日以上・前回往診日と1〜6日ずれ・いちばん近い1件。同じ日の履歴があれば除かない）
+    const best = new Map(), stale = new Map(), exact = new Set();
+    (log || []).forEach((l, i) => {
+      const id = normId(l.id), p = byId.get(id);
+      if (!p || !isISO(l.presc) || !isISO(p.last) || !posInt(p.days) || visitInterval(p) < 14) return;
+      const dd = Math.abs(diffDays(l.presc, p.last));
+      if (dd === 0) exact.add(id);
+      else if (dd <= 6 && (!best.has(id) || dd < best.get(id))) { best.set(id, dd); stale.set(id, i); }
+    });
+    const seen = new Set(), facSeen = new Set(), ph = {};
+    const add = (p, d) => {
+      if (!isISO(d) || d < start || d > end) return;
+      const id = normId(p.id);
+      if (!id || seen.has(id + '|' + d)) return;
+      seen.add(id + '|' + d);
+      const name = String(p.pharmacy || '').trim() || NO_PHARM;
+      const P = ph[name] || (ph[name] = { count: 0, days: {} });
+      P.count++;
+      const list = P.days[d] || (P.days[d] = []);
+      const f = facInfo(p.gh, idx);
+      if (f) {
+        const fk = name + '|' + d + '|' + facilityKey(p.gh);
+        if (facSeen.has(fk)) return;
+        facSeen.add(fk);
+        list.push({ key: '1\t' + String(f.order).padStart(3, '0') + facilityKey(p.gh), text: '＜' + f.label + '＞', fac: true });
+      } else {
+        const nm = String(p.name || p.id);
+        list.push({ key: '0\t' + kanaKey(p) + '\t' + nm, text: nm, fac: false });
+      }
+    };
+    (log || []).forEach((l, i) => {
+      const id = normId(l.id), p = byId.get(id);
+      if (!p || !isISO(l.presc)) return;
+      if (stale.get(id) === i && !exact.has(id)) return;
+      add(p, l.presc);
+    });
+    (patients || []).forEach((p) => {
+      if (isISO(p.last)) add(p, p.last);
+      projectVisits(p, end).forEach((v) => add(p, v.date));
+    });
+    Object.keys(ph).forEach((n) => Object.keys(ph[n].days).forEach((d) => {
+      ph[n].days[d].sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
+      ph[n].days[d].forEach((x) => delete x.key);
+    }));
+    const wd = new Date(parseISO(start)).getUTCDay();
+    const gs = addDays(start, -((wd + 6) % 7));
+    const weeks = [];
+    for (let w = gs; w <= end; w = addDays(w, 7)) weeks.push([0, 1, 2, 3, 4, 5, 6].map((i) => addDays(w, i)));
+    return { start, end, weeks, pharmacies: ph };
+  }
+  // その日のマスに要る行数（患者名は2人で1行、＜施設＞は1つで1行）
+  function dayRows(lines) {
+    const np = (lines || []).filter((x) => !x.fac).length, nf = (lines || []).length - np;
+    return Math.ceil(np / 2) + nf;
+  }
+
+  // FAX用紙・施設残薬一覧・往診日程
+  function facName(f) { return String(f.name || '').trim() || String(f.gh || '').trim(); }
+  //   FAX用紙: FAX にチェックがあり、全体往診日（締切・FAX日）が決まる施設。
+  //   「から」= 作成日の翌々月1日、「まで」= 次回処方時の残薬（「から」の月の末日まで）
+  function faxSheets(facilities, patients, today, holidays) {
+    const from = addDays(monthEnd(addDays(monthEnd(today), 1)), 1);
+    const fromEnd = monthEnd(from);
+    const sheets = [], skipped = [];
+    (facilities || []).forEach((f) => {
+      if (!f.fax || !facName(f)) return;
+      const c = facilityCalc(f, patients, today, holidays);
+      if (!c.faxDay || !c.shime) { skipped.push(facName(f)); return; }
+      sheets.push({ atena: String(f.atena || '').trim() || facName(f), faxDay: c.faxDay, shime: c.shime, from,
+        to: c.zanNext ? (c.zanNext > fromEnd ? fromEnd : c.zanNext) : '' });
+    });
+    return { sheets, skipped };
+  }
+  //   施設残薬一覧: 残薬日がある施設（名前はグループホーム名）
+  function facilityZanList(facilities, patients, today, holidays) {
+    const rows = [];
+    let skipped = 0;
+    (facilities || []).forEach((f) => {
+      if (!facName(f)) return;
+      const c = facilityCalc(f, patients, today, holidays);
+      if (c.zan) rows.push({ name: String(f.gh || '').trim() || facName(f), zan: c.zan });
+      else skipped++;
+    });
+    return { rows, skipped };
+  }
+  //   往診日程: FAX にチェックがある施設
+  function visitSchedule(facilities, patients, today, holidays) {
+    return (facilities || []).filter((f) => f.fax && facName(f)).map((f) => {
+      const c = facilityCalc(f, patients, today, holidays);
+      return { name: String(f.atena || '').trim() || facName(f), tel: String(f.tel || '').trim(), faxNo: String(f.faxNo || '').trim(),
+        visit: c.visit, shime: c.shime, faxDay: c.faxDay, nextReg: c.nextReg };
+    });
+  }
+
   const api = {
     DAY, STATUSES, DAYS_CHOICES, YEAR_BUMP_DAYS,
     toISO, parseISO, isISO, addDays, diffDays, localToday, dateFromInput, weekday, fmtDate, fmtShort, excelDate, excelDateTime, posInt,
-    visitInterval, isActive, manualOf, effDays, prevActualDays, calc, flags, shiftManual, rollForward, recordToday, bumpYear,
+    autoInterval, visitInterval, isActive, manualOf, mdaysOf, effDays, prevActualDays, plan, calc, flags, shiftManual, rollForward, recordVisit, recordToday, applyBulk, bumpYear,
     majorityDate, prevWorkday, facilityKey, facilityCalc,
     normId, normName, isExcludedPatient, ghFromAddress, resolveGh, parseMasterRows, syncWithMaster, newPatient, masterCheck,
     searchNorm, matches, kanaKey, parseWorkbook, newFacility,
+    projectVisits, facilityIndex, visitsByDay, withNote, NO_PHARM, monthStart, monthEnd, calendarData, dayRows, faxSheets, facilityZanList, visitSchedule,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.ShohoLogic = api;
