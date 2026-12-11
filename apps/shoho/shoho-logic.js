@@ -168,6 +168,35 @@
   function logEntry(p, presc, dys, zanEnd, kind, nowStr) {
     return { at: nowStr, id: p.id, name: p.name || '', presc, days: dys, zanEnd: zanEnd || '', next: addDays(presc, dys), kind };
   }
+  // ---------- 累積処方日数 ----------
+  //   cumSince: 数え始めた日、cumDays: 累積の日数、cumEdited: 手入力した日。処方のたびに（処方履歴に記録するとき）その回の日数を足す
+  function cumStarted(p) { return isISO(p.cumSince); }
+  // 前回処方時点残薬が初めて入ったら数え始める（前回往診日の処方＝前回処方日数（実績）を含める）
+  function startCum(p, today) {
+    if (cumStarted(p) || !isISO(p.zanEnd)) return p;
+    return Object.assign({}, p, { cumSince: today, cumDays: isISO(p.last) && posInt(p.days) ? prevActualDays(p) : 0, cumEdited: '' });
+  }
+  // この機能を入れる前からいる患者・Excel から取り込んだ患者: 今日から 0日で数え始める
+  function startCumZero(p, today) {
+    if (cumStarted(p) || !isISO(p.zanEnd)) return p;
+    return Object.assign({}, p, { cumSince: today, cumDays: 0, cumEdited: '' });
+  }
+  function addCum(p, log, eff) {
+    if (!cumStarted(p)) return;
+    p.cumDays = (Number(p.cumDays) || 0) + eff;
+    log.cum = eff;
+  }
+  // 手入力（0 以上の整数）
+  function setCum(p, n, today) {
+    return Object.assign({}, p, { cumDays: n, cumSince: cumStarted(p) ? p.cumSince : today, cumEdited: today });
+  }
+  // 処方履歴を削除したときに累積から引く
+  function removeCum(p, log) {
+    const n = posInt(log && log.cum);
+    if (!n || !cumStarted(p)) return p;
+    return Object.assign({}, p, { cumDays: Math.max(0, (Number(p.cumDays) || 0) - n) });
+  }
+
   function cloneP(p0) {
     const p = Object.assign({}, p0, { manual: manualOf(p0), mdays: mdaysOf(p0) });
     delete p.spDays;
@@ -187,7 +216,8 @@
   function rollForward(p0, today, nowStr) {
     const logs = [];
     if (!String(p0.id || '').trim() || !isActive(p0)) return { patient: p0, logs };
-    const p = cloneP(p0);
+    const started = !cumStarted(p0) && isISO(p0.zanEnd);
+    const p = cloneP(startCum(p0, today));
     const days = posInt(p.days);
     // 初診：前回往診日が空欄で、次回往診日(手動)に初診日が入っている。初診日を過ぎたら前回往診日にする
     //   （前回処方時点残薬は初診時点の残薬なので、そのまま残す）
@@ -195,6 +225,7 @@
       const eff = effDays(p);
       const d = p.manual[0];
       logs.push(logEntry(p, d, eff, isISO(p.zanEnd) ? p.zanEnd : '', '初診', nowStr));
+      addCum(p, logs[logs.length - 1], eff);
       advance(p, d, eff, '');
     }
     if (isISO(p.last) && days) {
@@ -206,10 +237,11 @@
         // 前回処方の残薬最終日が、繰り上げ後は前々回の残薬最終日になる
         const zanEnd = isISO(p.zanEnd) ? addDays(p.zanEnd, prevActualDays(p)) : '';
         logs.push(logEntry(p, dNext, eff, zanEnd, '自動繰り上げ', nowStr));
+        addCum(p, logs[logs.length - 1], eff);
         advance(p, dNext, eff, zanEnd);
       }
     }
-    return logs.length ? { patient: p, logs } : { patient: p0, logs };
+    return logs.length || started ? { patient: p, logs } : { patient: p0, logs };
   }
 
   // 往診した日を記録（本日処方を記録・まとめて入力）。date に往診・処方したことにする
@@ -217,13 +249,14 @@
   function recordVisit(p0, date, nowStr, kind) {
     const days = posInt(p0.days);
     if (!days) return { error: '処方日数（基本）が入力されていません。' };
-    const p = cloneP(p0);
+    const p = cloneP(startCum(p0, isISO(String(nowStr || '').slice(0, 10)) ? String(nowStr).slice(0, 10) : date));
     const eff = effDays(p);
     const first = !isISO(p.last);
     if (!first && date <= p.last) return { error: '前回往診日（' + fmtDate(p.last) + '）より後の日付にしてください。' };
     let zanEnd = '';
     if (isISO(p.zanEnd)) zanEnd = first ? p.zanEnd : addDays(p.zanEnd, prevActualDays(p));
     const log = logEntry(p, date, eff, zanEnd, first ? '初診' : (kind || '手動記録'), nowStr);
+    addCum(p, log, eff);
     advance(p, date, eff, first ? '' : zanEnd);
     return { patient: p, log, next: isISO(p.manual[0]) ? p.manual[0] : addDays(date, visitInterval(p)) };
   }
@@ -237,6 +270,7 @@
     ['last', 'zanEnd'].forEach((k) => { if (v[k]) p[k] = v[k]; });
     ['days', 'interval'].forEach((k) => { if (v[k]) p[k] = v[k]; });
     if (v.status) p.status = v.status;
+    p = startCum(p, isISO(String(nowStr || '').slice(0, 10)) ? String(nowStr).slice(0, 10) : localToday());
     let log = null;
     if (v.visit) {
       const r = recordVisit(p, v.visit, nowStr, 'まとめて記録');
@@ -397,7 +431,7 @@
     return Object.assign({
       id: '', name: '', kana: '', gh: '', pharmacy: '',
       last: '', days: '', interval: '', zanEnd: '', manual: ['', '', ''], mdays: ['', '', ''],
-      status: '在籍', memo: '', actDays: '', note: '',
+      status: '在籍', memo: '', actDays: '', note: '', cumDays: '', cumSince: '', cumEdited: '',
     }, o || {});
   }
   // 照合（R列）: '' / 'missing'（マスタに無し）/ 'dup'（ID が重複）
@@ -771,6 +805,7 @@
     DAY, STATUSES, DAYS_CHOICES, YEAR_BUMP_DAYS,
     toISO, parseISO, isISO, addDays, diffDays, localToday, dateFromInput, weekday, fmtDate, fmtShort, excelDate, excelDateTime, posInt,
     autoInterval, visitInterval, isActive, manualOf, mdaysOf, effDays, prevActualDays, plan, calc, flags, shiftManual, rollForward, recordVisit, recordToday, applyBulk, bumpYear,
+    cumStarted, startCum, startCumZero, setCum, removeCum,
     majorityDate, prevWorkday, facilityKey, facilityCalc,
     normId, normName, isExcludedPatient, ghFromAddress, resolveGh, parseMasterRows, syncWithMaster, newPatient, masterCheck,
     searchNorm, matches, kanaKey, parseWorkbook, newFacility,

@@ -73,6 +73,7 @@
           <th data-sort="next">次回往診<br>予定日</th>
           <th data-sort="zan">現時点<br>残薬</th>
           <th>次回処方時の<br>残薬</th>
+          <th class="num" title="残薬を入れた日（または手入力した日）からの処方日数の合計">累積<br>処方日数</th>
           <th data-sort="status">状態</th>
           <th>備考<br><small>週間予定の付記</small></th>
           <th>照合</th>
@@ -257,6 +258,14 @@
           <tr><th>3回先</th><td><span class="date-in" data-id="e-m3"></span></td><td><span class="unit-in"><input id="e-d3" inputmode="numeric" autocomplete="off"><span>日</span></span></td><td class="pa" id="e-p3"></td><td class="pz" id="e-z3"></td></tr>
         </tbody>
       </table>
+    </fieldset>
+    <fieldset class="grp">
+      <legend>累積処方日数</legend>
+      <div class="cum-row">
+        <label class="f">累積<span class="unit-in"><input id="e-cum" inputmode="numeric" autocomplete="off"><span>日分</span></span></label>
+        <p class="hint" id="e-cum-info"></p>
+      </div>
+      <p class="hint">わかる場合は直接書き換えてください。書き換えると、その値に次の処方からの日数を足していきます（往診日が進んだとき・本日処方を記録・まとめて入力）。</p>
     </fieldset>
     <div class="form-grid">
       <label class="f">状態<select id="e-status"><option>在籍</option><option>休止</option><option>終了</option></select></label>

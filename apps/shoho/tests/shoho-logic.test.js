@@ -39,7 +39,7 @@ test('処方日を更新: 往診日を過ぎた分だけ繰り上げ、履歴に
   const p = P({ last: '2026-11-01', days: 14, zanEnd: '2026-10-25', spDays: 21 });
   const r = L.rollForward(p, '2026-12-10', '2026-12-10T09:00');
   assert.strictEqual(r.logs.length, 2);
-  assert.deepStrictEqual(r.logs[0], { at: '2026-12-10T09:00', id: 'T001', name: '試験 太郎', presc: '2026-11-15', days: 21, zanEnd: '2026-11-08', next: '2026-12-06', kind: '自動繰り上げ' });
+  assert.deepStrictEqual(r.logs[0], { at: '2026-12-10T09:00', id: 'T001', name: '試験 太郎', presc: '2026-11-15', days: 21, zanEnd: '2026-11-08', next: '2026-12-06', kind: '自動繰り上げ', cum: 21 });
   assert.deepStrictEqual([r.logs[1].presc, r.logs[1].days, r.logs[1].zanEnd], ['2026-11-29', 14, '2026-11-29']);
   assert.strictEqual(r.patient.last, '2026-11-29');
   assert.strictEqual(r.patient.zanEnd, '2026-11-29');
@@ -365,4 +365,54 @@ test('印刷: FAX用紙・施設残薬一覧・往診日程', () => {
   assert.strictEqual(v.length, 2);
   assert.strictEqual(v[0].visit, '2027-01-26');
   assert.strictEqual(v[1].visit, '');
+});
+
+// ---------- 累積処方日数 ----------
+test('累積処方日数: 残薬を初めて入れた日から数える（前回往診日の処方を含める）', () => {
+  // 前回往診日 12/1・28日分で登録し、12/12 に残薬を入力 → 28日から
+  const p = P({ last: '2026-12-01', days: 28, zanEnd: '2026-12-03' });
+  const s = L.startCum(p, '2026-12-12');
+  assert.deepStrictEqual([s.cumSince, s.cumDays], ['2026-12-12', 28]);
+  assert.strictEqual(L.startCum(s, '2027-01-01'), s, '一度始めたら変えない');
+  // 実績の日数があればそちら
+  assert.strictEqual(L.startCum(P({ last: '2026-12-01', days: 28, actDays: 35, zanEnd: '2026-12-03' }), '2026-12-12').cumDays, 35);
+  // 残薬が空欄ならまだ数えない
+  assert.strictEqual(L.cumStarted(L.startCum(P({ last: '2026-12-01', days: 28 }), '2026-12-12')), false);
+  // 前回往診日が無ければ 0日（初診の処方で足す）
+  assert.strictEqual(L.startCum(P({ days: 14, zanEnd: '2026-12-03' }), '2026-12-12').cumDays, 0);
+  // 以前からいる患者は 0日から
+  assert.deepStrictEqual([L.startCumZero(p, '2026-12-12').cumDays, L.startCumZero(P({ last: '2026-12-01', days: 28 }), '2026-12-12').cumSince], [0, '']);
+});
+
+test('累積処方日数: 繰り上げ・本日処方・まとめて入力・初診で足す', () => {
+  const base = P({ last: '2026-11-01', days: 14, zanEnd: '2026-11-01', cumSince: '2026-11-01', cumDays: 100, mdays: ['21', '', ''] });
+  const r = L.rollForward(base, '2026-12-10', 'x');
+  assert.deepStrictEqual(r.logs.map((l) => l.cum), [21, 14]);
+  assert.strictEqual(r.patient.cumDays, 135);
+  const t = L.recordToday(r.patient, '2026-12-10', '2026-12-10T09:00');
+  assert.strictEqual(t.patient.cumDays, 149);
+  assert.strictEqual(t.log.cum, 14);
+  const b = L.applyBulk(r.patient, { visit: '2026-12-08', days: '28' }, '2026-12-10T09:00');
+  assert.strictEqual(b.patient.cumDays, 163);
+  // まだ数えていない患者は足さない（残薬が空欄）
+  const n = L.rollForward(P({ last: '2026-11-01', days: 14 }), '2026-12-10', 'x');
+  assert.strictEqual(n.logs[0].cum, undefined);
+  assert.strictEqual(L.cumStarted(n.patient), false);
+  // 初診: 残薬あり・前回往診日なし → 0日から始めて初診の処方を足す
+  const f = L.rollForward(P({ days: 14, zanEnd: '2026-11-30', manual: ['2026-12-01', '', ''] }), '2026-12-10', '2026-12-10T09:00');
+  assert.strictEqual(f.logs[0].kind, '初診');
+  assert.deepStrictEqual([f.patient.cumSince, f.patient.cumDays], ['2026-12-10', 14]);
+  // 残薬を入れただけ（繰り上げなし）でも数え始める
+  const z = L.rollForward(P({ last: '2026-12-05', days: 14, zanEnd: '2026-12-05' }), '2026-12-10', 'x');
+  assert.deepStrictEqual([z.logs.length, z.patient.cumDays], [0, 14]);
+});
+
+test('累積処方日数: 手入力・履歴の削除で引く', () => {
+  const p = L.setCum(P({ last: '2026-12-01', days: 28 }), 300, '2026-12-12');
+  assert.deepStrictEqual([p.cumDays, p.cumSince, p.cumEdited], [300, '2026-12-12', '2026-12-12']);
+  const q = L.setCum(Object.assign({}, p, { cumSince: '2026-10-01' }), 0, '2026-12-13');
+  assert.deepStrictEqual([q.cumDays, q.cumSince], [0, '2026-10-01']);
+  assert.strictEqual(L.removeCum(p, { cum: 28 }).cumDays, 272);
+  assert.strictEqual(L.removeCum(Object.assign({}, p, { cumDays: 10 }), { cum: 28 }).cumDays, 0);
+  assert.strictEqual(L.removeCum(p, { days: 28 }), p, '累積に入っていない履歴は引かない');
 });
