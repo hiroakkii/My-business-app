@@ -56,7 +56,7 @@
         return '<td>' + inner + '</td>';
       }).join('');
       pages.push(page(box, 'p-week',
-        '<div class="pt">週間往診予定表　' + ymd(start) + ' ～ ' + md(end) + '　（計 ' + total + ' 名）</div>' +
+        '<div class="pt">週間処方予定表　' + ymd(start) + ' ～ ' + md(end) + '　（計 ' + total + ' 名）</div>' +
         '<table class="wk" style="--ln:' + LINE + 'mm"><thead><tr>' + head + '</tr></thead><tbody><tr>' + body + '</tr></tbody></table>' +
         footer(out, pg + 1, nPages)));
     }
@@ -102,12 +102,12 @@
           '<td class="c zan">' + (r.e.zanBefore ? mdw(r.e.zanBefore) : '') + '</td>' +
           '<td class="c">' + box4 + '</td><td class="c">' + box4 + '</td><td class="c">' + box4 + '</td>' +
           '<td><div class="fit">' + esc(r.e.memo) + '</div></td></tr>').join('')
-        : '<tr><td colspan="9" class="none">往診予定はありません</td></tr>';
+        : '<tr><td colspan="9" class="none">処方予定はありません</td></tr>';
       return page(box, 'p-detail',
-        '<div class="band">' + jp(c.d) + '（' + L.weekday(c.d) + '）　往診予定　' + c.n + ' 名' + (c.cont ? '（つづき）' : '') + '</div>' +
+        '<div class="band">' + jp(c.d) + '（' + L.weekday(c.d) + '）　処方予定　' + c.n + ' 名' + (c.cont ? '（つづき）' : '') + '</div>' +
         '<table class="dt" style="--row:' + ROW + 'mm;--frow:' + FROW + 'mm"><colgroup><col style="width:8mm"><col style="width:46mm"><col style="width:15mm"><col style="width:22mm"><col style="width:22mm">' +
         '<col style="width:11mm"><col style="width:11mm"><col style="width:12mm"><col></colgroup>' +
-        '<thead><tr><th>No</th><th>患者名</th><th>処方日数</th><th>前回往診日</th><th>残薬最終日</th><th>調剤</th><th>監査</th><th>お届け</th><th>備考</th></tr></thead>' +
+        '<thead><tr><th>No</th><th>患者名</th><th>処方日数</th><th>前回処方日</th><th>残薬最終日</th><th>調剤</th><th>監査</th><th>お届け</th><th>備考</th></tr></thead>' +
         '<tbody>' + body + '</tbody></table>' + footer(out, i + 1, chunks.length));
     });
     return { title: '詳細一覧', paper, margin, pages, info: ymd(start) + ' ～ ' + md(end) + '・計 ' + total + ' 名・' + pages.length + ' ページ' };
@@ -155,10 +155,10 @@
             lines.map((x) => '<div class="fit' + (x.fac ? ' fac' : '') + '">' + esc(x.text) + '</div>').join('') + '</div></div>';
         }).join('') + '</div>').join('');
       return page(box, 'p-cal',
-        '<div class="ct"><span class="cy">' + y + '年' + m + '月　往診予定</span><span class="cp fit">' + esc(ph) + '</span></div>' +
+        '<div class="ct"><span class="cy">' + y + '年' + m + '月　処方予定</span><span class="cp fit">' + esc(ph) + '</span></div>' +
         '<div class="cwd">' + ['月', '火', '水', '木', '金', '土', '日'].map((x, i) => '<div class="' + (i === 5 ? 'sat' : i === 6 ? 'sun' : '') + '">' + x + '</div>').join('') + '</div>' +
         '<div class="cg" style="--ln:' + lineH.toFixed(2) + 'mm">' + weeks + '</div>' +
-        '<div class="pf"><span>※ 施設の患者は＜施設名＞で表示　※ 先の日付は、手動の往診日か往診間隔から計算した見込み</span><span>出力日 ' + ymd(out) + '</span></div>');
+        '<div class="pf"><span>※ 施設の患者は＜施設名＞で表示　※ 先の日付は、手動の処方日か処方間隔から計算した見込み</span><span>出力日 ' + ymd(out) + '</span></div>');
     });
     return { title: '月間カレンダー', paper, margin, pages,
       info: y + '年' + m + '月・' + list.length + ' 薬局' + (skipped.length ? '（担当の患者がいないため作らなかった薬局: ' + skipped.join('、') + '）' : '') };

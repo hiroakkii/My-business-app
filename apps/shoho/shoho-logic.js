@@ -252,7 +252,7 @@
     const p = cloneP(startCum(p0, isISO(String(nowStr || '').slice(0, 10)) ? String(nowStr).slice(0, 10) : date));
     const eff = effDays(p);
     const first = !isISO(p.last);
-    if (!first && date <= p.last) return { error: '前回往診日（' + fmtDate(p.last) + '）より後の日付にしてください。' };
+    if (!first && date <= p.last) return { error: '前回処方日（' + fmtDate(p.last) + '）より後の日付にしてください。' };
     let zanEnd = '';
     if (isISO(p.zanEnd)) zanEnd = first ? p.zanEnd : addDays(p.zanEnd, prevActualDays(p));
     const log = logEntry(p, date, eff, zanEnd, first ? '初診' : (kind || '手動記録'), nowStr);

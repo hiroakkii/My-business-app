@@ -280,25 +280,23 @@
     return h;
   }
   function renderShoho(p, g) {
-    if (!g.shoho.length) return section('shoho', '処方・往診予定（処方管理）', none(), { empty: true });
+    if (!g.shoho.length) return section('shoho', '処方予定（処方管理）', none(), { empty: true });
     const S = window.ShohoLogic, x = g.shoho[0].x, c = S.calc(x), f = S.flags(x, S.localToday());
     const d = (iso, bad) => (iso ? '<b' + (bad ? ' class="warn"' : '') + '>' + esc(S.fmtDate(iso)) + '</b>' : '－');
     const man = S.manualOf(x).map((v, i) => (v ? ['次回', '次々回', '3回先'][i] + ' ' + esc(S.fmtDate(v)) : '')).filter(Boolean);
-    const logs = g.shohoLog.map((o) => o.x).sort((a, b) => String(b.presc || '').localeCompare(String(a.presc || ''))).slice(0, 3);
     const body =
       '<p class="sub">状態 <b>' + esc(x.status || '在籍') + '</b>　' + esc(x.gh || '個人宅') + (x.pharmacy ? '　担当薬局 ' + esc(x.pharmacy) : '') + '</p>' +
       '<table class="list"><tbody>' +
-      '<tr><th>前回往診日</th><td>' + d(x.last) + '</td><th>処方日数</th><td>' + (x.days ? esc(x.days) + '日' + (c.interval ? '（' + c.interval + '日ごと' + (c.intervalManual ? '・手入力' : '') + '）' : '') : '－') +
+      '<tr><th>前回処方日</th><td>' + d(x.last) + '</td><th>処方日数（処方間隔）</th><td>' + (x.days ? esc(x.days) + '日' + (c.interval ? '（' + c.interval + '日ごと' + (c.intervalManual ? '・手入力' : '') + '）' : '') : '－') +
         S.mdaysOf(x).map((v, i) => (v ? '　<small>' + ['次回', '次々回', '3回先'][i] + 'は ' + esc(v) + '日分</small>' : '')).join('') + '</td></tr>' +
-      '<tr><th>次回往診予定日</th><td>' + d(c.next, f.overdue) + (man.length ? '<br><small>手動: ' + man.join('、') + '</small>' : '') + '</td>' +
+      '<tr><th>次回処方予定日</th><td>' + d(c.next, f.overdue) + (man.length ? '<br><small>手動: ' + man.join('、') + '</small>' : '') + '</td>' +
         '<th>現時点の残薬</th><td>' + d(c.zanNow, f.zanPast) + (f.zanSoon ? ' <span class="warn">3日以内</span>' : '') + '<br><small>次回処方時の残薬 ' + (c.zanNext ? esc(S.fmtDate(c.zanNext)) : '－') + '</small></td></tr>' +
       (S.cumStarted && S.cumStarted(x) ? '<tr><th>累積処方日数</th><td colspan="3"><b>' + esc(x.cumDays) + '日分</b>　<small>' +
         (x.cumEdited ? esc(S.fmtDate(x.cumEdited)) + ' に手入力した値から' : esc(S.fmtDate(x.cumSince)) + ' から') + '</small></td></tr>' : '') +
       '</tbody></table>' +
       (x.memo || x.note ? '<p class="sub">' + esc([x.memo, x.note ? '付記: ' + x.note : ''].filter(Boolean).join('　')) + '</p>' : '') +
-      (logs.length ? '<p class="sub">最近の処方: ' + logs.map((l) => esc(S.fmtDate(l.presc) + ' ' + l.days + '日分（' + l.kind + '）')).join('、') + '</p>' : '') +
       rxHtml(S, x);
-    return section('shoho', '処方・往診予定（処方管理）', body);
+    return section('shoho', '処方予定（処方管理）', body);
   }
 
   function renderVaccine(p, g) {
