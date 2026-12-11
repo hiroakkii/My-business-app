@@ -270,8 +270,8 @@
     const body =
       '<p class="sub">状態 <b>' + esc(x.status || '在籍') + '</b>　' + esc(x.gh || '個人宅') + (x.pharmacy ? '　担当薬局 ' + esc(x.pharmacy) : '') + '</p>' +
       '<table class="list"><tbody>' +
-      '<tr><th>前回往診日</th><td>' + d(x.last) + '</td><th>処方日数</th><td>' + (x.days ? esc(x.days) + '日' + (c.interval ? '（' + c.interval + '日ごと）' : '') : '－') +
-        (x.spDays ? '　<small>次回は残薬調整 ' + esc(x.spDays) + '日</small>' : '') + '</td></tr>' +
+      '<tr><th>前回往診日</th><td>' + d(x.last) + '</td><th>処方日数</th><td>' + (x.days ? esc(x.days) + '日' + (c.interval ? '（' + c.interval + '日ごと' + (c.intervalManual ? '・手入力' : '') + '）' : '') : '－') +
+        S.mdaysOf(x).map((v, i) => (v ? '　<small>' + ['次回', '次々回', '3回先'][i] + 'は ' + esc(v) + '日分</small>' : '')).join('') + '</td></tr>' +
       '<tr><th>次回往診予定日</th><td>' + d(c.next, f.overdue) + (man.length ? '<br><small>手動: ' + man.join('、') + '</small>' : '') + '</td>' +
         '<th>現時点の残薬</th><td>' + d(c.zanNow, f.zanPast) + (f.zanSoon ? ' <span class="warn">3日以内</span>' : '') + '<br><small>次回処方時の残薬 ' + (c.zanNext ? esc(S.fmtDate(c.zanNext)) : '－') + '</small></td></tr>' +
       '</tbody></table>' +

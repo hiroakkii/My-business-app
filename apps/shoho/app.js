@@ -27,7 +27,7 @@
     d = d && typeof d === 'object' ? d : {};
     return {
       version: 1,
-      patients: Array.isArray(d.patients) ? d.patients.map((p) => L.newPatient(Object.assign({}, p, { manual: L.manualOf(p) }))) : [],
+      patients: Array.isArray(d.patients) ? d.patients.map(normPatient) : [],
       log: Array.isArray(d.log) ? d.log : [],
       facilities: Array.isArray(d.facilities) ? d.facilities.map(L.newFacility) : [],
       holidays: Array.isArray(d.holidays) ? d.holidays : [],
@@ -37,6 +37,12 @@
       sender: Object.assign({ name: '', tel: '', fax: '' }, d.sender || {}),
       importedFrom: d.importedFrom || null,
     };
+  }
+  // 以前の形式（次回処方日数（残薬調整）spDays）は「次回だけの日数」mdays[0] に移す
+  function normPatient(p) {
+    const q = L.newPatient(Object.assign({}, p, { manual: L.manualOf(p), mdays: L.mdaysOf(p) }));
+    delete q.spDays;
+    return q;
   }
   function loadMaster() {
     let m = null;
@@ -171,7 +177,7 @@
         if (fl === 'overdue' && !f.overdue) return false;
         if (fl === 'zan' && !(f.zanPast || f.zanSoon)) return false;
         if (fl === 'need' && !f.needBasic) return false;
-        if (fl === 'check' && !(f.manualOrder || f.manualAfterZan)) return false;
+        if (fl === 'check' && !(f.manualOrder || f.short.some(Boolean))) return false;
         if (fl === 'master' && !f.master) return false;
       }
       return true;
@@ -204,18 +210,19 @@
     const list = sortList(filtered());
     $$('#list th[data-sort]').forEach((th) => { th.classList.toggle('sorted', th.dataset.sort === sortKey); th.classList.toggle('desc', th.dataset.sort === sortKey && sortDesc); });
     const rows = list.map((p) => {
-      const c = L.calc(p), f = L.flags(p, t, L.masterCheck(p, mids, cnt)), m = L.manualOf(p);
-      const man = m.filter(Boolean).map((d, i) => ['次回', '次々回', '3回先'][m.indexOf(d)] + ' ' + DS(d)).join('<br>');
+      const c = L.calc(p), f = L.flags(p, t, L.masterCheck(p, mids, cnt)), pl = L.plan(p);
+      const man = pl.map((r, k) => (r.manual || r.special ? VISIT[k] + ' ' + (r.manual ? DS(r.date) : '') + (r.special ? ' ' + r.days + '日分' : '') : '')).filter(Boolean).join('<br>');
+      const shortAny = f.short.some(Boolean);
       const tag = f.master === 'missing' ? '<span class="tag">マスタに無し</span>' : f.master === 'dup' ? '<span class="tag dup">IDが重複</span>' : '';
       return '<tr data-id="' + esc(p.id) + '" class="' + (f.ended ? 'ended' : '') + '">' +
         '<td>' + esc(p.id) + '</td>' +
         '<td>' + esc(p.name) + '<small>' + esc(p.kana) + '</small></td>' +
         '<td class="wrap">' + esc(p.gh || '') + '<small>' + esc(p.pharmacy || '') + '</small></td>' +
         '<td class="d' + (f.needBasic && !p.last ? ' need' : '') + '">' + DS(p.last) + '</td>' +
-        '<td class="num' + (f.needBasic && !L.posInt(p.days) ? ' need' : '') + '">' + esc(p.days) + '<small>' + (c.interval ? c.interval + '日ごと' : '') + '</small></td>' +
-        '<td class="num' + (f.adjusted ? ' adj' : '') + '">' + esc(p.actDays) + '<small>' + (f.adjusted ? '調整 ' + esc(p.spDays) : '') + '</small></td>' +
+        '<td class="num' + (f.needBasic && !L.posInt(p.days) ? ' need' : '') + '">' + esc(p.days) + '<small>' + (c.interval ? c.interval + '日ごと' + (c.intervalManual ? '（手入力）' : '') : '') + '</small></td>' +
+        '<td class="num' + (f.special ? ' adj' : '') + '">' + esc(p.actDays) + '<small>' + pl.map((r, k) => (r.special ? VISIT[k] + ' ' + r.days : '')).filter(Boolean).join('・') + '</small></td>' +
         '<td class="d' + (f.adjusted ? ' adj' : '') + '">' + DS(p.zanEnd) + '</td>' +
-        '<td class="d' + (f.manualOrder || f.manualAfterZan ? ' red' : '') + '"' + (f.manualAfterZan ? ' title="次回往診日（手動）が現時点残薬より後です"' : f.manualOrder ? ' title="手動の往診日の順番を確認してください"' : '') + '>' + man + '</td>' +
+        '<td class="d' + (f.manualOrder || shortAny ? ' red' : '') + '"' + (shortAny ? ' title="' + VISIT[f.short.indexOf(true)] + 'の往診日より前に残薬が切れます"' : f.manualOrder ? ' title="手動の往診日の順番を確認してください"' : '') + '>' + man + (shortAny && !man ? VISIT[f.short.indexOf(true)] + ' 残薬不足' : '') + '</td>' +
         '<td class="d auto' + (f.overdue ? ' red' : '') + '">' + DS(c.next) + '</td>' +
         '<td class="d auto' + (f.zanPast ? ' red' : f.zanSoon ? ' soon' : '') + '">' + DS(c.zanNow) + '</td>' +
         '<td class="d auto">' + DS(c.zanNext) + '</td>' +
@@ -251,6 +258,7 @@
     if (tr) openEdit(tr.dataset.id);
   });
 
+  const VISIT = ['次回', '次々回', '3回先'];
   // ---------- 患者の入力 ----------
   let editId = null;
   function findPatient(id) { return db.patients.find((p) => p.id === id); }
@@ -264,7 +272,9 @@
     const m = L.manualOf(p);
     setDate($('#e-last'), p.last); setDate($('#e-zanend'), p.zanEnd);
     setDate($('#e-m1'), m[0]); setDate($('#e-m2'), m[1]); setDate($('#e-m3'), m[2]);
-    $('#e-days').value = p.days; $('#e-spdays').value = p.spDays; $('#e-actdays').value = p.actDays;
+    $('#e-days').value = p.days; $('#e-interval').value = p.interval || ''; $('#e-actdays').value = p.actDays;
+    const md = L.mdaysOf(p);
+    $('#e-d1').value = md[0]; $('#e-d2').value = md[1]; $('#e-d3').value = md[2];
     const st = $('#e-status');
     if (![...st.options].some((o) => o.value === (p.status || '在籍'))) st.insertAdjacentHTML('beforeend', '<option>' + esc(p.status) + '</option>');
     st.value = p.status || '在籍';
@@ -291,11 +301,12 @@
     };
     try {
       v.days = num('#e-days', '前回処方日数（基本）');
-      v.spDays = num('#e-spdays', '次回処方日数（残薬調整）');
+      v.interval = num('#e-interval', '往診間隔');
+      v.mdays = [num('#e-d1', '次回の処方日数'), num('#e-d2', '次々回の処方日数'), num('#e-d3', '3回先の処方日数')];
       v.actDays = num('#e-actdays', '前回処方日数（実績）');
     } catch (e) { return { error: e.message }; }
     return {
-      last: v.last, zanEnd: v.zanEnd, manual: [v.m1, v.m2, v.m3], days: v.days, spDays: v.spDays, actDays: v.actDays,
+      last: v.last, zanEnd: v.zanEnd, manual: [v.m1, v.m2, v.m3], days: v.days, interval: v.interval, mdays: v.mdays, actDays: v.actDays,
       status: $('#e-status').value, pharmacy: $('#e-pharm').value.trim(), memo: $('#e-memo').value.trim(), note: $('#e-note').value.trim(),
     };
   }
@@ -305,15 +316,26 @@
     const box = $('#e-calc');
     if (v.error) { box.innerHTML = '<div class="calc-warn">' + esc(v.error) + '</div>'; return; }
     const q = Object.assign({}, p, v);
-    const c = L.calc(q), f = L.flags(q, today());
+    delete q.spDays;
+    const c = L.calc(q), f = L.flags(q, today()), pl = L.plan(q);
+    $('#e-interval').placeholder = '空欄なら自動' + (L.autoInterval(v.days) ? '（' + L.autoInterval(v.days) + '日）' : '');
+    pl.forEach((r, k) => {
+      const pa = $('#e-p' + (k + 1)), pz = $('#e-z' + (k + 1));
+      pa.innerHTML = r.date ? esc(D(r.date)) + (r.manual ? '<small>手動</small>' : '') : '－';
+      pa.classList.toggle('short', r.short);
+      pa.title = r.short ? 'この往診日より前に残薬が切れます（' + D(r.zanBefore) + 'まで）' : '';
+      pz.innerHTML = r.zanAfter ? esc(D(r.zanAfter)) + '<small>' + r.days + '日分' + (r.special ? '（その回だけ）' : '') + '</small>' : '－';
+    });
     const cell = (lbl, val, cls) => '<div><span class="lbl">' + lbl + '</span><b class="' + (cls || '') + '">' + (val || '－') + '</b></div>';
-    box.innerHTML = cell('往診間隔', c.interval ? c.interval + '日' : '') +
+    const shortK = pl.findIndex((r) => r.short);
+    box.innerHTML = cell('往診間隔', c.interval ? c.interval + '日' + (c.intervalManual ? '（手入力）' : '') : '') +
       cell('次回往診予定日', D(c.next), f.overdue ? 'red' : '') +
       cell('現時点残薬', D(c.zanNow), f.zanPast ? 'red' : '') +
       cell('次回処方時の残薬', D(c.zanNext)) +
+      (shortK >= 0 && f.short[shortK] !== undefined && L.isActive(q) ? '<div class="calc-warn">' + VISIT[shortK] + 'の往診日（' + esc(D(pl[shortK].date)) + '）より前に残薬が切れます（' + esc(D(pl[shortK].zanBefore)) + 'まで）。往診日か処方日数を確認してください。</div>' : '') +
       (f.needBasic ? '<div class="calc-warn">前回往診日と前回処方日数（基本）を入れると計算できます。</div>' : '') +
       (f.manualOrder ? '<div class="calc-warn">手動の往診日の順番を確認してください（次々回・3回先は前の回より後の日付にします）。</div>' : '') +
-      (f.manualAfterZan ? '<div class="calc-warn">次回往診日（手動）が現時点残薬より後です。残薬が足りるか確認してください。</div>' : '');
+'';
   }
   $('#edit-form').addEventListener('input', renderCalc);
   $('#edit-form').addEventListener('change', (e) => {
@@ -378,6 +400,131 @@
     $('#edit').close();
     $('#log-q').value = p.id;
     $('#tabs button[data-tab="log"]').click();
+  });
+
+  // ---------- まとめて入力（施設などの複数の患者に同じ内容を入れる） ----------
+  let bulkSel = new Set();
+  function bulkGroups() {
+    const g = [];
+    const seen = new Set();
+    const add = (gh) => { const k = L.facilityKey(gh); if (gh && !seen.has(k)) { seen.add(k); g.push(gh); } };
+    db.facilities.forEach((f) => add(f.gh));
+    db.patients.forEach((p) => add(p.gh));
+    return g.filter((gh) => db.patients.some((p) => L.isActive(p) && L.facilityKey(p.gh) === L.facilityKey(gh)));
+  }
+  function bulkTargets() {
+    const v = $('#b-target').value;
+    let list;
+    if (v === '__shown') list = filtered();
+    else if (v === '__home') list = db.patients.filter((p) => !p.gh);
+    else list = db.patients.filter((p) => L.facilityKey(p.gh) === L.facilityKey(v));
+    return list.filter(L.isActive).sort((a, b) => L.kanaKey(a).localeCompare(L.kanaKey(b), 'ja'));
+  }
+  function renderBulkPeople() {
+    const list = bulkTargets();
+    bulkSel = new Set(list.map((p) => p.id));
+    $('#b-people').innerHTML = list.map((p) => '<label><input type="checkbox" data-bid="' + esc(p.id) + '" checked>' + esc(p.name) + '</label>').join('') ||
+      '<span class="empty">在籍の患者がいません</span>';
+    renderBulkPreview();
+  }
+  $('#btn-bulk').addEventListener('click', () => {
+    const groups = bulkGroups();
+    const cur = $('#f-gh').value;
+    $('#b-target').innerHTML = groups.map((g) => '<option value="' + esc(g) + '">' + esc(g) + '</option>').join('') +
+      '<option value="__home">個人宅（施設なし）</option><option value="__shown">いま一覧に表示している患者</option>';
+    $('#bulk-form').reset();
+    $('#b-target').value = cur && groups.includes(cur) ? cur : (cur === '__home' ? '__home' : (groups[0] || '__shown'));
+    $$('#bulk .date-text').forEach((el) => setDate(el, ''));
+    renderBulkPeople();
+    $('#bulk').showModal();
+  });
+  $('#b-target').addEventListener('change', renderBulkPeople);
+  $('#b-people').addEventListener('change', (e) => {
+    const c = e.target.closest('input[data-bid]');
+    if (!c) return;
+    if (c.checked) bulkSel.add(c.dataset.bid); else bulkSel.delete(c.dataset.bid);
+    renderBulkPreview();
+  });
+  $('#b-all').addEventListener('click', () => { $$('#b-people input[data-bid]').forEach((c) => { c.checked = true; bulkSel.add(c.dataset.bid); }); renderBulkPreview(); });
+  $('#b-none').addEventListener('click', () => { $$('#b-people input[data-bid]').forEach((c) => { c.checked = false; }); bulkSel.clear(); renderBulkPreview(); });
+  // 入れた項目（{ error } か { v, labels }）
+  function bulkValues() {
+    const v = {}, labels = [];
+    const dates = { visit: ['#b-visit', '往診した日'], last: ['#b-last', '前回往診日'], zanEnd: ['#b-zanend', '前回処方時点 残薬'], m1: ['#b-m1', '次回の往診日（手動）'] };
+    for (const k of Object.keys(dates)) {
+      const d = getDate($(dates[k][0]));
+      if (d === null) return { error: '「' + dates[k][1] + '」の日付が読み取れません。年/月/日 の形で入れてください。' };
+      if (d) { v[k] = d; labels.push(dates[k][1]); }
+    }
+    const nums = { days: ['#b-days', '前回処方日数（基本）'], interval: ['#b-interval', '往診間隔'], d1: ['#b-d1', '次回の処方日数'] };
+    for (const k of Object.keys(nums)) {
+      const t = $(nums[k][0]).value.normalize('NFKC').trim();
+      if (!t) continue;
+      const n = L.posInt(t);
+      if (!n || String(n) !== t.replace(/^0+/, '')) return { error: '「' + nums[k][1] + '」は日数（数字）で入れてください。' };
+      v[k] = n; labels.push(nums[k][1]);
+    }
+    if ($('#b-status').value) { v.status = $('#b-status').value; labels.push('状態'); }
+    if (v.visit && v.visit > today()) return { error: '「往診した日」は今日までの日付にしてください（これからの往診は「次回の往診日（手動）」に入れます）。' };
+    if (v.visit && v.last) return { error: '「往診した日を記録する」と「前回往診日」は同時に入れられません。どちらか一方にしてください。' };
+    return { v, labels };
+  }
+  function renderBulkPreview() {
+    const box = $('#b-preview'), ok = $('#b-ok');
+    $('#b-count').textContent = bulkSel.size + '名を選んでいます';
+    const r = bulkValues();
+    ok.disabled = true;
+    ok.textContent = '入力する';
+    if (r.error) { box.innerHTML = '<p class="err">' + esc(r.error) + '</p>'; return; }
+    if (!r.labels.length) { box.innerHTML = '<p class="hint">入れる項目を入力すると、変更前と変更後を表示します。</p>'; return; }
+    const list = db.patients.filter((p) => bulkSel.has(p.id));
+    if (!list.length) { box.innerHTML = '<p class="hint">患者を選んでください。</p>'; return; }
+    const ns = nowStr();
+    let errs = 0;
+    const ch = (a, b) => (a === b ? DS(b) || '－' : (DS(a) || '－') + ' → <span class="chg">' + (DS(b) || '－') + '</span>');
+    const rows = list.map((p) => {
+      const res = L.applyBulk(p, r.v, ns);
+      if (res.error) { errs++; return '<tr><td>' + esc(p.name) + '</td><td colspan="4" class="err">' + esc(res.error) + '</td></tr>'; }
+      const a = L.calc(p), b = L.calc(res.patient);
+      return '<tr><td>' + esc(p.name) + '</td><td>' + ch(p.last, res.patient.last) + '</td><td>' + ch(a.next, b.next) + '</td><td>' + ch(a.zanNow, b.zanNow) + '</td><td>' + ch(a.zanNext, b.zanNext) + '</td></tr>';
+    });
+    box.innerHTML = '<p>入れる項目: ' + esc(r.labels.join('・')) + '</p>' +
+      '<table class="list"><thead><tr><th>名前</th><th>前回往診日</th><th>次回往診予定日</th><th>現時点残薬</th><th>次回処方時の残薬</th></tr></thead><tbody>' + rows.join('') + '</tbody></table>' +
+      (errs ? '<p class="err">入力できない患者が ' + errs + ' 名います。チェックを外すか、内容を直してください。</p>' : '');
+    ok.disabled = !!errs;
+    ok.textContent = list.length + '名に入力する';
+  }
+  $('#bulk-form').addEventListener('input', renderBulkPreview);
+  $('#bulk-form').addEventListener('change', (e) => {
+    if (e.target.id === 'b-m1') {
+      const d = getDate(e.target);
+      if (d) { const b = L.bumpYear(d, today()); if (b !== d) setDate(e.target, b); }
+    }
+    renderBulkPreview();
+  });
+  $('#b-cancel').addEventListener('click', () => $('#bulk').close());
+  $('#bulk-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const r = bulkValues();
+    if (r.error || !r.labels.length) return;
+    const ids = db.patients.filter((p) => bulkSel.has(p.id)).map((p) => p.id);
+    if (!ids.length) return;
+    if (!confirm(ids.length + '名に「' + r.labels.join('・') + '」を入力します。よろしいですか?')) return;
+    const ns = nowStr();
+    let done = 0;
+    db.patients = db.patients.map((p) => {
+      if (!bulkSel.has(p.id)) return p;
+      const res = L.applyBulk(p, r.v, ns);
+      if (res.error) return p;
+      if (res.log) db.log.push(res.log);
+      done++;
+      return res.patient;
+    });
+    save();
+    $('#bulk').close();
+    const n = rollAll(false);   // 入れた日付によっては、すぐ繰り上げの対象になる（そのときはその旨を表示）
+    if (!n) showNotice(done + '名に入力しました。', false);
+    renderAll();
   });
 
   // ---------- 患者の追加 ----------

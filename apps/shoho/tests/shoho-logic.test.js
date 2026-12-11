@@ -17,7 +17,7 @@ test('往診間隔: 14→14、28・30→28、それ以外はその日数', () =>
 
 test('次回往診予定日・現時点残薬・次回処方時の残薬（処方管理シートの式）', () => {
   let c = L.calc(P({ last: '2026-12-01', days: 28, zanEnd: '2026-11-20' }));
-  assert.deepStrictEqual(c, { interval: 28, next: '2026-12-29', zanNow: '2026-12-18', zanNext: '2027-01-15' });
+  assert.deepStrictEqual(c, { interval: 28, intervalManual: false, next: '2026-12-29', zanNow: '2026-12-18', zanNext: '2027-01-15' });
   // 実績の日数と残薬調整の日数を使う
   c = L.calc(P({ last: '2026-12-01', days: 28, zanEnd: '2026-11-20', actDays: 21, spDays: 35 }));
   assert.strictEqual(c.zanNow, '2026-12-11');
@@ -32,7 +32,7 @@ test('次回往診予定日・現時点残薬・次回処方時の残薬（処�
   assert.strictEqual(c.zanNow, '2026-12-08');
   assert.strictEqual(c.zanNext, '2027-01-05');
   // 処方日数が無ければ計算しない
-  assert.deepStrictEqual(L.calc(P({ last: '2026-12-01', zanEnd: '2026-11-20' })), { interval: null, next: '', zanNow: '', zanNext: '' });
+  assert.deepStrictEqual(L.calc(P({ last: '2026-12-01', zanEnd: '2026-11-20' })), { interval: null, intervalManual: false, next: '', zanNow: '', zanNext: '' });
 });
 
 test('処方日を更新: 往診日を過ぎた分だけ繰り上げ、履歴に残す', () => {
@@ -44,7 +44,7 @@ test('処方日を更新: 往診日を過ぎた分だけ繰り上げ、履歴に
   assert.strictEqual(r.patient.last, '2026-11-29');
   assert.strictEqual(r.patient.zanEnd, '2026-11-29');
   assert.strictEqual(r.patient.actDays, 14);
-  assert.strictEqual(r.patient.spDays, '');
+  assert.deepStrictEqual(r.patient.mdays, ['', '', '']);
   assert.strictEqual(L.calc(r.patient).next, '2026-12-13');
   assert.strictEqual(p.last, '2026-11-01', '元のデータは書き換えない');
   // 今日が次回往診日ならまだ繰り上げない
@@ -59,7 +59,7 @@ test('手動の往診日は 次回←次々回←3回先 の順に送られる',
   assert.deepStrictEqual(r.logs.map((l) => l.presc), ['2026-11-20', '2026-12-04']);
   assert.strictEqual(r.patient.last, '2026-12-04');
   assert.deepStrictEqual(r.patient.manual, ['2026-12-20', '', '']);
-  assert.deepStrictEqual(L.shiftManual(['2026-12-01', '', '2026-12-30']), ['', '', '']);
+  assert.deepStrictEqual(L.shiftManual(['2026-12-01', '', '2026-12-30']), ['', '2026-12-30', '']);
 });
 
 test('初診: 前回往診日が空欄で次回往診日（手動）を過ぎたら、その日を前回往診日にする', () => {
@@ -194,7 +194,7 @@ test('Excel（処方管理台帳）の読み込み', () => {
   assert.strictEqual(r.patients[1].id, '1002');
   assert.deepStrictEqual(r.patients[1].manual, ['2026-12-16', '2026-12-30', '']);
   assert.strictEqual(r.patients[1].status, '休止');
-  assert.strictEqual(r.patients[1].spDays, 21);
+  assert.deepStrictEqual(r.patients[1].mdays, [21, '', '']);
   assert.deepStrictEqual(r.mismatch, [], 'Excel の計算と同じ');
   assert.strictEqual(r.master.list[0].pharmacy, 'テスト薬局');
   assert.deepStrictEqual(r.facilities, [L.newFacility({ gh: 'テストホーム', abbr: 'テスト', name: 'テスト', fax: true, atena: 'テストホーム 御中', tel: '000-0000', faxNo: '000-0001', visitManual: '2026-12-22' })]);
@@ -204,8 +204,70 @@ test('Excel（処方管理台帳）の読み込み', () => {
   assert.deepStrictEqual(r.addrRules, [{ text: 'テストの家', gh: 'テストの家ホーム' }]);
   assert.deepStrictEqual(r.pharmacies, ['テスト薬局']);
   assert.deepStrictEqual(r.log, [{ at: '2026-12-01T12:00', id: 'T001', name: '試験 太郎', presc: '2026-12-01', days: 28, zanEnd: '2026-11-20', next: '2026-12-29', kind: '自動繰り上げ' }]);
+  // 往診間隔を手で入れていた行（60日処方・56日ごと）
+  mgr.push(['T003', '見本 一郎', '', '', serial('2026-11-10'), 60, 56, '', '', '', '', '', serial('2027-01-05'), '', '', '在籍', '', '', '', 0, 0, 0, '']);
+  const r2 = L.parseWorkbook(sheets, '2026-12-10');
+  assert.strictEqual(r2.patients[2].interval, 56);
+  assert.strictEqual(r2.patients[0].interval, '');
+  assert.deepStrictEqual(r2.mismatch, []);
+  mgr.pop();
   // 計算が違う行は知らせる
   mgr[3][12] = serial('2026-12-30');
   assert.strictEqual(L.parseWorkbook(sheets, '2026-12-10').mismatch.length, 1);
   assert.ok(L.parseWorkbook({}, '2026-12-10').error);
+});
+
+test('往診間隔の手入力（表示も繰り上げも同じ間隔）', () => {
+  const p = P({ last: '2026-11-10', days: 60, interval: 56, zanEnd: '2026-11-09' });
+  assert.strictEqual(L.calc(P({ last: '2026-11-10', days: 60 })).next, '2027-01-09');
+  const c = L.calc(p);
+  assert.strictEqual(c.next, '2027-01-05');
+  assert.strictEqual(c.intervalManual, true);
+  const r = L.rollForward(P({ last: '2026-10-01', days: 60, interval: 56 }), '2026-12-10', 'x');
+  assert.deepStrictEqual(r.logs.map((l) => l.presc), ['2026-11-26']);
+  assert.strictEqual(L.calc(r.patient).next, '2027-01-21');
+});
+
+test('その回だけの日数（次回・次々回・3回先）と残薬の見通し', () => {
+  const p = P({ last: '2026-12-10', days: 28, zanEnd: '2026-12-17', actDays: 28, mdays: ['', 42, ''], manual: ['', '', '2027-03-18'] });
+  const r = L.plan(p);
+  assert.deepStrictEqual(r.map((x) => [x.date, x.days, x.zanBefore, x.zanAfter, x.short]), [
+    ['2027-01-07', 28, '2027-01-14', '2027-02-11', false],
+    ['2027-02-04', 42, '2027-02-11', '2027-03-25', false],   // 往診日はずらさない
+    ['2027-03-18', 28, '2027-03-25', '2027-04-22', false],
+  ]);
+  // 残薬が往診日より前に切れる回
+  const q = P({ last: '2026-12-10', days: 28, zanEnd: '2026-12-10', actDays: 28, mdays: [14, '', ''] });
+  assert.deepStrictEqual(L.plan(q).map((x) => x.short), [false, true, true]);
+  assert.deepStrictEqual(L.flags(q, '2026-12-11').short, [false, true, true]);
+  // 繰り上げで次々回の日数が次回へ
+  const s = L.rollForward(p, '2027-01-08', 'x');
+  assert.strictEqual(s.logs[0].days, 28);
+  assert.deepStrictEqual(s.patient.mdays, [42, '', '']);
+  assert.deepStrictEqual(s.patient.manual, ['', '2027-03-18', '']);
+  const s2 = L.rollForward(s.patient, '2027-02-05', 'x');
+  assert.strictEqual(s2.logs[0].days, 42);
+  assert.strictEqual(s2.patient.actDays, 42);
+  // 以前の形式（spDays）も次回の日数として読む
+  assert.deepStrictEqual(L.mdaysOf({ spDays: 21 }), [21, '', '']);
+});
+
+test('往診した日を記録・まとめて入力', () => {
+  const p = P({ last: '2026-11-26', days: 14, zanEnd: '2026-11-20' });
+  const r = L.recordVisit(p, '2026-12-08', 'x', 'まとめて記録');
+  assert.strictEqual(r.log.kind, 'まとめて記録');
+  assert.strictEqual(r.patient.last, '2026-12-08');
+  assert.strictEqual(r.next, '2026-12-22');
+  assert.ok(L.recordVisit(p, '2026-11-26', 'x').error);
+  let b = L.applyBulk(p, { days: 28, visit: '2026-12-08', m1: '2027-01-04', d1: 35 }, 'x');
+  assert.strictEqual(b.log.days, 28);
+  assert.strictEqual(b.patient.days, 28);
+  assert.deepStrictEqual(b.patient.manual, ['2027-01-04', '', '']);
+  assert.deepStrictEqual(b.patient.mdays, [35, '', '']);
+  assert.strictEqual(L.calc(b.patient).next, '2027-01-04');
+  b = L.applyBulk(p, { status: '休止', zanEnd: '2026-11-22' }, 'x');
+  assert.strictEqual(b.log, null);
+  assert.strictEqual(b.patient.status, '休止');
+  assert.strictEqual(b.patient.last, '2026-11-26');
+  assert.ok(L.applyBulk(P({}), { visit: '2026-12-08' }, 'x').error);
 });
