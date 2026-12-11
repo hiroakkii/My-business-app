@@ -274,6 +274,8 @@
         S.mdaysOf(x).map((v, i) => (v ? '　<small>' + ['次回', '次々回', '3回先'][i] + 'は ' + esc(v) + '日分</small>' : '')).join('') + '</td></tr>' +
       '<tr><th>次回往診予定日</th><td>' + d(c.next, f.overdue) + (man.length ? '<br><small>手動: ' + man.join('、') + '</small>' : '') + '</td>' +
         '<th>現時点の残薬</th><td>' + d(c.zanNow, f.zanPast) + (f.zanSoon ? ' <span class="warn">3日以内</span>' : '') + '<br><small>次回処方時の残薬 ' + (c.zanNext ? esc(S.fmtDate(c.zanNext)) : '－') + '</small></td></tr>' +
+      (S.cumStarted && S.cumStarted(x) ? '<tr><th>累積処方日数</th><td colspan="3"><b>' + esc(x.cumDays) + '日分</b>　<small>' +
+        (x.cumEdited ? esc(S.fmtDate(x.cumEdited)) + ' に手入力した値から' : esc(S.fmtDate(x.cumSince)) + ' から') + '</small></td></tr>' : '') +
       '</tbody></table>' +
       (x.memo || x.note ? '<p class="sub">' + esc([x.memo, x.note ? '付記: ' + x.note : ''].filter(Boolean).join('　')) + '</p>' : '') +
       (logs.length ? '<p class="sub">最近の処方: ' + logs.map((l) => esc(S.fmtDate(l.presc) + ' ' + l.days + '日分（' + l.kind + '）')).join('、') + '</p>' : '');

@@ -263,3 +263,9 @@ table.plan td small { display: block; font-weight: normal; color: var(--muted); 
   body.has-pv .pv .page { margin: 0; outline: 0; box-shadow: none; break-after: page; }
   body.has-pv .pv .page:last-child { break-after: auto; }
 }
+
+/* 累積処方日数 */
+.cum-row { display: flex; gap: 12px; align-items: flex-end; flex-wrap: wrap; }
+.cum-row label.f { width: 11em; }
+.cum-row .unit-in span { white-space: nowrap; }
+.cum-row .hint { flex: 1; margin: 0 0 6px; }

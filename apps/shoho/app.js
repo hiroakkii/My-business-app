@@ -36,6 +36,7 @@
       pharmacies: Array.isArray(d.pharmacies) ? d.pharmacies : [],
       sender: Object.assign({ name: '', tel: '', fax: '' }, d.sender || {}),
       importedFrom: d.importedFrom || null,
+      cumInit: d.cumInit || '',
     };
   }
   // 以前の形式（次回処方日数（残薬調整）spDays）は「次回だけの日数」mdays[0] に移す
@@ -49,7 +50,16 @@
     try { m = JSON.parse(localStorage.getItem(MASTER_KEY) || 'null'); } catch (e) { m = null; }
     return m && Array.isArray(m.list) ? m : { list: [], hasPharmacy: false };
   }
+  // 累積処方日数: この機能を入れる前からいる患者は、入れた日から 0日で数え始める（1回だけ）
+  function migrateCum() {
+    if (db.cumInit) return false;
+    db.patients = db.patients.map((p) => L.startCumZero(p, today()));
+    db.cumInit = today();
+    return true;
+  }
   function save() {
+    // 前回処方時点残薬が初めて入った患者は数え始める（前回往診日の処方を含める）
+    db.patients = db.patients.map((p) => L.startCum(p, today()));
     try {
       localStorage.setItem(KEY, JSON.stringify(db));
       $('#save-status').textContent = '保存しました ' + new Date().toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit' });
@@ -60,7 +70,7 @@
     }
   }
   window.addEventListener('storage', (e) => {
-    if (e.key === KEY) { db = load(); renderAll(); }
+    if (e.key === KEY) { db = load(); if (migrateCum()) save(); renderAll(); }
     if (e.key === MASTER_KEY) { master = loadMaster(); renderAll(); }
   });
 
@@ -227,11 +237,12 @@
         '<td class="d auto' + (f.overdue ? ' red' : '') + '">' + DS(c.next) + '</td>' +
         '<td class="d auto' + (f.zanPast ? ' red' : f.zanSoon ? ' soon' : '') + '">' + DS(c.zanNow) + '</td>' +
         '<td class="d auto">' + DS(c.zanNext) + '</td>' +
+        '<td class="num">' + cumCell(p) + '</td>' +
         '<td class="st-' + esc(p.status || '在籍') + '">' + esc(p.status || '在籍') + '</td>' +
         '<td class="wrap">' + esc(p.memo) + (p.note ? '<small>付記: ' + esc(p.note) + '</small>' : '') + '</td>' +
         '<td>' + tag + '</td></tr>';
     });
-    $('#list-body').innerHTML = rows.join('') || '<tr><td colspan="14" class="empty">' +
+    $('#list-body').innerHTML = rows.join('') || '<tr><td colspan="15" class="empty">' +
       (db.patients.length ? '条件に合う患者はいません' : 'まだ患者がいません。「Excel（処方管理台帳）から取込」でこれまでのデータを読み込むか、「患者マスタ取込」で患者を追加してください。') + '</td></tr>';
     // 状況
     const all = db.patients;
@@ -264,6 +275,14 @@
   let editId = null;
   function findPatient(id) { return db.patients.find((p) => p.id === id); }
   const DATE_FIELDS = { last: '#e-last', zanEnd: '#e-zanend', m1: '#e-m1', m2: '#e-m2', m3: '#e-m3' };
+  function cumCell(p) {
+    if (!L.cumStarted(p)) return '';
+    return esc(p.cumDays) + '日<small>' + (p.cumEdited ? '手入力 ' + DS(p.cumEdited) : DS(p.cumSince) + '〜') + '</small>';
+  }
+  function cumInfo(p) {
+    if (!L.cumStarted(p)) return '前回処方時点 残薬を入れると数え始めます（前回往診日の処方の日数を含めます）。わかる場合は直接入れてください。';
+    return p.cumEdited ? D(p.cumEdited) + ' に手入力した値に、そのあとの処方の日数を足しています。' : D(p.cumSince) + ' から数えています。';
+  }
   function openEdit(id) {
     const p = findPatient(id);
     if (!p) return;
@@ -281,6 +300,8 @@
     st.value = p.status || '在籍';
     $('#e-pharm').value = p.pharmacy || '';
     $('#e-memo').value = p.memo || ''; $('#e-note').value = p.note || '';
+    $('#e-cum').value = L.cumStarted(p) ? p.cumDays : '';
+    $('#e-cum-info').textContent = cumInfo(p);
     $('#e-bump').textContent = '';
     renderCalc();
     $('#edit').showModal();
@@ -305,10 +326,14 @@
       v.interval = num('#e-interval', '往診間隔');
       v.mdays = [num('#e-d1', '次回の処方日数'), num('#e-d2', '次々回の処方日数'), num('#e-d3', '3回先の処方日数')];
       v.actDays = num('#e-actdays', '前回処方日数（実績）');
+      const ct = $('#e-cum').value.normalize('NFKC').trim();
+      if (ct && !/^\d+$/.test(ct)) throw new Error('累積処方日数は日数（0 以上の数字）で入れてください。');
+      v.cum = ct === '' ? '' : Number(ct);
     } catch (e) { return { error: e.message }; }
     return {
       last: v.last, zanEnd: v.zanEnd, manual: [v.m1, v.m2, v.m3], days: v.days, interval: v.interval, mdays: v.mdays, actDays: v.actDays,
       status: $('#e-status').value, pharmacy: $('#e-pharm').value.trim(), memo: $('#e-memo').value.trim(), note: $('#e-note').value.trim(),
+      cum: v.cum,
     };
   }
   function renderCalc() {
@@ -350,11 +375,21 @@
     }
     renderCalc();
   });
+  // 入力欄の値を患者に入れる（累積処方日数は書き換えたときだけ手入力として残す）
+  function withForm(p, v) {
+    const cum = v.cum;
+    const o = Object.assign({}, v);
+    delete o.cum;
+    let q = Object.assign({}, p, o);
+    const cur = L.cumStarted(p) ? Number(p.cumDays) : '';
+    if (cum !== '' && cum !== cur) q = L.setCum(q, cum, today());
+    return L.startCum(q, today());
+  }
   function applyForm() {
     const v = formValues();
     if (v.error) { alert(v.error); return false; }
     const i = db.patients.findIndex((p) => p.id === editId);
-    db.patients[i] = Object.assign({}, db.patients[i], v);
+    db.patients[i] = withForm(db.patients[i], v);
     return true;
   }
   $('#edit-form').addEventListener('submit', (e) => {
@@ -376,7 +411,7 @@
     const p = findPatient(editId);
     const v = formValues();
     if (v.error) { alert(v.error); return; }
-    const q = Object.assign({}, p, v);
+    const q = withForm(p, v);
     const t = today();
     const pre = L.recordToday(q, t, nowStr());
     if (pre.error) { alert(pre.error); return; }
@@ -649,7 +684,11 @@
     if (!pending) return;
     const { res, fileName } = pending;
     pending = null;
-    db.patients = res.patients;
+    const oldCum = new Map(db.patients.filter(L.cumStarted).map((p) => [L.normId(p.id), p]));
+    db.patients = res.patients.map((p) => {
+      const o = oldCum.get(L.normId(p.id));
+      return o ? Object.assign({}, p, { cumDays: o.cumDays, cumSince: o.cumSince, cumEdited: o.cumEdited || '' }) : L.startCumZero(p, today());
+    });
     db.log = res.log;
     db.facilities = res.facilities;
     db.holidays = res.holidays;
@@ -733,6 +772,11 @@
     if (!b) return;
     const l = db.log[+b.dataset.del];
     if (!confirm(l.name + ' さんの ' + D(l.presc) + ' の履歴を削除します。よろしいですか?\n（患者一覧の日付は変わりません）')) return;
+    const pi = db.patients.findIndex((p) => L.normId(p.id) === L.normId(l.id));
+    if (pi >= 0 && L.posInt(l.cum) && L.cumStarted(db.patients[pi]) &&
+      confirm('この処方の ' + l.cum + '日分は、累積処方日数（今 ' + db.patients[pi].cumDays + '日）に入っています。\n累積からも ' + l.cum + '日 引きますか?\n（「キャンセル」なら累積はそのまま）')) {
+      db.patients[pi] = L.removeCum(db.patients[pi], l);
+    }
     db.log.splice(+b.dataset.del, 1);
     save();
     renderLog();
@@ -899,6 +943,7 @@
     if (tab === 'log') renderLog();
     if (tab === 'set') renderSet();
   }
+  if (migrateCum()) save();
   autoRoll();
   renderAll();
 })();
