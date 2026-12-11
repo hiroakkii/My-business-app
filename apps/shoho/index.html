@@ -44,17 +44,17 @@
     <label class="f">注意
       <select id="f-flag">
         <option value="">指定なし</option>
-        <option value="overdue">往診日が過ぎている</option>
+        <option value="overdue">処方日が過ぎている</option>
         <option value="zan">残薬が切れている・3日以内</option>
-        <option value="need">前回往診日・処方日数が未入力</option>
-        <option value="check">手動の往診日を確認</option>
+        <option value="need">前回処方日・処方日数が未入力</option>
+        <option value="check">手動の処方日を確認</option>
         <option value="master">マスタに無し・ID重複</option>
       </select>
     </label>
     <button type="button" id="btn-clear">条件をクリア</button>
     <span class="spacer"></span>
-    <button type="button" id="btn-roll" title="次回往診日を過ぎた患者を次の回へ進めます（開いたときにも自動で行います）">処方日を更新</button>
-    <button type="button" id="btn-bulk" title="施設などの複数の患者に、往診日・処方日数・残薬などを一度に入れます">まとめて入力</button>
+    <button type="button" id="btn-roll" title="次回処方日を過ぎた患者を次の回へ進めます（開いたときにも自動で行います）">処方日を更新</button>
+    <button type="button" id="btn-bulk" title="施設などの複数の患者に、処方日・処方日数・残薬などを一度に入れます">まとめて入力</button>
     <button type="button" id="btn-add">＋ 患者を追加</button>
   </div>
   <p class="status-line" id="status-line"></p>
@@ -66,7 +66,7 @@
           <th data-sort="kana">名前<br><small>ふりがな</small></th>
           <th data-sort="gh">グループホーム<br><small>担当薬局</small></th>
           <th data-sort="last">前回処方日</th>
-          <th class="num" title="前回処方日数（基本）・往診間隔">処方日数<br><small>間隔</small></th>
+          <th class="num" title="前回処方日数（基本）・処方間隔">処方日数<br><small>間隔</small></th>
           <th class="num" title="前回処方日数（実績）／これからの回だけの処方日数">実績<br><small>その回だけ</small></th>
           <th>前回処方時点<br>残薬</th>
           <th title="次回・次々回・3回先の処方日（手動）">処方日（手動）</th>
@@ -91,7 +91,7 @@
 
 <!-- 施設残薬・FAX -->
 <main id="tab-fac" class="tab-body" hidden>
-  <p class="hint">施設は「設定」の順に並びます。残薬日・次回残薬目安＝その施設の在籍患者でいちばん多い日（同数なら遠い日）。全体往診日＝次回往診予定日（今日以降）でいちばん多い日。
+  <p class="hint">施設は「設定」の順に並びます。残薬日・次回残薬目安＝その施設の在籍患者でいちばん多い日（同数なら遠い日）。全体往診日＝次回処方予定日（今日以降）でいちばん多い日。
     「全体往診日（手動）」を入れるとそちらを優先。締切日＝全体往診日の前の営業日、FAX日＝締切日の2日前（休日なら前の営業日）。土日と「設定」の休日一覧は休み。</p>
   <div class="table-wrap">
     <table class="list fac" id="fac">
@@ -112,7 +112,7 @@
   <div class="pr-menu" id="pr-menu">
     <section class="pr-card">
       <h3>週間一覧</h3>
-      <p class="hint">開始日から7日分の往診予定。日ごとの列に、個人宅の患者（ふりがな順）→ 施設（設定の順）で並びます。</p>
+      <p class="hint">開始日から7日分の処方予定。日ごとの列に、個人宅の患者（ふりがな順）→ 施設（設定の順）で並びます。</p>
       <div class="pr-opts">
         <label class="f">開始日<span class="date-in" data-id="pr-week-start"></span></label>
         <label class="f">用紙<select id="pr-week-paper"><option value="p">A4 縦</option><option value="l">A4 横</option></select></label>
@@ -121,7 +121,7 @@
     </section>
     <section class="pr-card">
       <h3>詳細一覧</h3>
-      <p class="hint">開始日から7日分。1日1ページ（A4 縦）で、処方日数・前回往診日・残薬最終日と、調剤・監査・お届けのチェック欄。</p>
+      <p class="hint">開始日から7日分。1日1ページ（A4 縦）で、処方日数・前回処方日・残薬最終日と、調剤・監査・お届けのチェック欄。</p>
       <div class="pr-opts">
         <label class="f">開始日<span class="date-in" data-id="pr-detail-start"></span></label>
       </div>
@@ -129,7 +129,7 @@
     </section>
     <section class="pr-card">
       <h3>月間カレンダー</h3>
-      <p class="hint">担当薬局ごとに A4 横1枚。済んだ往診（処方履歴）と、この先の予定。施設の患者は＜施設名＞1行にまとめます。</p>
+      <p class="hint">担当薬局ごとに A4 横1枚。済んだ処方（処方履歴）と、この先の予定。施設の患者は＜施設名＞1行にまとめます。</p>
       <div class="pr-opts">
         <label class="f">月<input type="month" id="pr-cal-month"></label>
         <label class="f">薬局<select id="pr-cal-pharm"></select></label>
@@ -241,17 +241,17 @@
     <fieldset class="grp">
       <legend>基本</legend>
       <div class="form-grid">
-        <label class="f">前回往診日<span class="date-in" data-id="e-last"></span></label>
+        <label class="f">前回処方日<span class="date-in" data-id="e-last"></span></label>
         <label class="f">前回処方日数（基本）<input id="e-days" inputmode="numeric" list="days-list" autocomplete="off"><datalist id="days-list"><option value="14"><option value="28"><option value="30"></datalist></label>
-        <label class="f">往診間隔<input id="e-interval" inputmode="numeric" autocomplete="off" placeholder="空欄なら自動"></label>
+        <label class="f">処方間隔<input id="e-interval" inputmode="numeric" autocomplete="off" placeholder="空欄なら自動"></label>
         <label class="f">前回処方時点 残薬<span class="date-in" data-id="e-zanend"></span></label>
         <label class="f">前回処方日数（実績）<input id="e-actdays" inputmode="numeric" autocomplete="off" placeholder="空欄なら基本"></label>
       </div>
     </fieldset>
     <fieldset class="grp">
-      <legend>これからの往診 <small>その回だけ変えるときに入力（空欄ならいつもどおり）。その回だけの日数を入れても往診日はずらしません</small></legend>
+      <legend>これからの処方 <small>その回だけ変えるときに入力（空欄ならいつもどおり）。その回だけの日数を入れても処方日はずらしません</small></legend>
       <table class="plan">
-        <thead><tr><th></th><th>往診日（手動）</th><th>処方日数（その回だけ）</th><th class="auto-h">往診予定日（自動）</th><th class="auto-h">その回の処方で残薬が続く日</th></tr></thead>
+        <thead><tr><th></th><th>処方日（手動）</th><th>処方日数（その回だけ）</th><th class="auto-h">処方予定日（自動）</th><th class="auto-h">その回の処方で残薬が続く日</th></tr></thead>
         <tbody>
           <tr><th>次回</th><td><span class="date-in" data-id="e-m1"></span></td><td><span class="unit-in"><input id="e-d1" inputmode="numeric" autocomplete="off"><span>日</span></span></td><td class="pa" id="e-p1"></td><td class="pz" id="e-z1"></td></tr>
           <tr><th>次々回</th><td><span class="date-in" data-id="e-m2"></span></td><td><span class="unit-in"><input id="e-d2" inputmode="numeric" autocomplete="off"><span>日</span></span></td><td class="pa" id="e-p2"></td><td class="pz" id="e-z2"></td></tr>
@@ -265,7 +265,7 @@
         <label class="f">累積<span class="unit-in"><input id="e-cum" inputmode="numeric" autocomplete="off"><span>日分</span></span></label>
         <p class="hint" id="e-cum-info"></p>
       </div>
-      <p class="hint">わかる場合は直接書き換えてください。書き換えると、その値に次の処方からの日数を足していきます（往診日が進んだとき・本日処方を記録・まとめて入力）。</p>
+      <p class="hint">わかる場合は直接書き換えてください。書き換えると、その値に次の処方からの日数を足していきます（処方日が進んだとき・本日処方を記録・まとめて入力）。</p>
     </fieldset>
     <div class="form-grid">
       <label class="f">状態<select id="e-status"><option>在籍</option><option>休止</option><option>終了</option></select></label>
@@ -279,7 +279,7 @@
       <button type="button" class="danger" id="e-delete">この患者を削除</button>
       <button type="button" id="e-history">処方履歴</button>
       <button type="button" id="e-rx" title="定期処方・臨時処方の内容">処方内容</button>
-      <button type="button" id="e-today" title="この患者の往診日（処方日）を今日にします">本日処方を記録</button>
+      <button type="button" id="e-today" title="この患者の処方日を今日にします">本日処方を記録</button>
       <span class="spacer"></span>
       <button type="button" id="e-cancel">キャンセル</button>
       <button type="submit" class="primary" id="e-save">保存</button>
@@ -346,12 +346,12 @@
     <fieldset class="grp">
       <legend>入れる項目 <small>入れた項目だけ変えます</small></legend>
       <div class="form-grid">
-        <label class="f wide b-visit">往診した日を記録する<span class="date-in" data-id="b-visit"></span><small class="hint">予定日と違う日に往診したとき用（「本日処方を記録」と同じ処理。予定日どおりなら、過ぎたときに自動で進みます）</small></label>
-        <label class="f">前回往診日<span class="date-in" data-id="b-last"></span></label>
+        <label class="f wide b-visit">処方した日を記録する<span class="date-in" data-id="b-visit"></span><small class="hint">予定日と違う日に処方したとき用（「本日処方を記録」と同じ処理。予定日どおりなら、過ぎたときに自動で進みます）</small></label>
+        <label class="f">前回処方日<span class="date-in" data-id="b-last"></span></label>
         <label class="f">前回処方日数（基本）<input id="b-days" inputmode="numeric" list="days-list" autocomplete="off"></label>
-        <label class="f">往診間隔<input id="b-interval" inputmode="numeric" autocomplete="off"></label>
+        <label class="f">処方間隔<input id="b-interval" inputmode="numeric" autocomplete="off"></label>
         <label class="f">前回処方時点 残薬<span class="date-in" data-id="b-zanend"></span></label>
-        <label class="f">次回の往診日（手動）<span class="date-in" data-id="b-m1"></span></label>
+        <label class="f">次回の処方日（手動）<span class="date-in" data-id="b-m1"></span></label>
         <label class="f">次回の処方日数（その回だけ）<input id="b-d1" inputmode="numeric" autocomplete="off"></label>
         <label class="f">状態<select id="b-status"><option value="">変更しない</option><option>在籍</option><option>休止</option><option>終了</option></select></label>
       </div>

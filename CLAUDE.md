@@ -150,6 +150,8 @@
   FAX用紙（A4縦・FAX施設ごと）・施設残薬一覧（A5縦）・往診日程（A5横）。計算は `projectVisits`（最初の3回は `plan`、以降は往診間隔）・
   `visitsByDay`・`calendarData`・`faxSheets`・`facilityZanList`・`visitSchedule`。「表示する」で画面に用紙を出し（`.fit` は収まるよう文字を縮める `fitText`）、
   `#print-page-style` で `@page` の大きさを切り替えて印刷。印刷中は `body.has-pv` で用紙だけ出す。
+  画面・印刷の言葉は「往診」ではなく「処方」（前回処方日・次回処方予定日・処方間隔・週間処方予定表など。利用者の指定）。ただし施設の「全体往診日」と印刷の「往診日程」、
+  Excel 取込で読む見出し（前回往診日 など Excel 側の名前）はそのまま。
   利用者の Excel には実在の施設名・薬局名・クリニック名と電話番号（VBA の既定値）が入っているので、コード・テストに入れない。
   テスト `node --test apps/shoho/tests/shoho-logic.test.js`。
 - 患者情報閲覧（新規。見るだけ・保存データなし・患者マスタ取込なし `noImport`）: 各アプリの保存データを直接読み、患者ごとに

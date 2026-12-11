@@ -104,9 +104,9 @@
     });
     if (times) {
       save();
-      showNotice(people + ' 名の往診日を繰り上げました（' + times + ' 回分。処方履歴に記録しました）。', false);
+      showNotice(people + ' 名の処方日を繰り上げました（' + times + ' 回分。処方履歴に記録しました）。', false);
     } else if (manual) {
-      showNotice('繰り上げる患者はいませんでした（往診日は最新です）。', false);
+      showNotice('繰り上げる患者はいませんでした（処方日は最新です）。', false);
     }
     return times;
   }
@@ -233,7 +233,7 @@
         '<td class="num' + (f.needBasic && !L.posInt(p.days) ? ' need' : '') + '">' + esc(p.days) + '<small>' + (c.interval ? c.interval + '日ごと' + (c.intervalManual ? '（手入力）' : '') : '') + '</small></td>' +
         '<td class="num' + (f.special ? ' adj' : '') + '">' + esc(p.actDays) + '<small>' + pl.map((r, k) => (r.special ? VISIT[k] + ' ' + r.days : '')).filter(Boolean).join('・') + '</small></td>' +
         '<td class="d' + (f.adjusted ? ' adj' : '') + '">' + DS(p.zanEnd) + '</td>' +
-        '<td class="d' + (f.manualOrder || shortAny ? ' red' : '') + '"' + (shortAny ? ' title="' + VISIT[f.short.indexOf(true)] + 'の往診日より前に残薬が切れます"' : f.manualOrder ? ' title="手動の往診日の順番を確認してください"' : '') + '>' + man + (shortAny && !man ? VISIT[f.short.indexOf(true)] + ' 残薬不足' : '') + '</td>' +
+        '<td class="d' + (f.manualOrder || shortAny ? ' red' : '') + '"' + (shortAny ? ' title="' + VISIT[f.short.indexOf(true)] + 'の処方日より前に残薬が切れます"' : f.manualOrder ? ' title="手動の処方日の順番を確認してください"' : '') + '>' + man + (shortAny && !man ? VISIT[f.short.indexOf(true)] + ' 残薬不足' : '') + '</td>' +
         '<td class="d auto' + (f.overdue ? ' red' : '') + '">' + DS(c.next) + '</td>' +
         '<td class="d auto' + (f.zanPast ? ' red' : f.zanSoon ? ' soon' : '') + '">' + DS(c.zanNow) + '</td>' +
         '<td class="d auto">' + DS(c.zanNext) + '</td>' +
@@ -250,7 +250,7 @@
     const overdue = all.filter((p) => L.flags(p, t).overdue).length;
     const missing = mids ? all.filter((p) => L.masterCheck(p, mids, cnt) === 'missing' && p.status !== '終了').length : 0;
     $('#status-line').innerHTML = '在籍 ' + n('在籍') + '名・休止 ' + n('休止') + '名・終了 ' + n('終了') + '名（表示 ' + list.length + '名）　' +
-      (overdue ? '<span class="bad">往診日が過ぎている患者が ' + overdue + ' 名います（処方日数・前回往診日を確認してください）。</span>' : '往診日は最新です。') +
+      (overdue ? '<span class="bad">処方日が過ぎている患者が ' + overdue + ' 名います（処方日数・前回処方日を確認してください）。</span>' : '処方日は最新です。') +
       (missing ? '　<span class="bad">患者マスタに見当たらない患者が ' + missing + ' 名います（照合欄）。退院・死亡などなら状態を「終了」にしてください。</span>' : '') +
       (master.list.length ? '' : '　<span class="hint">患者マスタ未取込</span>');
   }
@@ -284,7 +284,7 @@
     return esc(p.cumDays) + '日<small>' + (p.cumEdited ? '手入力 ' + DS(p.cumEdited) : DS(p.cumSince) + '〜') + '</small>';
   }
   function cumInfo(p) {
-    if (!L.cumStarted(p)) return '前回処方時点 残薬を入れると数え始めます（前回往診日の処方の日数を含めます）。わかる場合は直接入れてください。';
+    if (!L.cumStarted(p)) return '前回処方時点 残薬を入れると数え始めます（前回処方日に出した日数を含めます）。わかる場合は直接入れてください。';
     return p.cumEdited ? D(p.cumEdited) + ' に手入力した値に、そのあとの処方の日数を足しています。' : D(p.cumSince) + ' から数えています。';
   }
   function openEdit(id) {
@@ -327,7 +327,7 @@
     };
     try {
       v.days = num('#e-days', '前回処方日数（基本）');
-      v.interval = num('#e-interval', '往診間隔');
+      v.interval = num('#e-interval', '処方間隔');
       v.mdays = [num('#e-d1', '次回の処方日数'), num('#e-d2', '次々回の処方日数'), num('#e-d3', '3回先の処方日数')];
       v.actDays = num('#e-actdays', '前回処方日数（実績）');
       const ct = $('#e-cum').value.normalize('NFKC').trim();
@@ -353,18 +353,18 @@
       const pa = $('#e-p' + (k + 1)), pz = $('#e-z' + (k + 1));
       pa.innerHTML = r.date ? esc(D(r.date)) + (r.manual ? '<small>手動</small>' : '') : '－';
       pa.classList.toggle('short', r.short);
-      pa.title = r.short ? 'この往診日より前に残薬が切れます（' + D(r.zanBefore) + 'まで）' : '';
+      pa.title = r.short ? 'この処方日より前に残薬が切れます（' + D(r.zanBefore) + 'まで）' : '';
       pz.innerHTML = r.zanAfter ? esc(D(r.zanAfter)) + '<small>' + r.days + '日分' + (r.special ? '（その回だけ）' : '') + '</small>' : '－';
     });
     const cell = (lbl, val, cls) => '<div><span class="lbl">' + lbl + '</span><b class="' + (cls || '') + '">' + (val || '－') + '</b></div>';
     const shortK = pl.findIndex((r) => r.short);
-    box.innerHTML = cell('往診間隔', c.interval ? c.interval + '日' + (c.intervalManual ? '（手入力）' : '') : '') +
-      cell('次回往診予定日', D(c.next), f.overdue ? 'red' : '') +
+    box.innerHTML = cell('処方間隔', c.interval ? c.interval + '日' + (c.intervalManual ? '（手入力）' : '') : '') +
+      cell('次回処方予定日', D(c.next), f.overdue ? 'red' : '') +
       cell('現時点残薬', D(c.zanNow), f.zanPast ? 'red' : '') +
       cell('次回処方時の残薬', D(c.zanNext)) +
-      (shortK >= 0 && f.short[shortK] !== undefined && L.isActive(q) ? '<div class="calc-warn">' + VISIT[shortK] + 'の往診日（' + esc(D(pl[shortK].date)) + '）より前に残薬が切れます（' + esc(D(pl[shortK].zanBefore)) + 'まで）。往診日か処方日数を確認してください。</div>' : '') +
-      (f.needBasic ? '<div class="calc-warn">前回往診日と前回処方日数（基本）を入れると計算できます。</div>' : '') +
-      (f.manualOrder ? '<div class="calc-warn">手動の往診日の順番を確認してください（次々回・3回先は前の回より後の日付にします）。</div>' : '') +
+      (shortK >= 0 && f.short[shortK] !== undefined && L.isActive(q) ? '<div class="calc-warn">' + VISIT[shortK] + 'の処方日（' + esc(D(pl[shortK].date)) + '）より前に残薬が切れます（' + esc(D(pl[shortK].zanBefore)) + 'まで）。処方日か処方日数を確認してください。</div>' : '') +
+      (f.needBasic ? '<div class="calc-warn">前回処方日と前回処方日数（基本）を入れると計算できます。</div>' : '') +
+      (f.manualOrder ? '<div class="calc-warn">手動の処方日の順番を確認してください（次々回・3回先は前の回より後の日付にします）。</div>' : '') +
 '';
   }
   $('#edit-form').addEventListener('input', renderCalc);
@@ -404,7 +404,7 @@
     const r = L.rollForward(db.patients[i], today(), nowStr());
     if (r.logs.length) {
       db.patients[i] = r.patient; db.log.push.apply(db.log, r.logs);
-      showNotice(db.patients[i].name + ' さんの往診日を ' + r.logs.length + ' 回分繰り上げました（入力した往診日が過ぎていたため。処方履歴に記録）。', false);
+      showNotice(db.patients[i].name + ' さんの処方日を ' + r.logs.length + ' 回分繰り上げました（入力した処方日が過ぎていたため。処方履歴に記録）。', false);
     }
     save();
     $('#edit').close();
@@ -419,7 +419,7 @@
     const t = today();
     const pre = L.recordToday(q, t, nowStr());
     if (pre.error) { alert(pre.error); return; }
-    if (!confirm(p.name + ' さんの往診日を本日（' + D(t) + '）に設定します。\n次回往診日は ' + D(pre.next) + ' になります。よろしいですか?')) return;
+    if (!confirm(p.name + ' さんの処方日を本日（' + D(t) + '）に設定します。\n次回処方日は ' + D(pre.next) + ' になります。よろしいですか?')) return;
     const i = db.patients.findIndex((x) => x.id === editId);
     db.patients[i] = pre.patient;
     db.log.push(pre.log);
@@ -466,8 +466,8 @@
     $('#rx-title').textContent = p.name + '（' + p.id + '）の処方内容';
     $('#rx-sub').textContent = [p.kana, p.gh || '個人宅'].filter(Boolean).join('　');
     // 定期処方（日付は処方管理の日数管理）
-    $('#rx-reg-dates').innerHTML = '処方管理の日付: 前回往診日 <b>' + (D(p.last) || '－') + '</b>' + (p.days ? '・' + esc(L.prevActualDays(p)) + '日分' : '') +
-      '　→　残薬 <b>' + (D(c.zanNow) || '－') + '</b> まで　／　次回往診予定日 <b>' + (D(c.next) || '－') + '</b>';
+    $('#rx-reg-dates').innerHTML = '処方管理の日付: 前回処方日 <b>' + (D(p.last) || '－') + '</b>' + (p.days ? '・' + esc(L.prevActualDays(p)) + '日分' : '') +
+      '　→　残薬 <b>' + (D(c.zanNow) || '－') + '</b> まで　／　次回処方予定日 <b>' + (D(c.next) || '－') + '</b>';
     const reg = rx.regular;
     $('#rx-reg-since').textContent = reg ? D(reg.since) + ' に登録' : '';
     $('#rx-reg-fix').hidden = !reg;
@@ -681,13 +681,13 @@
   // 入れた項目（{ error } か { v, labels }）
   function bulkValues() {
     const v = {}, labels = [];
-    const dates = { visit: ['#b-visit', '往診した日'], last: ['#b-last', '前回往診日'], zanEnd: ['#b-zanend', '前回処方時点 残薬'], m1: ['#b-m1', '次回の往診日（手動）'] };
+    const dates = { visit: ['#b-visit', '処方した日'], last: ['#b-last', '前回処方日'], zanEnd: ['#b-zanend', '前回処方時点 残薬'], m1: ['#b-m1', '次回の処方日（手動）'] };
     for (const k of Object.keys(dates)) {
       const d = getDate($(dates[k][0]));
       if (d === null) return { error: '「' + dates[k][1] + '」の日付が読み取れません。年/月/日 の形で入れてください。' };
       if (d) { v[k] = d; labels.push(dates[k][1]); }
     }
-    const nums = { days: ['#b-days', '前回処方日数（基本）'], interval: ['#b-interval', '往診間隔'], d1: ['#b-d1', '次回の処方日数'] };
+    const nums = { days: ['#b-days', '前回処方日数（基本）'], interval: ['#b-interval', '処方間隔'], d1: ['#b-d1', '次回の処方日数'] };
     for (const k of Object.keys(nums)) {
       const t = $(nums[k][0]).value.normalize('NFKC').trim();
       if (!t) continue;
@@ -696,8 +696,8 @@
       v[k] = n; labels.push(nums[k][1]);
     }
     if ($('#b-status').value) { v.status = $('#b-status').value; labels.push('状態'); }
-    if (v.visit && v.visit > today()) return { error: '「往診した日」は今日までの日付にしてください（これからの往診は「次回の往診日（手動）」に入れます）。' };
-    if (v.visit && v.last) return { error: '「往診した日を記録する」と「前回往診日」は同時に入れられません。どちらか一方にしてください。' };
+    if (v.visit && v.visit > today()) return { error: '「処方した日」は今日までの日付にしてください（これからの処方は「次回の処方日（手動）」に入れます）。' };
+    if (v.visit && v.last) return { error: '「処方した日を記録する」と「前回処方日」は同時に入れられません。どちらか一方にしてください。' };
     return { v, labels };
   }
   function renderBulkPreview() {
@@ -720,7 +720,7 @@
       return '<tr><td>' + esc(p.name) + '</td><td>' + ch(p.last, res.patient.last) + '</td><td>' + ch(a.next, b.next) + '</td><td>' + ch(a.zanNow, b.zanNow) + '</td><td>' + ch(a.zanNext, b.zanNext) + '</td></tr>';
     });
     box.innerHTML = '<p>入れる項目: ' + esc(r.labels.join('・')) + '</p>' +
-      '<table class="list"><thead><tr><th>名前</th><th>前回往診日</th><th>次回往診予定日</th><th>現時点残薬</th><th>次回処方時の残薬</th></tr></thead><tbody>' + rows.join('') + '</tbody></table>' +
+      '<table class="list"><thead><tr><th>名前</th><th>前回処方日</th><th>次回処方予定日</th><th>現時点残薬</th><th>次回処方時の残薬</th></tr></thead><tbody>' + rows.join('') + '</tbody></table>' +
       (errs ? '<p class="err">入力できない患者が ' + errs + ' 名います。チェックを外すか、内容を直してください。</p>' : '');
     ok.disabled = !!errs;
     ok.textContent = list.length + '名に入力する';
@@ -831,7 +831,7 @@
       alert(pm.list.length + '名を読み込みました' + (pm.excluded ? '（' + pm.excluded + '名は除外）' : '') + '。\n' +
         '新しく追加した患者: ' + r.added + '名\n患者マスタに見当たらない患者: ' + r.missing + '名' +
         (r.newFacilities ? '\n新しいグループホーム: ' + r.newFacilities + '件（設定の一番下に加えました）' : '') +
-        (r.added ? '\n※ 追加した患者は前回往診日・処方日数（赤い欄）を入れてください。' : '') +
+        (r.added ? '\n※ 追加した患者は前回処方日・処方日数（赤い欄）を入れてください。' : '') +
         (r.missing ? '\n※ マスタに見当たらない患者は「照合」欄に表示しています。退院・死亡などなら状態を「終了」にしてください（自動では消しません）。' : '') +
         (pm.hasPharmacy ? '' : '\n※ 患者マスタに「担当薬局」の列が無いため、担当薬局は変えていません。'));
     } catch (err) {
@@ -866,10 +866,10 @@
         res.mismatch.slice(0, 10).map((m) => '<tr><td>' + esc(m.id) + '</td><td>' + esc(m.name) + '</td><td>' + esc(m.label) + '</td><td>' + D(m.excel) + '</td><td>' + D(m.app) + '</td></tr>').join('') +
         '</tbody></table>' + (res.mismatch.length > 10 ? '<p class="hint">ほか ' + (res.mismatch.length - 10) + ' 件</p>' : '');
     } else if (res.patients.length) {
-      html += '<p>次回往診予定日・現時点残薬・次回処方時の残薬は、全員 Excel の計算と同じでした。</p>';
+      html += '<p>次回処方予定日・現時点残薬・次回処方時の残薬は、全員 Excel の計算と同じでした。</p>';
     }
     if (res.warnings.length) html += '<ul class="warn">' + res.warnings.slice(0, 10).map((w) => '<li>' + esc(w) + '</li>').join('') + '</ul>';
-    html += '<p>取り込んだ後、往診日を過ぎた患者は Excel を開いたときと同じように繰り上げます。</p>';
+    html += '<p>取り込んだ後、処方日を過ぎた患者は Excel を開いたときと同じように繰り上げます。</p>';
     if (has) html += '<p class="warn"><b>このアプリに入っている今のデータ（患者 ' + db.patients.length + '名・履歴 ' + db.log.length + '件）は、読み込んだ内容に置き換わります。</b></p>';
     $('#imp-body').innerHTML = html;
     $('#imp').showModal();

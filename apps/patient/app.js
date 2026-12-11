@@ -280,7 +280,7 @@
     return h;
   }
   function renderShoho(p, g) {
-    if (!g.shoho.length) return section('shoho', '処方・往診予定（処方管理）', none(), { empty: true });
+    if (!g.shoho.length) return section('shoho', '処方予定（処方管理）', none(), { empty: true });
     const S = window.ShohoLogic, x = g.shoho[0].x, c = S.calc(x), f = S.flags(x, S.localToday());
     const d = (iso, bad) => (iso ? '<b' + (bad ? ' class="warn"' : '') + '>' + esc(S.fmtDate(iso)) + '</b>' : '－');
     const man = S.manualOf(x).map((v, i) => (v ? ['次回', '次々回', '3回先'][i] + ' ' + esc(S.fmtDate(v)) : '')).filter(Boolean);
@@ -296,7 +296,7 @@
       '</tbody></table>' +
       (x.memo || x.note ? '<p class="sub">' + esc([x.memo, x.note ? '付記: ' + x.note : ''].filter(Boolean).join('　')) + '</p>' : '') +
       rxHtml(S, x);
-    return section('shoho', '処方・往診予定（処方管理）', body);
+    return section('shoho', '処方予定（処方管理）', body);
   }
 
   function renderVaccine(p, g) {
