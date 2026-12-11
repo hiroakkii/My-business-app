@@ -158,7 +158,7 @@
   基本情報（各アプリの患者マスタを ID でまとめる）・処方管理（次回往診予定日・残薬）・腎機能（最新の採血の `RenalLogic.calc`、区分差）・お守り薬（在庫中＋使用記録。期限の色は `StockLogic`）・
   持参薬（最新の記録の患者メモ・薬・一包化の残り）・腹膜透析（初期体重・透析液・最新の報告・記録の抜け）・ワクチン（4種の状態。ID で照合）・指示書（履歴）を表示。
   照合は `PatientLogic.matchKind`（記録に ID があれば ID だけ、無ければ氏名で「氏名で照合」表示）。持参薬の IndexedDB は無いときに作らない（`onupgradeneeded` で中止）。
-  タブを開くたびに読み込み直す（まとめ画面が `patientView:'refresh'` を送る）。A4縦印刷。各アプリの保存形式を変えたら `apps/patient/app.js` も直す。
+  タブを開くたびに読み込み直す（まとめ画面が `patientView:'refresh'` を送る）。A4縦印刷（データの無い項目＝`.card.empty` は印刷しない。利用者の指定）。各アプリの保存形式を変えたら `apps/patient/app.js` も直す。
   テスト `node --test apps/patient/tests/patient-logic.test.js`。
 - 相互作用チェック（新規。保存データ・患者マスタ取込なし。`APPS` の `noImport`）: 貼り付けた処方文から薬剤名だけを取り出し
   （`KeggLogic.extractName`: 番号・3T・3×1・毎食後・14日間などを除く。タブ区切り可。全角は NFKC で半角に）、薬価データで照合して
