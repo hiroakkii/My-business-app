@@ -856,6 +856,8 @@
     pvKind = kind;
     $('#pv-title').textContent = r.title;
     $('#pv-info').textContent = r.info || '';
+    const [size, dir] = r.paper.split(' ');
+    $('#pv-paper').innerHTML = 'この印刷物は <b>' + size + ' ' + (dir === 'landscape' ? '横' : '縦') + '</b> です。印刷画面の「用紙サイズ」を <b>' + size + '</b> にしてください';
     $('#pv-bar').hidden = false;
     $('#pv-note').hidden = false;
     $('#pr-menu').hidden = true;
