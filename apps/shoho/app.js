@@ -227,7 +227,7 @@
       const tag = f.master === 'missing' ? '<span class="tag">マスタに無し</span>' : f.master === 'dup' ? '<span class="tag dup">IDが重複</span>' : '';
       return '<tr data-id="' + esc(p.id) + '" class="' + (f.ended ? 'ended' : '') + '">' +
         '<td>' + esc(p.id) + '</td>' +
-        '<td>' + esc(p.name) + '<small>' + esc(p.kana) + '</small></td>' +
+        '<td>' + esc(p.name) + rxBadge(p) + '<small>' + esc(p.kana) + '</small></td>' +
         '<td class="wrap">' + esc(p.gh || '') + '<small>' + esc(p.pharmacy || '') + '</small></td>' +
         '<td class="d' + (f.needBasic && !p.last ? ' need' : '') + '">' + DS(p.last) + '</td>' +
         '<td class="num' + (f.needBasic && !L.posInt(p.days) ? ' need' : '') + '">' + esc(p.days) + '<small>' + (c.interval ? c.interval + '日ごと' + (c.intervalManual ? '（手入力）' : '') : '') + '</small></td>' +
@@ -275,6 +275,10 @@
   let editId = null;
   function findPatient(id) { return db.patients.find((p) => p.id === id); }
   const DATE_FIELDS = { last: '#e-last', zanEnd: '#e-zanend', m1: '#e-m1', m2: '#e-m2', m3: '#e-m3' };
+  function rxBadge(p) {
+    const a = L.activeTempEnd(p, today());
+    return a ? ' <span class="rx-badge" title="続いている臨時処方があります">臨時' + (a.end ? ' ' + DS(a.end) + 'まで' : '') + '</span>' : '';
+  }
   function cumCell(p) {
     if (!L.cumStarted(p)) return '';
     return esc(p.cumDays) + '日<small>' + (p.cumEdited ? '手入力 ' + DS(p.cumEdited) : DS(p.cumSince) + '〜') + '</small>';
@@ -431,6 +435,197 @@
     $('#edit').close();
     renderAll();
   });
+  // ---------- 処方内容（定期処方・臨時処方） ----------
+  let rxId = '', rxMode = null;   // rxMode: { kind:'reg'|'temp', replace?, tempId? }
+  const rxPatient = () => findPatient(rxId);
+  function rxSet(fn) {
+    const i = db.patients.findIndex((p) => p.id === rxId);
+    if (i < 0) return;
+    const p = db.patients[i];
+    const rx = L.rxOf(p);
+    fn(rx, p);
+    db.patients[i] = Object.assign({}, p, { rx });
+    save();
+  }
+  function rxTable(items, start) {
+    const t = today();
+    return '<table class="rx-tb"><thead><tr><th>薬剤名</th><th>量</th><th>用法</th><th>服用時点・使い方</th><th class="num">日数</th>' + (start ? '<th>いつまで</th>' : '') + '</tr></thead><tbody>' +
+      items.map((it) => {
+        const end = start ? L.rxEnd(start, it) : '';
+        const left = end ? L.diffDays(end, t) + 1 : null;
+        const cls = end ? (left <= 0 ? 'ended' : left <= 3 ? 'soon' : '') : '';
+        return '<tr class="' + cls + '"><td>' + esc(it.name) + '</td><td class="nowrap">' + esc(it.qty) + '</td><td class="nowrap">' + esc(it.usage) + '</td><td>' + esc(it.timing) + '</td>' +
+          '<td class="num nowrap">' + (it.days ? esc(it.days) + '日間' : it.times ? esc(it.times) + '回分' : '') + '</td>' +
+          (start ? '<td class="nowrap">' + (end ? DS(end) + (left <= 0 ? ' 終了' : '　あと' + left + '日') : '') + '</td>' : '') + '</tr>';
+      }).join('') + '</tbody></table>';
+  }
+  function renderRx() {
+    const p = rxPatient();
+    if (!p) return;
+    const rx = L.rxOf(p), t = today(), c = L.calc(p);
+    $('#rx-title').textContent = p.name + '（' + p.id + '）の処方内容';
+    $('#rx-sub').textContent = [p.kana, p.gh || '個人宅'].filter(Boolean).join('　');
+    // 定期処方（日付は処方管理の日数管理）
+    $('#rx-reg-dates').innerHTML = '処方管理の日付: 前回往診日 <b>' + (D(p.last) || '－') + '</b>' + (p.days ? '・' + esc(L.prevActualDays(p)) + '日分' : '') +
+      '　→　残薬 <b>' + (D(c.zanNow) || '－') + '</b> まで　／　次回往診予定日 <b>' + (D(c.next) || '－') + '</b>';
+    const reg = rx.regular;
+    $('#rx-reg-since').textContent = reg ? D(reg.since) + ' に登録' : '';
+    $('#rx-reg-fix').hidden = !reg;
+    $('#rx-reg-new').textContent = reg ? '貼り付けて置き換え' : '貼り付けて登録';
+    const diff = reg ? L.regularDaysDiff(reg.items, p.days) : [];
+    $('#rx-reg').innerHTML = reg ? (diff.length ? '<p class="calc-warn">定期処方の日数（' + diff.join('・') + '日）が、処方管理の処方日数（基本）' + esc(p.days) + '日と違います。</p>' : '') + rxTable(reg.items, '')
+      : '<p class="empty">まだ登録されていません</p>';
+    $('#rx-hist').hidden = !rx.regHistory.length;
+    $('#rx-hist-sum').textContent = '変更の履歴（' + rx.regHistory.length + '件）';
+    $('#rx-hist-body').innerHTML = rx.regHistory.map((h) => '<p class="hint">' + D(h.since) + ' 〜 ' + D(h.until) + '</p>' + rxTable(h.items, '')).join('');
+    // 臨時処方（新しい順。終わったものは隠す）
+    const showEnded = $('#rx-show-ended').checked;
+    const list = rx.temp.map((x) => ({ x, s: L.tempState(x, t) })).sort((a, b) => String(b.x.start).localeCompare(String(a.x.start)));
+    const shown = list.filter((o) => showEnded || o.s.state !== 'ended');
+    const nEnded = list.length - list.filter((o) => o.s.state !== 'ended').length;
+    const lab = { ended: '終了', open: '日数なし' };
+    $('#rx-temp').innerHTML = shown.map(({ x, s }) => '<div class="rx-temp st-' + s.state + '">' +
+      '<div class="rx-h"><b>' + D(x.start) + ' から</b>' + (s.end ? '<span>' + DS(s.end) + ' まで</span>' : '') +
+      '<span class="rx-st">' + (s.state === 'active' || s.state === 'soon' ? 'あと' + s.left + '日' : lab[s.state]) + (x.done ? '（終了にした）' : '') + '</span>' +
+      (x.memo ? '<span class="hint">' + esc(x.memo) + '</span>' : '') + '<span class="spacer"></span>' +
+      '<button type="button" class="small" data-tfix="' + esc(x.id) + '">直す</button>' +
+      '<button type="button" class="small" data-tdone="' + esc(x.id) + '">' + (x.done ? '終了を取り消す' : '終了にする') + '</button>' +
+      '<button type="button" class="small danger" data-tdel="' + esc(x.id) + '">削除</button></div>' +
+      rxTable(x.items, x.start) + '</div>').join('') ||
+      '<p class="empty">' + (list.length ? '続いている臨時処方はありません' : 'まだ登録されていません') + '</p>';
+    $('#rx-show-ended').parentElement.lastChild.textContent = ' 終わった処方も表示（' + nEnded + '件）';
+  }
+  function openRx(id) {
+    rxId = id;
+    rxMode = null;
+    $('#rx-view').hidden = false; $('#rx-edit').hidden = true;
+    renderRx();
+    $('#rx').showModal();
+  }
+  // 入力表
+  function rxRow(it) {
+    const f = (k, cls) => '<td><input data-k="' + k + '" class="' + (cls || '') + '" value="' + esc(it[k]) + '" autocomplete="off"></td>';
+    return '<tr>' + f('name', 'w-name') + f('qty', 'w-xs') + f('usage', 'w-xs') + f('timing') + f('days', 'w-xs num') + f('times', 'w-xs num') +
+      '<td class="rx-end nowrap"></td><td><button type="button" class="small danger" data-rowdel title="この行を消す">×</button></td></tr>';
+  }
+  function rxRowsRead() {
+    const items = [];
+    let bad = '';
+    $$('#rx-rows tr').forEach((tr) => {
+      const it = {};
+      $$('input', tr).forEach((inp) => { it[inp.dataset.k] = inp.value.normalize('NFKC').trim(); });
+      if (!it.name) return;
+      ['days', 'times'].forEach((k) => {
+        if (it[k] === '') return;
+        const n = L.posInt(it[k]);
+        if (!n) bad = it.name + ' の' + (k === 'days' ? '日数' : '回分') + 'は数字で入れてください。';
+        it[k] = n || '';
+      });
+      items.push({ name: it.name, qty: it.qty, usage: it.usage, timing: it.timing, days: it.days, times: it.times });
+    });
+    return bad ? { error: bad } : { items };
+  }
+  function rxEditRefresh() {
+    const p = rxPatient();
+    const r = rxRowsRead();
+    const items = r.items || [];
+    if (rxMode.kind === 'reg') {
+      const diff = L.regularDaysDiff(items, p.days);
+      $('#rx-diff').hidden = !diff.length;
+      $('#rx-diff').textContent = '定期処方の日数（' + diff.join('・') + '日）が、処方管理の処方日数（基本）' + p.days + '日と違います（処方日数は変えません。必要なら患者の入力欄で直してください）。';
+    } else {
+      $('#rx-diff').hidden = true;
+      const start = getDate($('#rx-start'));
+      $$('#rx-rows tr').forEach((tr) => {
+        const d = L.posInt($('input[data-k="days"]', tr).value.normalize('NFKC'));
+        const end = start && d ? L.addDays(start, d - 1) : '';
+        $('.rx-end', tr).textContent = end ? DS(end) + ' まで' : '';
+      });
+    }
+  }
+  function openRxEdit(mode, items, opts) {
+    rxMode = mode;
+    const o = opts || {};
+    $('#rx-view').hidden = true; $('#rx-edit').hidden = false;
+    $('#rx-edit-title').textContent = mode.kind === 'reg' ? (mode.replace ? '定期処方を貼り付けて' + (L.rxOf(rxPatient()).regular ? '置き換え' : '登録') : '定期処方を直す')
+      : (mode.tempId ? '臨時処方を直す' : '臨時処方を貼り付けて追加');
+    $('#rx-temp-opts').hidden = mode.kind !== 'temp';
+    $('.rx-ed .rx-end-h').style.display = mode.kind === 'temp' ? '' : 'none';
+    setDate($('#rx-start'), o.start || today());
+    $('#rx-memo').value = o.memo || '';
+    $('#rx-text').value = '';
+    $('#rx-skipped').hidden = true;
+    $('#rx-rows').innerHTML = (items || []).map(rxRow).join('');
+    styleRxEnd();
+    rxEditRefresh();
+    (items && items.length ? $('#rx-edit-save') : $('#rx-text')).focus();
+  }
+  function styleRxEnd() { $$('#rx-rows .rx-end').forEach((e) => { e.style.display = rxMode && rxMode.kind === 'temp' ? '' : 'none'; }); }
+  $('#rx-parse').addEventListener('click', () => {
+    const r = L.parseRx($('#rx-text').value);
+    if (!r.items.length) { alert('薬剤を読み取れませんでした。カルテの処方の部分をそのまま貼り付けてください。'); return; }
+    if ($$('#rx-rows tr').length && !confirm('下の表を、読み取った内容に置き換えます。よろしいですか?')) return;
+    $('#rx-rows').innerHTML = r.items.map(rxRow).join('');
+    styleRxEnd();
+    $('#rx-skipped').hidden = !r.skipped.length;
+    $('#rx-skipped').textContent = '読み取れなかった行（表に入れていません）: ' + r.skipped.join(' ／ ');
+    rxEditRefresh();
+  });
+  $('#rx-add-row').addEventListener('click', () => { $('#rx-rows').insertAdjacentHTML('beforeend', rxRow({ name: '', qty: '', usage: '', timing: '', days: '', times: '' })); styleRxEnd(); $('#rx-rows tr:last-child input').focus(); });
+  $('#rx-rows').addEventListener('click', (e) => { const b = e.target.closest('button[data-rowdel]'); if (b) { b.closest('tr').remove(); rxEditRefresh(); } });
+  $('#rx-rows').addEventListener('input', rxEditRefresh);
+  $('#rx-start').addEventListener('change', rxEditRefresh);
+  $('#rx-edit-cancel').addEventListener('click', () => { rxMode = null; $('#rx-view').hidden = false; $('#rx-edit').hidden = true; renderRx(); });
+  $('#rx-edit-save').addEventListener('click', () => {
+    const r = rxRowsRead();
+    if (r.error) { alert(r.error); return; }
+    if (!r.items.length) { alert('薬剤がありません。貼り付けて「読み取る」を押すか、「＋ 行を追加」で入れてください。'); return; }
+    const t = today(), mode = rxMode;
+    if (mode.kind === 'reg') {
+      rxSet((rx) => {
+        if (mode.replace && rx.regular) rx.regHistory.unshift({ items: rx.regular.items, since: rx.regular.since, until: t });
+        rx.regular = { items: r.items, since: mode.replace || !rx.regular ? t : rx.regular.since };
+      });
+    } else {
+      const start = getDate($('#rx-start'));
+      if (!start) { alert('開始日を 年/月/日 の形で入れてください。'); return; }
+      const memo = $('#rx-memo').value.trim();
+      rxSet((rx) => {
+        if (mode.tempId) {
+          rx.temp = rx.temp.map((x) => (x.id === mode.tempId ? Object.assign({}, x, { start, memo, items: r.items }) : x));
+        } else {
+          rx.temp.push({ id: 't' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), start, memo, items: r.items, done: false, created: t });
+        }
+      });
+    }
+    rxMode = null;
+    $('#rx-view').hidden = false; $('#rx-edit').hidden = true;
+    renderRx();
+    renderAll();
+  });
+  $('#rx-reg-new').addEventListener('click', () => openRxEdit({ kind: 'reg', replace: true }, []));
+  $('#rx-reg-fix').addEventListener('click', () => openRxEdit({ kind: 'reg' }, L.rxOf(rxPatient()).regular.items));
+  $('#rx-temp-new').addEventListener('click', () => openRxEdit({ kind: 'temp' }, []));
+  $('#rx-show-ended').addEventListener('change', renderRx);
+  $('#rx-temp').addEventListener('click', (e) => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    const rx = L.rxOf(rxPatient());
+    const id = b.dataset.tfix || b.dataset.tdone || b.dataset.tdel;
+    const x = rx.temp.find((y) => y.id === id);
+    if (!x) return;
+    if (b.dataset.tfix) { openRxEdit({ kind: 'temp', tempId: id }, x.items, { start: x.start, memo: x.memo }); return; }
+    if (b.dataset.tdel && !confirm(D(x.start) + ' からの臨時処方を削除します。よろしいですか?')) return;
+    rxSet((r) => {
+      if (b.dataset.tdel) r.temp = r.temp.filter((y) => y.id !== id);
+      else r.temp = r.temp.map((y) => (y.id === id ? Object.assign({}, y, { done: !y.done }) : y));
+    });
+    renderRx();
+    renderAll();
+  });
+  $('#rx-close').addEventListener('click', () => $('#rx').close());
+  $('#e-rx').addEventListener('click', () => openRx(editId));
+
   $('#e-history').addEventListener('click', () => {
     const p = findPatient(editId);
     $('#edit').close();

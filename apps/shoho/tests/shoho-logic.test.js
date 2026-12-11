@@ -416,3 +416,49 @@ test('累積処方日数: 手入力・履歴の削除で引く', () => {
   assert.strictEqual(L.removeCum(Object.assign({}, p, { cumDays: 10 }), { cum: 28 }).cumDays, 0);
   assert.strictEqual(L.removeCum(p, { days: 28 }), p, '累積に入っていない履歴は引かない');
 });
+
+// ---------- 処方内容 ----------
+const RX_SAMPLE = [
+  '(1) アレジオン錠２０　２０ｍｇ\t1T\t1×1\t夕食後',
+  '(2) ベオーバ錠５０ｍｇ\t1T\t1×1\t夕食後',
+  '    \t\t\t30日間',
+  '(3) メトグルコ錠２５０ｍｇ\t6T\t3×1\t毎食後',
+  '     \t\t\t14日間',
+  '(4) ヘパリン類似物質外用泡状スプレー０．３％「ＰＰ」 (200g）\t8本\t\t週2回の入浴時　全身に塗布',
+  '(5) プロペト\t500g\t\t1日20回　肛門部、臀部に塗布',
+].join('\r\n');
+
+test('処方内容: カルテから貼り付けた処方を読む（日数の行はまとまりの薬に当てる）', () => {
+  const r = L.parseRx(RX_SAMPLE);
+  assert.deepStrictEqual(r.skipped, []);
+  assert.strictEqual(r.items.length, 5);
+  assert.deepStrictEqual(r.items[0], { name: 'アレジオン錠20 20mg', qty: '1T', usage: '1×1', timing: '夕食後', days: 30, times: '' });
+  assert.strictEqual(r.items[1].days, 30);
+  assert.deepStrictEqual([r.items[2].name, r.items[2].days], ['メトグルコ錠250mg', 14]);
+  assert.deepStrictEqual(r.items[3], { name: 'ヘパリン類似物質外用泡状スプレー0.3%「PP」 (200g)', qty: '8本', usage: '', timing: '週2回の入浴時 全身に塗布', days: '', times: '' });
+  assert.strictEqual(r.items[4].days, '');
+  assert.strictEqual(L.rxLine(r.items[0]), '1T 1×1 夕食後 30日間');
+  // 頓用（回分）・同じ行の日数・空白区切り・読めない行
+  const t = L.parseRx('(1) カロナール錠２００ ２００ｍｇ\t1T\t\t疼痛時\n\t\t\t10回分\n2) ムコダイン錠500mg  3T  3×1  毎食後  7日分\n処方医: 架空\n');
+  assert.deepStrictEqual([t.items[0].times, t.items[0].days], [10, '']);
+  assert.deepStrictEqual([t.items[1].name, t.items[1].qty, t.items[1].usage, t.items[1].days], ['ムコダイン錠500mg', '3T', '3×1', 7]);
+  assert.deepStrictEqual(t.skipped, ['処方医: 架空']);
+});
+
+test('処方内容: 臨時処方のいつまで・状態、定期処方の日数の違い', () => {
+  assert.strictEqual(L.rxEnd('2026-12-10', { days: 7 }), '2026-12-16');   // 開始日を1日目
+  assert.strictEqual(L.rxEnd('2026-12-10', { days: '' }), '');
+  const t = { start: '2026-12-10', items: [{ days: 7 }, { days: 3 }, { days: '' }] };
+  assert.deepStrictEqual(L.tempState(t, '2026-12-11'), { end: '2026-12-16', state: 'active', left: 6 });
+  assert.deepStrictEqual(L.tempState(t, '2026-12-14'), { end: '2026-12-16', state: 'soon', left: 3 });
+  assert.deepStrictEqual(L.tempState(t, '2026-12-16'), { end: '2026-12-16', state: 'soon', left: 1 });
+  assert.deepStrictEqual(L.tempState(t, '2026-12-17'), { end: '2026-12-16', state: 'ended', left: 0 });
+  assert.strictEqual(L.tempState(Object.assign({}, t, { done: true }), '2026-12-11').state, 'ended');
+  assert.strictEqual(L.tempState({ start: '2026-12-10', items: [{ times: 10 }] }, '2026-12-11').state, 'open');
+  assert.deepStrictEqual(L.regularDaysDiff([{ days: 30 }, { days: 28 }, { days: '' }], 28), [30]);
+  assert.deepStrictEqual(L.regularDaysDiff([{ days: 28 }], 28), []);
+  const p = { rx: { temp: [t, { start: '2026-12-01', items: [{ days: 3 }] }] } };
+  assert.deepStrictEqual(L.activeTempEnd(p, '2026-12-11'), { end: '2026-12-16' });
+  assert.strictEqual(L.activeTempEnd(p, '2026-12-20'), null);
+  assert.deepStrictEqual(L.rxOf({}), { regular: null, regHistory: [], temp: [] });
+});

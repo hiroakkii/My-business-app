@@ -614,6 +614,95 @@
     return Object.assign({ gh: '', abbr: '', name: '', fax: false, atena: '', tel: '', faxNo: '', memo: '', visitManual: '' }, o || {});
   }
 
+  // ---------- 処方内容（定期処方・臨時処方） ----------
+  // カルテからコピーした処方を読む。例:
+  //   (1) アレジオン錠２０　２０ｍｇ<TAB>1T<TAB>1×1<TAB>夕食後
+  //       <TAB><TAB><TAB>30日間          ← 直前のまとまり（日数の行より後の薬）の日数
+  //   (10) ヘパリン類似物質外用泡状スプレー０．３％「ＰＰ」 (200g）<TAB>8本<TAB><TAB>週2回…   ← 日数なし（外用など）
+  //   { items:[{ name, qty, usage, timing, days, times }], skipped:[読めなかった行] }
+  const RX_DAYS = /^(\d+)\s*(日分|日間|日|週間分?|週分)$/;
+  const RX_TIMES = /^(\d+)\s*回分$/;
+  const RX_NUM = /^(?:\(\s*\d+\s*\)|\d+\s*[).、]|[①-⑳]|rp\.?\s*\d+\s*[:)．.]?)\s*/i;
+  function rxCellDays(c) {
+    const m = RX_DAYS.exec(c);
+    if (!m) return 0;
+    return /週/.test(m[2]) ? +m[1] * 7 : +m[1];
+  }
+  function parseRx(text) {
+    const items = [], skipped = [];
+    let group = [];
+    String(text == null ? '' : text).split(/\r?\n/).forEach((raw) => {
+      const line = raw.normalize('NFKC').replace(/　/g, ' ');
+      if (!line.trim()) return;
+      const cells = (line.includes('\t') ? line.split('\t') : line.trim().split(/\s{2,}/)).map((c) => c.trim()).filter(Boolean);
+      // 日数・回数だけの行（まとまりの薬に当てる）
+      if (cells.length === 1 && (rxCellDays(cells[0]) || RX_TIMES.test(cells[0]))) {
+        const d = rxCellDays(cells[0]), t = RX_TIMES.exec(cells[0]);
+        group.forEach((it) => { if (d && !it.days) it.days = d; if (t && !it.times) it.times = +t[1]; });
+        group = [];
+        return;
+      }
+      const first = cells[0] || '';
+      const numbered = RX_NUM.test(first);
+      const name = first.replace(RX_NUM, '').trim();
+      if (!name || (!numbered && cells.length < 2)) { skipped.push(raw.trim()); return; }
+      const it = { name, qty: '', usage: '', timing: '', days: '', times: '' };
+      const rest = [];
+      cells.slice(1).forEach((c) => {
+        const d = rxCellDays(c), t = RX_TIMES.exec(c);
+        if (d) it.days = d; else if (t) it.times = +t[1]; else rest.push(c);
+      });
+      // 量（1T・8本・500g など）→ 用法（1×1・3×1）→ 残りは服用時点・使い方
+      if (rest.length && /^\d/.test(rest[0])) it.qty = rest.shift();
+      if (rest.length && /^\d+\s*[×xX*]\s*\d+$/.test(rest[0])) it.usage = rest.shift();
+      it.timing = rest.join(' ');
+      items.push(it);
+      group.push(it);
+    });
+    return { items, skipped };
+  }
+  // 1行の表示（1T 1×1 夕食後 30日間）
+  function rxLine(it) {
+    return [it.qty, it.usage, it.timing, it.days ? it.days + '日間' : '', it.times ? it.times + '回分' : ''].filter(Boolean).join(' ');
+  }
+  // 臨時処方の薬がいつまであるか（開始日を1日目として数える。日数の無い薬は ''）
+  function rxEnd(start, it) { return isISO(start) && posInt(it.days) ? addDays(start, posInt(it.days) - 1) : ''; }
+  // 臨時処方1回分の状態: { end（いちばん遅い日）, state: 'active'|'soon'|'ended'|'open'（日数の無い薬だけ）, left（あと何日） }
+  //   done（終了にした）なら ended。soon は残り3日以内
+  function tempState(t, today) {
+    const ends = (t.items || []).map((it) => rxEnd(t.start, it)).filter(Boolean).sort();
+    const end = ends.length ? ends[ends.length - 1] : '';
+    if (t.done) return { end, state: 'ended', left: 0 };
+    if (!end) return { end, state: 'open', left: '' };
+    const left = diffDays(end, today) + 1;
+    return { end, state: left <= 0 ? 'ended' : left <= 3 ? 'soon' : 'active', left: Math.max(0, left) };
+  }
+  // 定期処方の日数が処方管理の「処方日数（基本）」と違うか（日数の無い薬は比べない）。違う日数の一覧
+  function regularDaysDiff(items, days) {
+    const base = posInt(days);
+    const ds = Array.from(new Set((items || []).map((it) => posInt(it.days)).filter(Boolean)));
+    return base ? ds.filter((d) => d !== base) : [];
+  }
+  function rxOf(p) {
+    const r = p && p.rx && typeof p.rx === 'object' ? p.rx : {};
+    return {
+      regular: r.regular && Array.isArray(r.regular.items) ? r.regular : null,     // { items, since（登録した日） }
+      regHistory: Array.isArray(r.regHistory) ? r.regHistory : [],                  // [{ items, since, until }]（新しい順）
+      temp: Array.isArray(r.temp) ? r.temp : [],                                    // [{ id, start, items, done, memo, created }]
+    };
+  }
+  // 続いている臨時処方（終わっていないもの）のうち、いちばん遅い「いつまで」
+  function activeTempEnd(p, today) {
+    let end = '', any = false;
+    rxOf(p).temp.forEach((t) => {
+      const s = tempState(t, today);
+      if (s.state === 'ended') return;
+      any = true;
+      if (s.end > end) end = s.end;
+    });
+    return any ? { end } : null;
+  }
+
   // ---------- 印刷用 ----------
   // 1人の往診予定（to まで）。在籍で処方日数があり、前回往診日か次回の手動の日付がある患者だけ。
   //   最初の3回は plan（手動の日付・その回だけの日数）、それより先は往診間隔ごと・基本の日数。
@@ -809,6 +898,7 @@
     majorityDate, prevWorkday, facilityKey, facilityCalc,
     normId, normName, isExcludedPatient, ghFromAddress, resolveGh, parseMasterRows, syncWithMaster, newPatient, masterCheck,
     searchNorm, matches, kanaKey, parseWorkbook, newFacility,
+    parseRx, rxLine, rxEnd, tempState, regularDaysDiff, rxOf, activeTempEnd,
     projectVisits, facilityIndex, visitsByDay, withNote, NO_PHARM, monthStart, monthEnd, calendarData, dayRows, faxSheets, facilityZanList, visitSchedule,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

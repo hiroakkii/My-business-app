@@ -269,3 +269,33 @@ table.plan td small { display: block; font-weight: normal; color: var(--muted); 
 .cum-row label.f { width: 11em; }
 .cum-row .unit-in span { white-space: nowrap; }
 .cum-row .hint { flex: 1; margin: 0 0 6px; }
+
+/* 処方内容 */
+.rx-sec { margin-bottom: 14px; }
+.rx-h { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 4px; }
+.rx-h h3 { margin: 0; font-size: 15px; }
+.rx-dates { margin: 2px 0 6px; font-size: 13px; background: var(--auto); border-radius: 6px; padding: 4px 10px; }
+table.rx-tb { border-collapse: collapse; width: 100%; font-size: 13px; }
+table.rx-tb th { white-space: nowrap; text-align: left; font-weight: normal; color: var(--muted); font-size: 12px; border-bottom: 1px solid var(--line); padding: 3px 6px; }
+table.rx-tb td { border-bottom: 1px solid var(--line2); padding: 3px 6px; vertical-align: top; }
+table.rx-tb tr.soon td { background: var(--soon); }
+table.rx-tb tr.ended td { color: var(--muted); }
+.rx-temp { border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; margin-bottom: 8px; }
+.rx-temp.st-soon { border-color: #e7c35a; }
+.rx-temp.st-ended { background: #f4f5f6; color: var(--muted); }
+.rx-st { font-weight: bold; }
+.rx-temp.st-soon .rx-st { color: #9a6b00; }
+.rx-hist summary { cursor: pointer; font-size: 13px; color: var(--accent); margin-top: 6px; }
+.rx-paste { display: flex; gap: 8px; align-items: flex-start; }
+.rx-paste textarea { flex: 1; font: 12px/1.4 monospace; border: 1px solid var(--line); border-radius: 5px; padding: 6px; }
+.rx-opts { display: flex; gap: 10px; margin: 8px 0; flex-wrap: wrap; }
+.rx-opts label.f.wide { flex: 1; min-width: 14em; }
+table.rx-ed td { padding: 2px 3px; }
+table.rx-ed input { padding: 3px 5px; background: var(--in); }
+table.rx-ed .w-name { min-width: 16em; }
+table.rx-ed .w-xs { width: 5em; }
+table.rx-ed input.num { text-align: right; }
+.rx-badge { display: inline-block; font-size: 11px; background: #fff0c2; border: 1px solid #e7c35a; color: #7a5600; border-radius: 4px; padding: 0 4px; margin-left: 4px; white-space: nowrap; }
+label.chk { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; }
+label.chk input { width: auto; }
+.empty { color: var(--muted); }
