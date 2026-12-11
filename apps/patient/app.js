@@ -261,6 +261,24 @@
   }
 
   // 処方管理（次回往診予定日・残薬の日付は処方管理と同じ計算）
+  // 処方内容（定期処方・続いている臨時処方）
+  function rxHtml(S, x) {
+    if (!S.rxOf) return '';
+    const rx = S.rxOf(x), t = S.localToday();
+    const line = (it) => '<tr><td>' + esc(it.name) + '</td><td>' + esc([it.qty, it.usage, it.timing].filter(Boolean).join(' ')) + '</td><td>' +
+      (it.days ? esc(it.days) + '日間' : it.times ? esc(it.times) + '回分' : '') + '</td></tr>';
+    let h = '';
+    if (rx.regular) {
+      h += '<p class="sub"><b>定期処方</b>（' + esc(S.fmtDate(rx.regular.since)) + ' に登録）</p><table class="list"><tbody>' + rx.regular.items.map(line).join('') + '</tbody></table>';
+    }
+    const temps = rx.temp.map((y) => ({ y, s: S.tempState(y, t) })).filter((o) => o.s.state !== 'ended')
+      .sort((a, b) => String(b.y.start).localeCompare(String(a.y.start)));
+    temps.forEach(({ y, s }) => {
+      h += '<p class="sub"><b>臨時処方</b> ' + esc(S.fmtDate(y.start)) + ' から' + (s.end ? ' ' + esc(S.fmtDate(s.end)) + ' まで（あと' + s.left + '日）' : '') +
+        (y.memo ? '　' + esc(y.memo) : '') + '</p><table class="list"><tbody>' + y.items.map(line).join('') + '</tbody></table>';
+    });
+    return h;
+  }
   function renderShoho(p, g) {
     if (!g.shoho.length) return section('shoho', '処方・往診予定（処方管理）', none(), { empty: true });
     const S = window.ShohoLogic, x = g.shoho[0].x, c = S.calc(x), f = S.flags(x, S.localToday());
@@ -278,7 +296,8 @@
         (x.cumEdited ? esc(S.fmtDate(x.cumEdited)) + ' に手入力した値から' : esc(S.fmtDate(x.cumSince)) + ' から') + '</small></td></tr>' : '') +
       '</tbody></table>' +
       (x.memo || x.note ? '<p class="sub">' + esc([x.memo, x.note ? '付記: ' + x.note : ''].filter(Boolean).join('　')) + '</p>' : '') +
-      (logs.length ? '<p class="sub">最近の処方: ' + logs.map((l) => esc(S.fmtDate(l.presc) + ' ' + l.days + '日分（' + l.kind + '）')).join('、') + '</p>' : '');
+      (logs.length ? '<p class="sub">最近の処方: ' + logs.map((l) => esc(S.fmtDate(l.presc) + ' ' + l.days + '日分（' + l.kind + '）')).join('、') + '</p>' : '') +
+      rxHtml(S, x);
     return section('shoho', '処方・往診予定（処方管理）', body);
   }
 
