@@ -192,7 +192,7 @@ nav .reset[hidden]{display:none}
     { id:'jisan',      label:'持参薬管理',           src:'apps/jisan/index.html' },
     { id:'pd',         label:'腹膜透析管理',         src:'apps/pd/index.html' },
     { id:'renal',      label:'腎機能管理',           src:'apps/renal/index.html' },
-    { id:'patient',    label:'患者情報閲覧',          src:'apps/patient/index.html', noImport: true },  // 各アプリのデータを患者ごとに表示（見るだけ・保存データなし）
+    { id:'patient',    label:'患者情報閲覧',          src:'apps/patient/index.html', noImport: true },  // 各アプリのデータを患者ごとに表示（見るだけ。保存は薬局用印刷の設定だけ）
     { id:'kegg',       label:'相互作用チェック',      src:'apps/kegg/index.html', noImport: true },  // 患者マスタ取込・保存データなし
     { id:'image-edit', label:'画像編集',             src:'apps/image-edit/index.html', noImport: true }   // hiroakkii/image-editing
   ];
@@ -660,7 +660,8 @@ nav .reset[hidden]{display:none}
     'jisan':      { ls: ['jisan-yaku-'],          idb: ['jisan-yaku-db'] },
     'pd':         { ls: ['pdKanri.'],             idb: [] },
     'renal':      { ls: ['renalKanri.'],          idb: [] },
-    'shoho':      { ls: ['shohoKanri.'],          idb: [] }
+    'shoho':      { ls: ['shohoKanri.'],          idb: [] },
+    'patient':    { ls: ['patientView.'],         idb: [] }   // 薬局用印刷の設定
   };
   // バックアップに入れない IndexedDB（郵便番号データは公開データで読み込み直せる・フォルダの記録はファイルにできない）
   var IDB_NO_BACKUP = ['homeTransitionOrder', 'vaccineKanri.fs', 'image-edit'];

@@ -60,6 +60,7 @@
   - 腹膜透析: localStorage `pdKanri.v1`（患者・記録）、`pdKanri.master`（患者マスタ。追加時の候補）
   - 処方管理: localStorage `shohoKanri.v1`（患者・処方履歴・施設・休日・設定）、`shohoKanri.master`（患者マスタ）
   - 腎機能: localStorage `renalKanri.v1`（患者・血液検査・身長体重）、`renalKanri.master`（患者マスタ。検索して登録）
+  - 患者情報閲覧: localStorage `patientView.*`（薬局用印刷の設定）
   - 画像編集: localStorage `mosaic-*`（設定・吹き出しの登録）、IndexedDB `image-edit`（フォルダの記録。バックアップ対象外）
 - 一括復元・削除は IndexedDB を**削除せず中身だけ入れ替える**（アプリが開いたままでも待たされないように）。
   持参薬管理・ワクチン接種管理は `onversionchange` で接続を閉じて譲る。
@@ -154,11 +155,14 @@
   Excel 取込で読む見出し（前回往診日 など Excel 側の名前）はそのまま。
   利用者の Excel には実在の施設名・薬局名・クリニック名と電話番号（VBA の既定値）が入っているので、コード・テストに入れない。
   テスト `node --test apps/shoho/tests/shoho-logic.test.js`。
-- 患者情報閲覧（新規。見るだけ・保存データなし・患者マスタ取込なし `noImport`）: 各アプリの保存データを直接読み、患者ごとに
+- 患者情報閲覧（新規。見るだけ・保存は薬局用印刷の設定だけ・患者マスタ取込なし `noImport`）: 各アプリの保存データを直接読み、患者ごとに
   基本情報（各アプリの患者マスタを ID でまとめる）・処方管理（次回往診予定日・残薬）・腎機能（最新の採血の `RenalLogic.calc`、区分差）・お守り薬（在庫中＋使用記録。期限の色は `StockLogic`）・
   持参薬（最新の記録の患者メモ・薬・一包化の残り）・腹膜透析（初期体重・透析液・最新の報告・記録の抜け）・ワクチン（4種の状態。ID で照合）・指示書（履歴）を表示。
   照合は `PatientLogic.matchKind`（記録に ID があれば ID だけ、無ければ氏名で「氏名で照合」表示）。持参薬の IndexedDB は無いときに作らない（`onupgradeneeded` で中止）。
-  タブを開くたびに読み込み直す（まとめ画面が `patientView:'refresh'` を送る）。A4縦印刷（データの無い項目＝`.card.empty` は印刷しない。利用者の指定）。各アプリの保存形式を変えたら `apps/patient/app.js` も直す。
+  タブを開くたびに読み込み直す（まとめ画面が `patientView:'refresh'` を送る）。A4縦印刷（データの無い項目＝`.card.empty` は印刷しない。利用者の指定）。
+  「通常印刷／薬局用印刷」の切り替え: 薬局用では `data-pk` の付いた項目（欄・行・表の見出し＝列）に ✕／↺ を付け、外した項目を印刷しない
+  （`patientView.print` = {mode, off:[キー]}。全患者共通。まとめ画面の一括バックアップ・削除の対象 `DATA_APPS.patient`）。
+  印刷直前（`beforeprint`）に html へ `printlike` を付けて用紙幅（190mm）で配置し、`table.list`・`.fit` を1行（nowrap）に収まるまで文字を縮小（`fitAll`。6.5px でも収まらなければ折り返す）。各アプリの保存形式を変えたら `apps/patient/app.js` も直す。
   テスト `node --test apps/patient/tests/patient-logic.test.js`。
 - 相互作用チェック（新規。保存データ・患者マスタ取込なし。`APPS` の `noImport`）: 貼り付けた処方文から薬剤名だけを取り出し
   （`KeggLogic.extractName`: 番号・3T・3×1・毎食後・14日間などを除く。タブ区切り可。全角は NFKC で半角に）、薬価データで照合して

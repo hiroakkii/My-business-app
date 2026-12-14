@@ -62,33 +62,57 @@ table.kv th { text-align: left; color: var(--muted); font-weight: normal; paddin
 table.kv td { padding: 2px 0; }
 table.list { border-collapse: collapse; width: 100%; font-size: 13px; }
 table.list th, table.list td { padding: 4px 8px; border-bottom: 1px solid var(--line2); text-align: left; vertical-align: top; }
-table.list th { background: #eef2f6; font-size: 12px; white-space: nowrap; }
+table.list th { background: #eef2f6; font-size: .92em; white-space: nowrap; }
 table.list small { color: var(--muted); }
 tr.yellow td { background: var(--yellow-bg); }
 tr.red td { background: var(--red-bg); }
 tr.vs-over td { background: var(--red-bg); }
 tr.vs-done td, tr.vs-cancel td { color: var(--muted); }
-.chip { display: inline-block; font-size: 11px; padding: 0 6px; border-radius: 8px; background: #e3f3e6; color: #1f6b2f; }
+.chip { display: inline-block; font-size: .85em; padding: 0 6px; border-radius: 8px; background: #e3f3e6; color: #1f6b2f; }
 .chip.yellow { background: #ffe9a8; color: #7a5600; }
 .chip.red { background: #f8c9c2; color: #8f1f12; }
 .alert { color: #fff; background: var(--orange); padding: 1px 8px; border-radius: 4px; font-weight: bold; }
 .warn { color: var(--orange); font-weight: bold; }
-.g { display: inline-block; font-size: 11px; padding: 0 6px; border-radius: 8px; border: 1px solid var(--line); margin-top: 2px; }
+.g { display: inline-block; font-size: .85em; padding: 0 6px; border-radius: 8px; border: 1px solid var(--line); margin-top: 2px; }
 .g-G1, .g-G2 { background: #e3f3e6; border-color: #b6dcbd; color: #1f6b2f; }
 .g-G3a { background: #fff6d5; border-color: #ecd68a; color: #7a5600; }
 .g-G3b { background: #ffe9d1; border-color: #f0bd85; color: #8a4500; }
 .g-G4, .g-G5 { background: #fde4e1; border-color: #f0b3aa; color: #8f1f12; }
 ul.dx { margin: 4px 0; padding-left: 20px; font-size: 13px; }
+.kvgrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 16px; font-size: 13px; margin: 4px 0; }
+.kvi { display: flex; align-items: baseline; gap: 10px; padding: 3px 4px; border-bottom: 1px solid var(--line2); min-width: 0; }
+.kvi .k { color: var(--muted); font-size: .92em; white-space: nowrap; flex: none; min-width: 9em; }
+.kvi small { color: var(--muted); }
+.pki + .pki { margin-left: 1em; }
+.kvline .pki + .pki { margin-left: 0; }
 .print-head { display: none; }
+
+/* 薬局用印刷: ✕ で外す・↺ で戻す */
+.pmode { display: inline-flex; gap: 10px; font-size: 13px; border: 1px solid var(--line); border-radius: 5px; padding: 4px 10px; }
+.pmode label { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }
+#pharm-bar { background: #fff8e6; border-color: #ecd68a; font-size: 13px; }
+.pk-x { display: none; }
+body.pharm .pk-x { display: inline-block; padding: 0 5px; margin-left: 6px; font-size: 11px; line-height: 16px; color: var(--danger); border-color: #e3b3ad; vertical-align: middle; }
+body.pharm .pk-x.on { color: var(--accent); border-color: var(--accent); background: var(--accent-weak); }
+.pk-sample { display: inline-block; padding: 0 5px; font-size: 11px; border: 1px solid #e3b3ad; border-radius: 5px; color: var(--danger); background: #fff; }
+.pk-sample.on { color: var(--accent); border-color: var(--accent); background: var(--accent-weak); }
+body.pharm .pk-off, body.pharm .pk-coloff { opacity: .35; text-decoration: line-through; }
+body.pharm .pk-off .pk-x, body.pharm .pk-coloff .pk-x { text-decoration: none; }
+
+/* 印刷の配置（印刷する直前に html へ printlike を付け、用紙の幅で 1行に収まるか測って文字を小さくする） */
+html.printlike body { background: #fff; font-size: 11px; }
+html.printlike .no-print, html.printlike .card.empty { display: none !important; }
+html.printlike body.pharm .pk-off, html.printlike body.pharm .pk-coloff { display: none !important; }
+html.printlike .layout { display: block; padding: 0; }
+html.printlike main { width: 190mm; }
+html.printlike .panel { border: 1px solid #bbb; break-inside: avoid; padding: 6px 10px; margin-bottom: 6px; }
+html.printlike .print-head { display: flex; justify-content: space-between; font-size: 11px; color: #555; margin-bottom: 4px; }
+html.printlike table.list, html.printlike .sub, html.printlike .kvgrid, html.printlike ul.dx { font-size: 11px; }
+html.printlike .fitnw, html.printlike .fitnw * { white-space: nowrap; }
+html.printlike body.pharm .pk-off, html.printlike body.pharm .pk-coloff { opacity: 1; text-decoration: none; }
 
 @media print {
   @page { size: A4 portrait; margin: 10mm; }
-  body { background: #fff; font-size: 11px; }
   .no-print { display: none !important; }
-  .card.empty { display: none !important; }
-  .layout { display: block; padding: 0; }
-  .panel { border: 1px solid #bbb; break-inside: avoid; padding: 6px 10px; margin-bottom: 6px; }
-  .print-head { display: flex; justify-content: space-between; font-size: 11px; color: #555; margin-bottom: 4px; }
   table.list th, tr.yellow td, tr.red td, tr.vs-over td, .chip, .g, .alert, .tags i { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-  table.list { font-size: 11px; }
 }
