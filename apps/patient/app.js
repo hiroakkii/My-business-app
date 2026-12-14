@@ -148,7 +148,7 @@
     const o = opts || {};
     const open = o.noOpen ? '' : '<button type="button" class="small no-print" data-open="' + app + '">' + esc(APP_LABEL[app]) + 'で開く</button>';
     return '<section class="panel card' + (o.empty ? ' empty' : '') + '"' + (o.empty ? '' : pk(app)) + '><div class="card-head pk-host"><h2>' + esc(title) + '</h2>' +
-      (o.byName ? '<span class="byname" title="ID が入っていない記録を、氏名が同じなので表示しています">氏名で照合</span>' : '') +
+      (o.byName ? '<span class="byname" title="この欄には、ID が入っていない記録を氏名が同じなので表示しています。同姓同名の別の患者の記録が混ざっていないか確認してください（元のアプリで ID を入れると、ID で照合します）">⚠ 氏名で照合（IDなし・同姓同名に注意）</span>' : '') +
       '<span class="spacer"></span>' + open + '</div>' + body + '</section>';
   }
   const none = (t) => '<p class="none">' + esc(t || '記録なし') + '</p>';

@@ -923,6 +923,8 @@
     }
     $('#print-body').innerHTML = html.join('');
     $('#page-style').textContent = `@page { size: A4 ${state.settings.paper === 'landscape' ? 'landscape' : 'portrait'}; margin: ${PRINT_MARGIN_MM}mm; }`;
+    const dir = state.settings.paper === 'landscape' ? '横' : '縦', pn = $('#paper-note-list');
+    if (pn) { pn.textContent = `用紙 A4 ${dir}（印刷画面の「用紙サイズ」を A4 に）`; pn.title = `この印刷物は A4 ${dir}です。印刷画面の「用紙サイズ」を A4 にしてください（「倍率」は既定のまま）。`; }
   }
 
   // ---------- 全体 ----------

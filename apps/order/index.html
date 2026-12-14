@@ -189,6 +189,7 @@
         <strong>印刷プレビュー（A4 縦）</strong>
         <label class="inline"><input type="checkbox" id="opt-show-unchecked" checked> 選ばなかった選択肢も□で印刷</label>
         <button type="button" class="btn primary" id="btn-print">履歴に保存して印刷</button>
+        <span class="paper-note" style="font-size:12px;color:#7a5200;white-space:nowrap" title="この印刷物は A4 縦です。印刷画面の「用紙サイズ」を A4 にしてください（「倍率」は既定のまま）。">用紙 A4 縦（印刷画面の「用紙サイズ」を A4 に）</span>
       </div>
       <div class="warnings" id="form-warnings"></div>
       <div class="preview-scroll">
@@ -304,5 +305,8 @@
   <script src="app.js"></script>
 <!-- まとめ版の「患者マスタ一括取込」用（単独で開いたときは何もしません） -->
 <script src="../common/portal-import.js" data-app="order"></script>
+<!-- まとめ版の「バックアップの知らせ」用（単独で開いたときだけ表示） -->
+<script src="../common/backup-core.js"></script>
+<script src="../common/backup-reminder.js" data-app="order"></script>
 </body>
 </html>

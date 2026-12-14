@@ -716,7 +716,7 @@ function openCalPopup(anchor, counts, value, onPick, printInfo){
     pop.innerHTML = `<div class="calhd"><button type="button" class="small" data-mv="-1">◀</button><b>${y}年${m}月</b><button type="button" class="small" data-mv="1">▶</button></div>
       <div class="calgrid">${[...WD].map(w=>`<i>${w}</i>`).join('')}${cells}</div>
       <div class="hint" style="margin-top:6px">${multi?`${VSHORT_NOTE}の人数です。`:'数字は予定の人数です。'}薄い日付は過去です。</div>
-      <div class="jdact" style="align-items:center;flex-wrap:wrap">${y}年${m}月から<select data-pn>${[1,2,3,4,5,6,12].map(n=>`<option value="${n}" ${n===pn?'selected':''}>${n}か月分</option>`).join('')}</select><button type="button" class="small" data-print>印刷</button><button type="button" class="small" data-x>閉じる</button></div>`;
+      <div class="jdact" style="align-items:center;flex-wrap:wrap">${y}年${m}月から<select data-pn>${[1,2,3,4,5,6,12].map(n=>`<option value="${n}" ${n===pn?'selected':''}>${n}か月分</option>`).join('')}</select><button type="button" class="small" data-print title="A4 横で印刷します。印刷画面の「用紙サイズ」を A4 にしてください。">印刷（A4 横）</button><button type="button" class="small" data-x>閉じる</button></div>`;
   };
   draw(); dlg.appendChild(pop);
   pop.onclick = ev => {
@@ -1521,6 +1521,7 @@ async function doBackup(){
   }
   if(where === 'download') download(new Blob([data], {type:'application/json'}), name);
   state.lastBackup = label; state.dirty = false; persist(false); renderHeader();
+  if(window.BackupCore) window.BackupCore.mark(['vaccine'], d);   // バックアップの知らせ用の記録
   toast(where === 'folder' ? `バックアップを保存しました（フォルダ「${backupDir.name}」）` : 'バックアップファイルを保存しました（ダウンロード）');
   return where;
 }
@@ -1704,7 +1705,7 @@ function openPlanList(){
       <label><input type="checkbox" id="plPb"> 施設ごとに改ページ</label>
     </div>
     <div id="plBody" style="border:1px solid var(--line);border-radius:6px;padding:12px;background:#fff"></div>`,
-    `<span class="grow"></span><button id="plClose">閉じる</button><button class="primary" id="plPrint">印刷する</button>`, 'min(1100px,96vw)');
+    `<span class="grow"></span><span class="paper-note" style="font-size:12px;color:#7a5200;white-space:nowrap" title="この印刷物は A4 横です。印刷画面の「用紙サイズ」を A4 にしてください（「倍率」は既定のまま）。">用紙 A4 横（印刷画面の「用紙サイズ」を A4 に）</span><button id="plClose">閉じる</button><button class="primary" id="plPrint">印刷する</button>`, 'min(1100px,96vw)');
   const draw = () => { $('#plBody').innerHTML = planListHtml(date, scope, pb); };
   $('#plDate').onchange = ev => { date = ev.target.value || t; draw(); };
   $('#plAll').onchange = ev => { scope = ev.target.checked ? 'all' : 'cur'; draw(); };
@@ -2069,7 +2070,7 @@ function openSendList(){
       <label><input type="checkbox" id="slPb" checked> 区分ごとに改ページ</label>
     </div>
     <div id="slBody" style="border:1px solid var(--line);border-radius:6px;padding:12px;background:#fff"></div>`,
-    `<span class="grow"></span><button id="slClose">閉じる</button><button class="primary" id="slPrint">印刷する</button>`, 'min(900px,96vw)');
+    `<span class="grow"></span><span class="paper-note" style="font-size:12px;color:#7a5200;white-space:nowrap" title="この印刷物は A4 横です。印刷画面の「用紙サイズ」を A4 にしてください（「倍率」は既定のまま）。">用紙 A4 横（印刷画面の「用紙サイズ」を A4 に）</span><button id="slClose">閉じる</button><button class="primary" id="slPrint">印刷する</button>`, 'min(900px,96vw)');
   const draw = () => { $('#slBody').innerHTML = sendListHtml(date, scope, city, pb); };
   $('#slDate').onchange = ev => { date = ev.target.value || t; draw(); };
   $('#slAll').onchange = ev => { scope = ev.target.checked ? 'all' : 'cur'; draw(); };
@@ -2205,5 +2206,8 @@ if(!hasData()) setTimeout(() => openRestore('保存されているデータが�
 <script src="portal-fs-bridge.js"></script>
 <!-- まとめ版の「患者マスタ一括取込」用（単独で開いたときは何もしません） -->
 <script src="../common/portal-import.js" data-app="vaccine"></script>
+<!-- まとめ版の「バックアップの知らせ」用（単独で開いたときだけ表示） -->
+<script src="../common/backup-core.js"></script>
+<script src="../common/backup-reminder.js" data-app="vaccine"></script>
 </body>
 </html>

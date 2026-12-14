@@ -647,6 +647,10 @@
       const q = r.quantity ? ' ' + r.quantity + r.unit : '';
       lines.push('薬剤 ' + (i + 1) + '：' + r.drugName + q + '（' + r.category + '）' + (r.note ? ' 備考: ' + r.note : ''));
     });
+    if (!f.patientId) {
+      lines.push('', '⚠ 患者IDが入っていません。', 'IDが無いと、患者情報閲覧などでは氏名だけで照合するため、同姓同名の別の患者と取り違えるおそれがあります。',
+        '（「キャンセル」で戻り、患者名の候補から選ぶと ID が入ります）');
+    }
     if (!editingId && unverified.length) {
       lines.push('', '⚠ 次の薬剤は、有効期限をまだ確認していません。', '・' + unverified.join('\n・'),
         '（「キャンセル」で戻り、薬剤マスタで確認できます）');
@@ -1519,6 +1523,7 @@
   $('#backup-export').addEventListener('click', () => {
     downloadBlob(new Blob([JSON.stringify(db, null, 2)], { type: 'application/json' }),
       '在庫管理バックアップ_' + L.toISO(today()) + '.json');
+    if (window.BackupCore) window.BackupCore.mark(['stock']);   // まとめ版: バックアップの知らせ用の記録
   });
 
   $('#backup-import').addEventListener('change', async (e) => {

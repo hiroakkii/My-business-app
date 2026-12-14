@@ -450,6 +450,8 @@ ${checksHtml(doc, 'special')}</td></tr>
   function printSheet() {
     const doc = formToDoc();
     const msgs = validate(doc);
+    // IDが無いと、患者情報閲覧などでは氏名だけで照合するため、同姓同名の別の患者と取り違えるおそれがある
+    if (!String(doc.pt_id || '').trim()) msgs.push('患者IDが入っていません（IDが無いと、患者情報閲覧などでは氏名だけで照合するため、同姓同名の別の患者と取り違えるおそれがあります）');
     if (msgs.length && !confirm(`次の点を確認してください。\n\n${msgs.map((m) => `・${m}`).join('\n')}\n\nこのまま印刷しますか？`)) return;
     saveToHistory(doc);
     renderPreview();

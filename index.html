@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <!-- このページ自体は外部と通信しません。各アプリの通信設定は、それぞれのアプリの index.html に従います -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; frame-src 'self'; img-src 'self' data:; connect-src 'none'; form-action 'none'; object-src 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; frame-src 'self'; img-src 'self' data:; connect-src 'none'; form-action 'none'; object-src 'none'; base-uri 'none'">
 <title>業務アプリ</title>
 <style>
 :root{
@@ -62,6 +62,22 @@ nav .tools{margin-left:auto;align-self:center;display:flex;gap:8px;margin-bottom
 nav .tools button{border-radius:4px;font-size:12px;padding:4px 12px;white-space:nowrap}
 nav .import{background:var(--accent);color:#fff;font-weight:600}
 nav .import:hover{background:#2f78c2}
+/* 最後のバックアップの表示（7日以上・未実施はオレンジ） */
+nav .bkinfo{background:none;border:1px solid rgba(255,255,255,.3);color:var(--bar-ink);font-weight:400}
+nav .bkinfo:hover{background:var(--tab-hover)}
+nav .bkinfo.late{background:#f0a54a;border-color:#f0a54a;color:#3a2000;font-weight:600}
+nav .bkinfo.late:hover{background:#f5b565}
+nav .bkinfo[hidden]{display:none}
+/* 上の表示がタブに押されて見えないときに、右下にも出す（7日以上・未実施のときだけ） */
+#bkfloat{position:fixed;right:12px;bottom:12px;z-index:50;appearance:none;border:1px solid #f0a54a;border-radius:16px;
+  background:#f0a54a;color:#3a2000;font:inherit;font-size:12px;font-weight:600;padding:5px 12px;cursor:pointer;
+  box-shadow:0 2px 6px rgba(0,0,0,.25)}
+#bkfloat:hover{background:#f5b565}
+#bkfloat[hidden]{display:none}
+#data-last{margin:4px 0 8px;font-size:13px}
+#data-last summary{cursor:pointer}
+#data-last summary.late{color:#a35400;font-weight:600}
+#data-last pre{margin:4px 0 0 1em;font:inherit;white-space:pre-line;color:#44505c}
 nav .reset{align-self:center;margin-bottom:6px;padding:3px 10px;font-size:12px;
   font-weight:400;border-radius:4px;border:1px solid rgba(255,255,255,.3);opacity:.85}
 nav .reset:hover{opacity:1}
@@ -134,6 +150,7 @@ nav .reset[hidden]{display:none}
     <p>各アプリのデータ（患者マスタ・登録データ・設定）を1つのファイルに保存します。
       パスワードを入れると暗号化して保存します（<b>忘れると復元できません</b>）。パスワードなしのファイルは誰でも中身を読めるので、保管場所に注意してください。<br>
       ※ 指示書の郵便番号データと、ワクチン接種管理の保存先フォルダの設定は含みません（復元後に設定し直してください）。</p>
+    <details id="data-last"><summary></summary><pre></pre></details>
     <div class="row">
       <span class="pw"><input type="password" id="data-pw" placeholder="パスワード（任意）" autocomplete="new-password"><button type="button" class="eye" data-for="data-pw" aria-pressed="false" title="入力したパスワードを表示します">表示</button></span>
       <span class="pw"><input type="password" id="data-pw2" placeholder="パスワード（確認）" autocomplete="new-password"><button type="button" class="eye" data-for="data-pw2" aria-pressed="false" title="入力したパスワードを表示します">表示</button></span>
@@ -179,6 +196,7 @@ nav .reset[hidden]{display:none}
   </div>
   <input type="file" id="bulk-input" accept=".xlsx,.xlsm,.xls,.csv" hidden>
 </dialog>
+<script src="apps/common/backup-core.js"></script>
 <script>
 (function(){
   'use strict';
@@ -315,7 +333,13 @@ nav .reset[hidden]{display:none}
   dataBtn.className = 'import';
   dataBtn.textContent = 'バックアップ・データ削除';
   dataBtn.title = 'すべてのアプリのデータをまとめてバックアップ・復元・削除します';
+  // 最後のバックアップ（押すとバックアップの画面を開く）
+  var bkInfo = document.createElement('button');
+  bkInfo.type = 'button';
+  bkInfo.className = 'bkinfo';
+  bkInfo.hidden = true;
   tools.appendChild(resetBtn);
+  tools.appendChild(bkInfo);
   tools.appendChild(importBtn);
   tools.appendChild(dataBtn);
   nav.appendChild(tools);
@@ -649,160 +673,15 @@ nav .reset[hidden]{display:none}
   });
 
   // ---- 一括バックアップ・復元・削除 ----
-  // パソコン内のファイルとして開くと、6つのアプリと このページは同じ保存領域を使うので、ここから直接読み書きできる。
-  // 同じ PC の別のツールのデータを消さないよう、各アプリが使う名前のものだけを対象にする。
-  var DATA_APPS = {
-    'image-edit': { ls: ['mosaic-'],              idb: ['image-edit'] },           // 吹き出しの登録・設定。IndexedDB はフォルダの記録
-    'stock':      { ls: ['abx-stock-control-'],   idb: [] },
-    'order':      { ls: ['homeTransitionOrder.'], idb: ['homeTransitionOrder'] },  // IndexedDB は郵便番号データ
-    'visit-list': { ls: ['visitPatientList.'],    idb: [] },
-    'vaccine':    { ls: ['vaccineKanri.'],        idb: ['vaccineKanri.fs'] },      // IndexedDB は保存先フォルダの記録
-    'jisan':      { ls: ['jisan-yaku-'],          idb: ['jisan-yaku-db'] },
-    'pd':         { ls: ['pdKanri.'],             idb: [] },
-    'renal':      { ls: ['renalKanri.'],          idb: [] },
-    'shoho':      { ls: ['shohoKanri.'],          idb: [] },
-    'patient':    { ls: ['patientView.'],         idb: [] }   // 薬局用印刷の設定
-  };
-  // バックアップに入れない IndexedDB（郵便番号データは公開データで読み込み直せる・フォルダの記録はファイルにできない）
-  var IDB_NO_BACKUP = ['homeTransitionOrder', 'vaccineKanri.fs', 'image-edit'];
-  var BACKUP_FORMAT = 'business-app-backup';
+  // パソコン内のファイルとして開くと、各アプリと このページは同じ保存領域を使うので、ここから直接読み書きできる。
+  // 読み書き・暗号化の部品は apps/common/backup-core.js（単独で開いたアプリのバックアップと共通）。
+  var BC = window.BackupCore;
+  var DATA_APPS = BC.DATA_APPS, BACKUP_FORMAT = BC.BACKUP_FORMAT;
+  var lsKeys = BC.lsKeys, replaceIdb = BC.replaceIdb;
   var dataDlg = document.getElementById('data'), dataStatus = document.getElementById('data-status');
   var dataBusy = false;
 
-  function lsKeys(appId){
-    var pre = DATA_APPS[appId].ls, out = [];
-    for (var i = 0; i < localStorage.length; i++) {
-      var k = localStorage.key(i);
-      if (pre.some(function(p){ return k.indexOf(p) === 0; })) out.push(k);
-    }
-    return out;
-  }
-  // どの処理も一定時間で打ち切り、画面が止まったままにならないようにする
-  var STEP_TIMEOUT = 15000;
-  function withTimeout(p, what, ms){
-    var t;
-    return Promise.race([p, new Promise(function(_, rej){
-      t = setTimeout(function(){ rej(new Error(what + 'が ' + Math.round((ms || STEP_TIMEOUT) / 1000) + ' 秒たっても終わりませんでした。')); }, ms || STEP_TIMEOUT);
-    })]).finally(function(){ clearTimeout(t); });
-  }
-  function reqP(r, what){
-    return withTimeout(new Promise(function(res, rej){
-      r.onsuccess = function(){ res(r.result); };
-      r.onerror = function(e){ if (e && e.preventDefault) e.preventDefault(); rej(r.error || new Error(what + 'に失敗しました')); };
-    }), what || 'データの読み書き');
-  }
-  // データベースがあるか調べる（無いときに空のものを作ってしまわないよう、作成は取り消す）
-  async function idbExists(name){
-    if (indexedDB.databases) {
-      try {
-        var list = await withTimeout(indexedDB.databases(), 'データベース一覧の取得', 3000);
-        return list.some(function(d){ return d.name === name; });
-      } catch(e) { /* 一覧が取れないブラウザ・状況では、開いて確かめる */ }
-    }
-    return withTimeout(new Promise(function(res, rej){
-      var created = false, r = indexedDB.open(name);
-      r.onupgradeneeded = function(){ created = true; r.transaction.abort(); };
-      r.onsuccess = function(){ r.result.close(); res(true); };
-      r.onerror = function(e){ if (e && e.preventDefault) e.preventDefault(); if (created) res(false); else rej(r.error); };
-      r.onblocked = function(){ rej(new Error('「' + name + '」がほかの画面で使用中です。')); };
-    }), '「' + name + '」の確認');
-  }
-  function openIdb(name){
-    return withTimeout(new Promise(function(res, rej){
-      var r = indexedDB.open(name);
-      r.onsuccess = function(){ var db = r.result; db.onversionchange = function(){ db.close(); }; res(db); };
-      r.onerror = function(e){ if (e && e.preventDefault) e.preventDefault(); rej(r.error); };
-      r.onblocked = function(){ rej(new Error('「' + name + '」がほかの画面で使用中です。ほかのタブ・ウィンドウでアプリを開いていたら閉じてください。')); };
-    }), '「' + name + '」を開く処理').catch(function(e){
-      throw new Error(e.message + '\n別の画面（または以前の操作）がこのデータを使ったまま残っています。ブラウザ（Edge / Chrome）のウィンドウを一度すべて閉じてから開き直し、もう一度お試しください。');
-    });
-  }
-  async function dumpIdb(name){
-    if (!(await idbExists(name))) return null;
-    var db = await openIdb(name);
-    try {
-      var out = { version: db.version, stores: {} };
-      for (var i = 0; i < db.objectStoreNames.length; i++) {
-        var sn = db.objectStoreNames[i], st = db.transaction(sn, 'readonly').objectStore(sn);
-        var meta = {
-          keyPath: st.keyPath, autoIncrement: st.autoIncrement,
-          indexes: Array.prototype.map.call(st.indexNames, function(n){ var x = st.index(n); return { name: n, keyPath: x.keyPath, unique: x.unique, multiEntry: x.multiEntry }; })
-        };
-        var keysReq = st.getAllKeys(), valsReq = st.getAll();   // 同じ読み取りの中で、キーと中身をそろえて取る
-        var keys = await reqP(keysReq, '「' + name + '」の読み込み');
-        var vals = await reqP(valsReq, '「' + name + '」の読み込み');
-        meta.records = keys.map(function(k, j){ return [k, vals[j]]; });
-        out.stores[sn] = meta;
-      }
-      return out;
-    } finally { db.close(); }
-  }
-  // データベースの中身を置き換える（dump が null なら空にする）。
-  // データベース自体は消さずに中身だけを入れ替えるので、アプリが開いたままでも待たされない。
-  async function replaceIdb(name, dump){
-    var exists = await idbExists(name);
-    if (!exists && !dump) return;
-    var db;
-    if (exists) {
-      db = await openIdb(name);
-      var fits = !dump || (db.version === dump.version && Object.keys(dump.stores).every(function(sn){
-        if (!db.objectStoreNames.contains(sn)) return false;
-        var st = db.transaction(sn, 'readonly').objectStore(sn);
-        return JSON.stringify(st.keyPath) === JSON.stringify(dump.stores[sn].keyPath);
-      }));
-      if (!fits) {
-        db.close();
-        throw new Error('「' + name + '」の形式がバックアップと違うため復元できません（アプリの版が違う可能性があります）。');
-      }
-    } else {
-      // まだ無いときは、バックアップと同じ形で作る
-      var r = indexedDB.open(name, dump.version);
-      r.onupgradeneeded = function(){
-        Object.keys(dump.stores).forEach(function(sn){
-          var d = dump.stores[sn], o = { autoIncrement: !!d.autoIncrement };
-          if (d.keyPath != null) o.keyPath = d.keyPath;
-          var st = r.result.createObjectStore(sn, o);
-          (d.indexes || []).forEach(function(x){ st.createIndex(x.name, x.keyPath, { unique: x.unique, multiEntry: x.multiEntry }); });
-        });
-      };
-      db = await reqP(r, '「' + name + '」の作成');
-    }
-    try {
-      var names = Array.prototype.slice.call(db.objectStoreNames);
-      if (!names.length) return;
-      // 全部の入れ物を1回の書き込みで処理する（途中で失敗したら全部元のまま）
-      var tx = db.transaction(names, 'readwrite');
-      names.forEach(function(sn){
-        var st = tx.objectStore(sn);
-        st.clear();
-        var d = dump && dump.stores[sn];
-        if (d) d.records.forEach(function(rec){ if (d.keyPath != null) st.put(rec[1]); else st.put(rec[1], rec[0]); });
-      });
-      await withTimeout(new Promise(function(res, rej){ tx.oncomplete = res; tx.onerror = tx.onabort = function(){ rej(tx.error || new Error('書き込みが取り消されました')); }; }), '「' + name + '」への書き込み');
-    } finally { db.close(); }
-  }
-
-  // ---- 暗号化（パスワード → PBKDF2 → AES-GCM） ----
-  var KDF_ITER = 310000;
-  function b64(buf){ var b = new Uint8Array(buf), s = ''; for (var i = 0; i < b.length; i += 0x8000) s += String.fromCharCode.apply(null, b.subarray(i, i + 0x8000)); return btoa(s); }
-  function unb64(s){ var t = atob(s), b = new Uint8Array(t.length); for (var i = 0; i < t.length; i++) b[i] = t.charCodeAt(i); return b; }
-  async function aesKey(pw, salt, iter){
-    var base = await crypto.subtle.importKey('raw', new TextEncoder().encode(pw), 'PBKDF2', false, ['deriveKey']);
-    return crypto.subtle.deriveKey({ name: 'PBKDF2', salt: salt, iterations: iter, hash: 'SHA-256' }, base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
-  }
-  async function encrypt(text, pw){
-    var salt = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12));
-    var ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv: iv }, await aesKey(pw, salt, KDF_ITER), new TextEncoder().encode(text));
-    return { format: BACKUP_FORMAT, version: 1, encrypted: 'AES-GCM', kdf: 'PBKDF2-SHA256', iterations: KDF_ITER, salt: b64(salt), iv: b64(iv), data: b64(ct) };
-  }
-  async function decrypt(env, pw){
-    var key = await aesKey(pw, unb64(env.salt), env.iterations);
-    try { return new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64(env.iv) }, key, unb64(env.data))); }
-    catch(e) { throw new Error('パスワードが違うか、ファイルが壊れています。'); }
-  }
-
   function setStatus(cls, msg){ dataStatus.className = 'status' + (cls ? ' ' + cls : ''); dataStatus.textContent = msg; }
-  function stamp(){ var d = new Date(), z = function(n){ return ('0' + n).slice(-2); }; return d.getFullYear() + z(d.getMonth() + 1) + z(d.getDate()) + '_' + z(d.getHours()) + z(d.getMinutes()); }
   function readPw(){
     var a = document.getElementById('data-pw').value, b = document.getElementById('data-pw2').value;
     if (a !== b) throw new Error('パスワードと確認用のパスワードが一致しません。');
@@ -836,36 +715,18 @@ nav .reset[hidden]{display:none}
     var pw = readPw();
     if (pw && !(window.crypto && crypto.subtle)) throw new Error('このブラウザ・開き方では暗号化が使えません。パスワードを空にして保存するか、Microsoft Edge / Google Chrome で開いてください。');
     var now = new Date(), label = backupLabel(now);
-    var data = { format: BACKUP_FORMAT, version: 1, createdAt: now.toISOString(), apps: appIds, localStorage: {}, indexedDB: {} };
-    for (var i = 0; i < appIds.length; i++) {
-      setStatus('', 'バックアップを作成しています…（' + appLabel(appIds[i]) + ' のデータを読み込み中）');
-      try {
-        lsKeys(appIds[i]).forEach(function(k){ data.localStorage[k] = localStorage.getItem(k); });
-        var dbs = DATA_APPS[appIds[i]].idb.filter(function(n){ return IDB_NO_BACKUP.indexOf(n) < 0; });
-        for (var j = 0; j < dbs.length; j++) { var d = await dumpIdb(dbs[j]); if (d) data.indexedDB[dbs[j]] = d; }
-      } catch(e) {
-        throw new Error(appLabel(appIds[i]) + ' のデータを読み込めませんでした。\n' + (e && e.message || e));
-      }
-    }
+    var data = await BC.collect(appIds, function(t){ setStatus('', 'バックアップを作成しています…（' + t + '）'); });
     // バックアップの中のデータも「バックアップ済み」にしておく（復元したときに警告が出ないように）
     Object.keys(BACKUP_MARK).forEach(function(id){
       var k = BACKUP_MARK[id].key;
       if (data.localStorage[k] != null) data.localStorage[k] = markInJson(data.localStorage[k], id, label);
     });
-    setStatus('', 'バックアップを作成しています…（ファイルにまとめています）');
-    var text = JSON.stringify(data);
-    if (pw) {
-      setStatus('', 'バックアップを作成しています…（暗号化しています）');
-      try { text = JSON.stringify(await withTimeout(encrypt(text, pw), '暗号化', 60000)); }
-      catch(e) { throw new Error('暗号化できませんでした。\n' + (e && e.message || e)); }
-    }
+    setStatus('', 'バックアップを作成しています…（' + (pw ? '暗号化しています' : 'ファイルにまとめています') + '）');
+    var text = await BC.toFileText(data, pw);
     setStatus('', 'バックアップを作成しています…（ファイルを保存しています）');
-    var name = '業務アプリ_一括バックアップ_' + stamp() + (pw ? '_暗号化' : '') + '.json';
-    var a = document.createElement('a');
-    a.href = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
-    a.download = name;
-    document.body.appendChild(a); a.click(); a.remove();
-    setTimeout(function(){ URL.revokeObjectURL(a.href); }, 60000);
+    var name = '業務アプリ_一括バックアップ_' + BC.stamp() + (pw ? '_暗号化' : '') + '.json';
+    BC.download(text, name);
+    BC.mark(appIds, now);   // バックアップの知らせ用の記録
     try { await markBackedUp(appIds, label); } catch(e) { /* 記録できなくてもバックアップ自体は保存済み */ }
     return { name: name, encrypted: !!pw, keys: Object.keys(data.localStorage).length, dbs: Object.keys(data.indexedDB).length };
   }
@@ -934,6 +795,7 @@ nav .reset[hidden]{display:none}
       l.appendChild(c); l.appendChild(document.createTextNode(a.label));
       box.appendChild(l);
     });
+    refreshBkInfo();
     setStatus('', '');
     pw2Touched = false;
     checkPw();
@@ -959,34 +821,18 @@ nav .reset[hidden]{display:none}
     if (!file) return;
     busy(true); setStatus('', '読み込んでいます…');
     try {
-      var obj = JSON.parse(await file.text());
-      if (!obj || obj.format !== BACKUP_FORMAT) throw new Error('一括バックアップのファイルではありません。各アプリ個別のバックアップは、それぞれのアプリで復元してください。');
-      if (obj.encrypted) {
-        var pw = document.getElementById('data-rpw').value;
-        if (!pw) throw new Error('暗号化されたファイルです。「ファイルを選んで復元」の横にパスワードを入れてから、もう一度選んでください。');
-        if (!(window.crypto && crypto.subtle)) throw new Error('このブラウザ・開き方では暗号化したファイルを開けません。Microsoft Edge / Google Chrome で開いてください。');
-        setStatus('', 'パスワードを確認しています…');
-        obj = JSON.parse(await withTimeout(decrypt(obj, pw), '復号', 60000));
+      var obj;
+      try { obj = await BC.readFileText(await file.text(), document.getElementById('data-rpw').value); }
+      catch(err) {
+        if (err instanceof SyntaxError || /バックアップファイルではありません/.test(err.message)) throw new Error('一括バックアップのファイルではありません。各アプリ個別のバックアップは、それぞれのアプリで復元してください。');
+        if (err.needPassword) throw new Error('暗号化されたファイルです。「ファイルを選んで復元」の横にパスワードを入れてから、もう一度選んでください。');
+        throw err;
       }
-      if (!obj.localStorage || !obj.indexedDB) throw new Error('バックアップファイルの中身が読み取れません。');
       var ids = (obj.apps || []).filter(function(id){ return DATA_APPS[id]; });
       var labels = ids.map(function(id){ return APPS.find(function(a){ return a.id === id; }).label; });
       if (!confirm(new Date(obj.createdAt).toLocaleString('ja-JP') + ' のバックアップで、次のアプリのデータをすべて置き換えます。\n\n' + labels.join('\n') + '\n\nよろしいですか？')) { setStatus('', ''); busy(false); return; }
       closeAllFrames();
-      // ① 先にデータベース（失敗する可能性がある方）を書き戻す。失敗したらほかのデータには触れない
-      for (var i = 0; i < ids.length; i++) {
-        var dbs = DATA_APPS[ids[i]].idb.filter(function(n){ return IDB_NO_BACKUP.indexOf(n) < 0; });
-        for (var j = 0; j < dbs.length; j++) {
-          setStatus('', '復元しています…（' + appLabel(ids[i]) + '）');
-          try { await replaceIdb(dbs[j], obj.indexedDB[dbs[j]] || null); }
-          catch(err) { throw new Error(appLabel(ids[i]) + ' のデータを復元できませんでした。ほかのアプリのデータは変更していません。\n' + (err && err.message || err)); }
-        }
-      }
-      // ② localStorage を置き換える
-      ids.forEach(function(id){ lsKeys(id).forEach(function(k){ localStorage.removeItem(k); }); });
-      Object.keys(obj.localStorage).forEach(function(k){
-        if (ids.some(function(id){ return DATA_APPS[id].ls.some(function(p){ return k.indexOf(p) === 0; }); })) localStorage.setItem(k, obj.localStorage[k]);
-      });
+      await BC.restore(obj, ids, function(l){ setStatus('', '復元しています…（' + l + '）'); });
       alert('復元しました。画面を読み込み直します。');
       location.reload();
     } catch(e) {
@@ -1031,6 +877,49 @@ nav .reset[hidden]{display:none}
       location.reload();
     } catch(e) { setStatus('ng', '✕ ' + (e && e.message || e)); busy(false); reopenCurrent(); }
   });
+
+  // ---- 最後のバックアップの表示 ----
+  // データのあるアプリのうち、いちばん前にバックアップした日を出す（単独で開いたアプリでのバックアップ・各アプリの「バックアップ」も含む）
+  async function refreshBkInfo(){
+    var ids = [];
+    for (var i = 0; i < BC.REMIND_APPS.length; i++) {
+      try { if (await BC.hasData(BC.REMIND_APPS[i])) ids.push(BC.REMIND_APPS[i]); } catch(e) {}
+    }
+    var lastBox = document.getElementById('data-last');
+    lastBox.hidden = !ids.length;
+    if (!ids.length) { bkInfo.hidden = true; placeBkFloat(); return; }
+    var st = BC.status(ids);
+    bkInfo.hidden = false;
+    bkInfo.textContent = (st.overdue ? '⚠ ' : '') + st.text;
+    bkInfo.classList.toggle('late', st.overdue);
+    bkInfo.title = (st.overdue ? (st.days == null ? 'まだバックアップしていないアプリがあります。' : BC.REMIND_DAYS + '日以上バックアップしていないアプリがあります。') + '押すとバックアップできます。\n\n' : '押すとバックアップの画面を開きます。\n\n') + st.detail;
+    // バックアップの画面にも、アプリごとの日付を出す
+    var box = document.getElementById('data-last');
+    box.querySelector('summary').textContent = st.text + '（アプリごとの日付）';
+    box.querySelector('summary').classList.toggle('late', st.overdue);
+    box.querySelector('pre').textContent = st.detail;
+    placeBkFloat();
+  }
+  bkInfo.addEventListener('click', function(){ dataBtn.click(); });
+  var bkFloat = document.createElement('button');
+  bkFloat.type = 'button'; bkFloat.id = 'bkfloat'; bkFloat.hidden = true;
+  bkFloat.addEventListener('click', function(){ dataBtn.click(); });
+  document.body.appendChild(bkFloat);
+  // 上の表示が画面の外（タブの右側）に隠れているかどうか
+  function placeBkFloat(){
+    var r = bkInfo.getBoundingClientRect(), n = nav.getBoundingClientRect();
+    var visible = !bkInfo.hidden && r.width > 0 && r.left >= n.left && r.right <= n.right;
+    bkFloat.hidden = !(bkInfo.classList.contains('late') && !bkInfo.hidden && !visible);
+    bkFloat.textContent = bkInfo.textContent;
+    bkFloat.title = bkInfo.title;
+  }
+  nav.addEventListener('scroll', placeBkFloat);
+  window.addEventListener('resize', placeBkFloat);
+  window.addEventListener('businessapp-backup', refreshBkInfo);
+  window.addEventListener('storage', function(e){ if (!e.key || e.key === BC.LOG_KEY) refreshBkInfo(); });
+  document.addEventListener('visibilitychange', function(){ if (!document.hidden) refreshBkInfo(); });
+  setInterval(refreshBkInfo, 60 * 1000);   // タブの中のアプリで「バックアップ」を押したとき・日付が変わったときのため
+  setTimeout(refreshBkInfo, 1500);
 
   window.addEventListener('hashchange', function(){ show(location.hash.slice(1)); });
 

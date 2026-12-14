@@ -36,6 +36,11 @@ main{max-width:1280px;margin:16px auto;padding:0 16px}
 .pi.cur{background:var(--accent-bg);box-shadow:inset 3px 0 0 var(--accent)}
 .pi-main{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .pi .pid{font-size:12px;color:var(--sub)}
+.pi .pid.none{color:#a35400}
+/* 患者IDが空のときの注意（印刷しない） */
+.pid-warn{display:block;font-size:11px;color:#a35400;font-weight:600;line-height:1.3;margin-top:2px}
+.pid-warn[hidden]{display:none}
+@media print{.pid-warn{display:none!important}}
 .pi-sub{font-size:11px;color:var(--sub)}
 .pdel{position:absolute;right:2px;top:4px;border:none;background:none;color:#9aa5b1;padding:2px 6px}
 .pdel:hover{color:var(--warn);background:none}
@@ -215,7 +220,7 @@ td.c-calc{padding-top:9px;font-size:13px;line-height:1.4}
   <section class="card">
     <div class="patient">
       <label class="f">患者氏名<input data-p="name"></label>
-      <label class="f">患者ID<input data-p="pid"></label>
+      <label class="f">患者ID<input data-p="pid"><small class="pid-warn" id="pidWarn" hidden title="IDが無いと、患者情報閲覧などでは氏名だけで照合するため、同姓同名の別の患者と取り違えるおそれがあります。">⚠ IDが入っていません（氏名だけの照合になります）</small></label>
       <label class="f">確認日時<input type="datetime-local" data-p="dt"></label>
       <label class="f">確認者<input data-p="by"></label>
       <label class="f">アレルギー・副作用歴<input data-p="allergy"></label>
@@ -255,6 +260,7 @@ td.c-calc{padding-top:9px;font-size:13px;line-height:1.4}
       <label class="adjl" title="この日の最終服用まで残薬が届くのに必要な処方日数を、各薬剤に表示します">残薬を合わせる日<input type="date" id="adjDate"></label>
       <button id="btnPrintMemo" title="初診前の残薬確認用。残薬数までは同じで、右側は全てメモ欄(空白)にして印刷します">残薬確認用印刷</button>
       <button id="btnPrint">印刷</button>
+      <span class="paper-note" style="font-size:12px;color:#7a5200;white-space:nowrap" title="この印刷物は A4 横です。印刷画面の「用紙サイズ」を A4 にしてください（「倍率」は既定のまま）。">用紙 A4 横（印刷画面の「用紙サイズ」を A4 に）</span>
       <button id="btnClear" class="danger">全消去</button>
     </div>
     <div class="tablewrap">
@@ -591,6 +597,7 @@ function render(){
   tbody.innerHTML='';
   state.rows.forEach((r,i)=>tbody.appendChild(rowEl(r,i)));
   document.querySelectorAll('[data-p]').forEach(el=>el.value=state.patient[el.dataset.p]||'');
+  pidWarn();
   document.querySelectorAll('[data-t]').forEach(el=>el.value=state.times[el.dataset.t]||'');
   document.querySelectorAll('[data-pd]').forEach(el=>el.value=state.packDays[el.dataset.pd]||'');
   document.getElementById('adjDate').value=state.adjDate||'';
@@ -826,7 +833,10 @@ document.querySelectorAll('[data-p]').forEach(el=>el.addEventListener('change',(
 }));
 document.querySelectorAll('[data-p]').forEach(el=>el.addEventListener('input',()=>{
   state.patient[el.dataset.p]=el.value; save(); if(el.dataset.p==='dt') recalcAll();
+  if(el.dataset.p==='name'||el.dataset.p==='pid') pidWarn();
 }));
+// 氏名があって患者IDが空なら注意を出す（IDが無いと、ほかのアプリとの照合が氏名だけになる）
+function pidWarn(){ const w=document.getElementById('pidWarn'); if(w) w.hidden=!(state.patient.name&&!String(state.patient.pid||'').trim()); }
 document.querySelectorAll('[data-t]').forEach(el=>el.addEventListener('input',()=>{
   if(el.value){ state.times[el.dataset.t]=el.value; save(); recalcAll(); }
 }));
@@ -1171,7 +1181,7 @@ function renderList(){
     const ms=master.filter(m=>!have.has(m.pn)&&toks.every(k=>m.s.includes(k))).slice(0,30);
     mh=ms.map(m=>'<div class="pi m" data-mpid="'+esc(m.pid)+'"><div class="pi-main"><b>'+esc(m.name||'(氏名なし)')+'</b> <span class="pid">'+esc(m.pid)+'</span></div><div class="pi-sub">名簿から新規作成</div></div>').join('');
   }
-  h+=list.map(r=>'<div class="pi'+(r.id===state.id?' cur':'')+'" data-id="'+esc(r.id)+'"><div class="pi-main"><b>'+esc(r.name||'(氏名未入力)')+'</b> <span class="pid">'+esc(r.pid)+'</span></div>'+
+  h+=list.map(r=>'<div class="pi'+(r.id===state.id?' cur':'')+'" data-id="'+esc(r.id)+'"><div class="pi-main"><b>'+esc(r.name||'(氏名未入力)')+'</b> '+(r.pid?'<span class="pid">'+esc(r.pid)+'</span>':'<span class="pid none" title="患者IDが入っていません">ID なし</span>')+'</div>'+
     '<div class="pi-sub">'+esc(fmtDt(r.dt))+' ・ '+r.n+'剤</div><button class="pdel" title="この患者を削除">✕</button></div>').join('');
   if(mh) h+='<div class="sec-h">患者名簿(Excel)</div>'+mh;
   if(!h) h='<div class="pempty">'+(toks.length?'該当する患者がいません':'保存された患者はいません')+'</div>';
@@ -1351,6 +1361,7 @@ document.getElementById('btnBackup').onclick=async()=>{
   const d=new Date(), p2=n=>String(n).padStart(2,'0');
   download('持参薬_バックアップ_'+d.getFullYear()+p2(d.getMonth()+1)+p2(d.getDate())+'_'+p2(d.getHours())+p2(d.getMinutes())+'.json',
     JSON.stringify({app:'jisan-yaku',version:1,exported:d.toISOString(),patients:arr}),'application/json');
+  if(window.BackupCore) window.BackupCore.mark(['jisan']);   // まとめ版: バックアップの知らせ用の記録
 };
 document.getElementById('btnRestore').onclick=()=>document.getElementById('restoreIn').click();
 document.getElementById('restoreIn').onchange=e=>{
@@ -1422,5 +1433,8 @@ init();
 </script>
 <!-- まとめ版の「患者マスタ一括取込」用（単独で開いたときは何もしません） -->
 <script src="../common/portal-import.js" data-app="jisan"></script>
+<!-- まとめ版の「バックアップの知らせ」用（単独で開いたときだけ表示） -->
+<script src="../common/backup-core.js"></script>
+<script src="../common/backup-reminder.js" data-app="jisan"></script>
 </body>
 </html>

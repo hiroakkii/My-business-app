@@ -301,7 +301,7 @@
     <div class="memo-actions no-print">
       <button id="memo-print" class="primary">印刷する（発行済にする）</button>
       <button id="memo-close">閉じる</button>
-      <span class="inv memo-paper">用紙: A5 横</span>
+      <span class="inv memo-paper" title="この印刷物は A5 横です。印刷画面の「用紙サイズ」を A5 にしてください（「倍率」は既定のまま）。">用紙 A5 横（印刷画面の「用紙サイズ」を A5 に）</span>
     </div>
     <div id="memo-sheet"></div>
   </div>
@@ -313,6 +313,7 @@
       <label class="check inv"><input type="checkbox" id="waiting-include-unissued"> 処方メモ未発行の分も含める</label>
       <button id="waiting-print" class="primary">印刷する</button>
       <button id="waiting-close">閉じる</button>
+      <span class="inv memo-paper" title="この印刷物は A4 縦です。印刷画面の「用紙サイズ」を A4 にしてください（「倍率」は既定のまま）。">用紙 A4 縦（印刷画面の「用紙サイズ」を A4 に）</span>
     </div>
     <div id="waiting-sheet"></div>
   </div>
@@ -326,5 +327,8 @@
   <script src="js/app.js"></script>
 <!-- まとめ版の「患者マスタ一括取込」用（単独で開いたときは何もしません） -->
 <script src="../common/portal-import.js" data-app="stock"></script>
+<!-- まとめ版の「バックアップの知らせ」用（単独で開いたときだけ表示） -->
+<script src="../common/backup-core.js"></script>
+<script src="../common/backup-reminder.js" data-app="stock"></script>
 </body>
 </html>

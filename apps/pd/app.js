@@ -172,6 +172,7 @@
     if (!name) return;
     const pid = f.pid.value.trim();
     if (pid && db.patients.some((p) => p.pid === pid) && !confirm('患者ID「' + pid + '」の患者はすでに登録されています。追加しますか？')) return;
+    if (!pid && !confirm('患者IDが入っていません。\nIDが無いと、患者情報閲覧などでは氏名だけで照合するため、同姓同名の別の患者と取り違えるおそれがあります。\n\nこのまま登録しますか？')) return;
     const p = normPatient({ id: uid(), name, pid, kana: f.kana.value.trim(), createdAt: new Date().toISOString() });
     db.patients.push(p);
     db.selectedId = p.id;

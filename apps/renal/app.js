@@ -189,6 +189,7 @@
     if (birthText && !birth) { alert('生年月日を読み取れません。例: 1940/01/02、S15.1.2'); f.birth.focus(); return; }
     const pid = f.pid.value.trim();
     if (pid && db.patients.some((p) => p.pid === pid) && !confirm('患者ID「' + pid + '」の患者はすでに登録されています。追加しますか？')) return;
+    if (!pid && !confirm('患者IDが入っていません。\nIDが無いと、患者情報閲覧などでは氏名だけで照合するため、同姓同名の別の患者と取り違えるおそれがあります。\n\nこのまま登録しますか？')) return;
     const p = normPatient({ id: uid(), name, pid, kana: f.kana.value.trim(), birth: birth || '', sex: f.sex.value, createdAt: new Date().toISOString() });
     db.patients.push(p);
     $('#add-dialog').close();
