@@ -105,7 +105,11 @@ html.printlike .no-print, html.printlike .card.empty { display: none !important;
 html.printlike body.pharm .pk-off, html.printlike body.pharm .pk-coloff { display: none !important; }
 html.printlike .layout { display: block; padding: 0; }
 html.printlike main { width: 190mm; }
-html.printlike .panel { border: 1px solid #bbb; break-inside: avoid; padding: 6px 10px; margin-bottom: 6px; }
+html.printlike .panel { border: 1px solid #bbb; padding: 6px 10px; margin-bottom: 6px; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+/* 欄はページをまたいでよい（長い欄が丸ごと次のページへ送られて空白ができないように）。行・見出しの途中では切らない */
+html.printlike .card.basic, html.printlike tr, html.printlike .kvi, html.printlike .sub, html.printlike li, html.printlike table.kv tr { break-inside: avoid; }
+html.printlike .card-head, html.printlike .pk-host, html.printlike h3 { break-after: avoid; }
+html.printlike thead { display: table-header-group; }
 html.printlike .print-head { display: flex; justify-content: space-between; font-size: 11px; color: #555; margin-bottom: 4px; }
 html.printlike table.list, html.printlike .sub, html.printlike .kvgrid, html.printlike ul.dx { font-size: 11px; }
 html.printlike .fitnw, html.printlike .fitnw * { white-space: nowrap; }
