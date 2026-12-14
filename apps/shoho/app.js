@@ -229,11 +229,11 @@
         '<td class="c-sm">' + esc(p.id) + (tag ? '<small>' + tag + '</small>' : '') + '</td>' +
         '<td class="c-sm">' + esc(p.name) + rxBadge(p) + '<small>' + esc(p.kana) + '</small></td>' +
         '<td class="wrap gh">' + esc(p.gh || '') + '<small>' + esc(p.pharmacy || '') + '</small></td>' +
-        '<td class="d' + (f.needBasic && !p.last ? ' need' : '') + '">' + DS(p.last) + '</td>' +
         '<td class="num' + (f.needBasic && !L.posInt(p.days) ? ' need' : '') + '">' + esc(p.days) + '<small>' + (c.interval ? c.interval + '日ごと' + (c.intervalManual ? '（手入力）' : '') : '') + '</small></td>' +
-        '<td class="num' + (f.special ? ' adj' : '') + '">' + esc(p.actDays) + '<small>' + pl.map((r, k) => (r.special ? VISIT[k] + ' ' + r.days : '')).filter(Boolean).join('・') + '</small></td>' +
+        '<td class="d' + (f.needBasic && !p.last ? ' need' : '') + '">' + DS(p.last) + '</td>' +
         '<td class="d' + (f.adjusted ? ' adj' : '') + '">' + DS(p.zanEnd) + '</td>' +
         '<td class="d c-sm' + (f.manualOrder || shortAny ? ' red' : '') + '"' + (shortAny ? ' title="' + VISIT[f.short.indexOf(true)] + 'の処方日より前に残薬が切れます"' : f.manualOrder ? ' title="手動の処方日の順番を確認してください"' : '') + '>' + man + (shortAny && !man ? VISIT[f.short.indexOf(true)] + ' 残薬不足' : '') + '</td>' +
+        '<td class="num' + (f.special ? ' adj' : '') + '">' + esc(p.actDays) + '<small>' + pl.map((r, k) => (r.special ? VISIT[k] + ' ' + r.days : '')).filter(Boolean).join('・') + '</small></td>' +
         '<td class="d auto' + (f.overdue ? ' red' : '') + '">' + DS(c.next) + '</td>' +
         '<td class="d auto' + (f.zanPast ? ' red' : f.zanSoon ? ' soon' : '') + '">' + DS(c.zanNow) + '</td>' +
         '<td class="d auto">' + DS(c.zanNext) + '</td>' +
