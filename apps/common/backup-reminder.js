@@ -38,16 +38,19 @@
     '.bk-badge{position:fixed;right:10px;bottom:10px;z-index:2147483000;font:12px/1.4 "BIZ UDPGothic","Meiryo",sans-serif;' +
     'background:#eef4ee;color:#2d5a2d;border:1px solid #b9d3b9;border-radius:14px;padding:4px 10px;cursor:pointer;box-shadow:0 1px 3px rgba(0,0,0,.15)}' +
     '.bk-badge:hover{filter:brightness(.96)}' +
-    '.bk-badge.late{background:#fff1e0;color:#8a4a00;border-color:#f0a54a;font-weight:bold}' +
+    '.bk-badge.late{background:#c0392b;color:#fff;border-color:#c0392b;font-weight:bold}' +
+    '.bk-badge.soon{background:#fff3c4;color:#6b4e00;border-color:#e0b400}' +
     '.bk-dlg{border:1px solid #999;border-radius:8px;padding:16px 18px;max-width:440px;font:14px/1.6 "BIZ UDPGothic","Meiryo",sans-serif;color:#222}' +
     '.bk-dlg h2{font-size:16px;margin:0 0 8px}' +
     '.bk-dlg .bk-now{margin:0 0 10px;padding:6px 8px;background:#f5f5f5;border-radius:4px;white-space:pre-line}' +
-    '.bk-dlg .bk-now.late{background:#fff1e0;color:#8a4a00}' +
+    '.bk-dlg .bk-now.late{background:#fde4e1;color:#a32616}' +
     '.bk-dlg fieldset{border:1px solid #ccc;border-radius:6px;margin:0 0 10px;padding:8px 10px}' +
     '.bk-dlg legend{font-weight:bold;padding:0 4px}' +
     '.bk-dlg label{display:block;font-size:13px;margin:4px 0}' +
     '.bk-dlg input[type=password]{width:100%;box-sizing:border-box;padding:4px 6px;font-size:14px}' +
-    '.bk-dlg button{font-size:14px;padding:5px 12px;cursor:pointer}' +
+    '.bk-dlg button{font:inherit;font-size:14px;padding:5px 12px;cursor:pointer;background:#fff;color:#222;border:1px solid #c5ccd3;border-radius:6px}' +
+    '.bk-dlg button.bk-save{background:#1f6fb5;border-color:#1f6fb5;color:#fff}' +
+    '.bk-dlg button:disabled{opacity:.5;cursor:default}' +
     '.bk-dlg .bk-note{font-size:12px;color:#555;margin:4px 0 0}' +
     '.bk-dlg .bk-msg{white-space:pre-line;margin:6px 0 0;font-size:13px}' +
     '.bk-dlg .bk-msg.ok{color:#1f6b1f}.bk-dlg .bk-msg.ng{color:#b00020}' +
@@ -69,6 +72,7 @@
     badge.hidden = false;
     badge.textContent = (s.overdue ? '⚠ ' : '') + s.text;
     badge.classList.toggle('late', s.overdue);
+    badge.classList.toggle('soon', !!s.soon);
     badge.title = s.overdue
       ? (s.days == null ? 'このアプリのデータは、まだバックアップしていません。' : C.REMIND_DAYS + '日以上バックアップしていません。') + '押すとバックアップできます。'
       : '押すと、このアプリのデータをバックアップ・復元できます。';

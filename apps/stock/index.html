@@ -177,7 +177,7 @@
         </label>
         <label class="check"><input type="checkbox" id="patient-replace" checked> 既存の患者マスタを置き換える</label>
         <button id="patient-template">ひな形をダウンロード</button>
-        <button id="patient-clear">患者マスタを削除</button>
+        <button id="patient-clear" class="danger">患者マスタを削除</button>
         <button id="patient-orphans" title="死亡・退院などで患者マスタから外れた患者のお守り薬を一覧にします">マスタにない患者を確認</button>
         <input type="search" id="patient-search" placeholder="患者名・IDで検索">
       </div>
@@ -331,5 +331,6 @@
 <script src="../common/backup-core.js"></script>
 <script src="../common/backup-reminder.js" data-app="stock"></script>
 <script src="../common/undo.js" data-app="stock"></script>
+<script src="../common/date-input.js"></script>
 </body>
 </html>

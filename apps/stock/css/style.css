@@ -73,7 +73,8 @@ input, select, textarea, button {
 button { cursor: pointer; background: #f6f8fa; }
 button:hover { filter: brightness(0.96); }
 button.primary { background: var(--primary); color: var(--primary-text); border-color: var(--primary); }
-button.danger { color: var(--red-strong); }
+button.danger { color: var(--red-strong); background: #fff; border-color: #ecb3b3; }
+button.danger:hover { background: #fdf0ee; border-color: var(--red-strong); }
 button.small { padding: 3px 8px; font-size: 13px; }
 
 .check { display: inline-flex; gap: 4px; align-items: center; }

@@ -65,18 +65,20 @@ nav .import:hover{background:#2f78c2}
 /* 最後のバックアップの表示（7日以上・未実施はオレンジ） */
 nav .bkinfo{background:none;border:1px solid rgba(255,255,255,.3);color:var(--bar-ink);font-weight:400}
 nav .bkinfo:hover{background:var(--tab-hover)}
-nav .bkinfo.late{background:#f0a54a;border-color:#f0a54a;color:#3a2000;font-weight:600}
-nav .bkinfo.late:hover{background:#f5b565}
+nav .bkinfo.late{background:#c0392b;border-color:#fff;color:#fff;font-weight:600}
+nav .bkinfo.late:hover{background:#d44a3a}
+nav .bkinfo.soon{background:#fff3c4;border-color:#e0b400;color:#5a4200;font-weight:600}
+nav .bkinfo.soon:hover{background:#ffe99a}
 nav .bkinfo[hidden]{display:none}
 /* 上の表示がタブに押されて見えないときに、右下にも出す（7日以上・未実施のときだけ） */
-#bkfloat{position:fixed;right:12px;bottom:12px;z-index:50;appearance:none;border:1px solid #f0a54a;border-radius:16px;
-  background:#f0a54a;color:#3a2000;font:inherit;font-size:12px;font-weight:600;padding:5px 12px;cursor:pointer;
+#bkfloat{position:fixed;right:12px;bottom:12px;z-index:50;appearance:none;border:1px solid #c0392b;border-radius:16px;
+  background:#c0392b;color:#fff;font:inherit;font-size:12px;font-weight:600;padding:5px 12px;cursor:pointer;
   box-shadow:0 2px 6px rgba(0,0,0,.25)}
-#bkfloat:hover{background:#f5b565}
+#bkfloat:hover{background:#d44a3a}
 #bkfloat[hidden]{display:none}
 #data-last{margin:4px 0 8px;font-size:13px}
 #data-last summary{cursor:pointer}
-#data-last summary.late{color:#a35400;font-weight:600}
+#data-last summary.late{color:#c0392b;font-weight:600}
 #data-last pre{margin:4px 0 0 1em;font:inherit;white-space:pre-line;color:#44505c}
 nav .reset{align-self:center;margin-bottom:6px;padding:3px 10px;font-size:12px;
   font-weight:400;border-radius:4px;border:1px solid rgba(255,255,255,.3);opacity:.85}
@@ -982,6 +984,7 @@ nav .reset[hidden]{display:none}
     bkInfo.hidden = false;
     bkInfo.textContent = (st.overdue ? '⚠ ' : '') + st.text;
     bkInfo.classList.toggle('late', st.overdue);
+    bkInfo.classList.toggle('soon', !!st.soon);
     bkInfo.title = (st.overdue ? (st.days == null ? 'まだバックアップしていないアプリがあります。' : BC.REMIND_DAYS + '日以上バックアップしていないアプリがあります。') + '押すとバックアップできます。\n\n' : '押すとバックアップの画面を開きます。\n\n') + st.detail;
     // バックアップの画面にも、アプリごとの日付を出す
     var box = document.getElementById('data-last');

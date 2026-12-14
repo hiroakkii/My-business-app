@@ -257,7 +257,7 @@
     if (!apps.length) return { days: null, overdue: false, text: '', detail: '' };
     if (never.length) return { days: null, overdue: true, text: apps.length === 1 ? 'まだバックアップしていません' : 'まだバックアップしていないアプリがあります', detail: detail };
     return {
-      days: days, overdue: days >= REMIND_DAYS,
+      days: days, overdue: days >= REMIND_DAYS, soon: days < REMIND_DAYS && days >= REMIND_DAYS - 2,
       text: '最後のバックアップ ' + fmtDay(oldest) + '（' + (days === 0 ? '今日' : days + '日前') + '）',
       detail: detail
     };

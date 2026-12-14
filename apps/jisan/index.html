@@ -66,8 +66,8 @@ label.f{display:flex;flex-direction:column;font-size:12px;color:var(--sub);gap:2
 input,select{font:inherit;color:var(--ink);border:1px solid var(--line);border-radius:5px;padding:6px 8px;background:#fff;width:100%}
 input:focus,select:focus{outline:2px solid var(--accent);outline-offset:-1px;border-color:var(--accent)}
 .toolbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px}
-button.danger{background:var(--warn);border-color:var(--warn);color:#fff;margin-left:8px}
-button.danger:hover{background:#a52e22;border-color:#a52e22}
+button.danger{background:#fff;border-color:#e8b9b3;color:var(--warn);margin-left:8px}
+button.danger:hover{background:#fdf0ee;border-color:var(--warn)}
 button{font:inherit;border:1px solid var(--line);background:#fff;border-radius:5px;padding:6px 12px;cursor:pointer;color:var(--ink)}
 button:hover{background:var(--accent-bg);border-color:var(--accent)}
 button.primary{background:var(--accent);color:#fff;border-color:var(--accent)}
@@ -259,7 +259,7 @@ td.c-calc{padding-top:9px;font-size:13px;line-height:1.4}
       <span class="spacer"></span>
       <label class="adjl" title="この日の最終服用まで残薬が届くのに必要な処方日数を、各薬剤に表示します">残薬を合わせる日<input type="date" id="adjDate"></label>
       <button id="btnPrintMemo" title="初診前の残薬確認用。残薬数までは同じで、右側は全てメモ欄(空白)にして印刷します">残薬確認用印刷</button>
-      <button id="btnPrint">印刷</button>
+      <button id="btnPrint" class="primary">印刷</button>
       <span class="paper-note" style="font-size:12px;color:#7a5200;white-space:nowrap" title="この印刷物は A4 横です。印刷画面の「用紙サイズ」を A4 にしてください（「倍率」は既定のまま）。">用紙 A4 横（印刷画面の「用紙サイズ」を A4 に）</span>
       <button id="btnClear" class="danger">全消去</button>
     </div>
@@ -1439,5 +1439,6 @@ init();
 <script src="../common/backup-core.js"></script>
 <script src="../common/backup-reminder.js" data-app="jisan"></script>
 <script src="../common/undo.js" data-app="jisan"></script>
+<script src="../common/date-input.js"></script>
 </body>
 </html>
