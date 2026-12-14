@@ -85,7 +85,9 @@ ul.dx { margin: 4px 0; padding-left: 20px; font-size: 13px; }
 .kvi small { color: var(--muted); }
 .pki + .pki { margin-left: 1em; }
 .kvline .pki + .pki { margin-left: 0; }
-.print-head { display: none; }
+table.rx-t { table-layout: fixed; }
+table.rx-t .c-name { width: 42%; } table.rx-t .c-qty { width: 10%; } table.rx-t .c-usage { width: 38%; } table.rx-t .c-days { width: 10%; }
+table.rx-t td { overflow-wrap: anywhere; }
 .renal-pick { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; font-size: 12px; background: #f6f8fa; border: 1px solid var(--line2); border-radius: 6px; padding: 6px 10px; margin: 4px 0 8px; }
 .renal-pick label { display: inline-flex; align-items: center; gap: 3px; cursor: pointer; }
 .renal-pick .ru-opt { flex-basis: 100%; }
@@ -116,13 +118,12 @@ html.printlike .panel { border: 1px solid #bbb; padding: 6px 10px; margin-bottom
 html.printlike .card.basic, html.printlike tr, html.printlike .kvi, html.printlike .sub, html.printlike li, html.printlike table.kv tr { break-inside: avoid; }
 html.printlike .card-head, html.printlike .pk-host, html.printlike h3 { break-after: avoid; }
 html.printlike thead { display: table-header-group; }
-html.printlike .print-head { display: flex; justify-content: space-between; font-size: 11px; color: #555; margin-bottom: 4px; }
 html.printlike table.list, html.printlike .sub, html.printlike .kvgrid, html.printlike ul.dx { font-size: 11px; }
 html.printlike .fitnw, html.printlike .fitnw * { white-space: nowrap; }
+html.printlike table.rx-t.fitnw td { overflow-wrap: normal; }
 html.printlike body.pharm .pk-off, html.printlike body.pharm .pk-coloff { opacity: 1; text-decoration: none; }
 
 @media print {
-  @page { size: A4 portrait; margin: 10mm; }
   .no-print { display: none !important; }
   table.list th, tr.ru td, tr.yellow td, tr.red td, tr.vs-over td, .chip, .g, .alert, .tags i { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }
