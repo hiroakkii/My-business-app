@@ -15,6 +15,10 @@
   <span class="spacer"></span>
   <span class="hint" id="loaded"></span>
   <button type="button" id="reload-btn" title="各アプリのデータを読み込み直します">最新の内容に更新</button>
+  <span class="pmode" title="薬局用は、印刷する項目を選べます（✕ で外した項目は印刷しません）">
+    <label><input type="radio" name="pmode" value="normal"> 通常印刷</label>
+    <label><input type="radio" name="pmode" value="pharm"> 薬局用印刷</label>
+  </span>
   <button type="button" id="print-btn" class="primary" disabled>この患者を印刷</button>
 </header>
 
@@ -28,6 +32,11 @@
     <p class="hint">右の小さな印は、記録があるアプリです（腎＝腎機能、お守り＝在庫中のお守り薬、持参、PD＝腹膜透析、ワクチン、指示書）。</p>
   </aside>
   <main>
+    <div id="pharm-bar" class="panel no-print" hidden>
+      <b>薬局用印刷</b>　印刷しない項目は <span class="pk-sample">✕</span> を押すと外せます（薄く表示され、印刷されません）。<span class="pk-sample on">↺</span> で戻せます。
+      表の見出しの ✕ はその列を外します。設定は全患者で共通で、次に開いたときも残ります。
+      <button type="button" id="pk-reset" class="small">すべて戻す</button>
+    </div>
     <div class="print-head"><span>患者情報</span><span id="print-date"></span></div>
     <div id="detail"></div>
   </main>
