@@ -305,3 +305,11 @@ table.rx-ed input.num { text-align: right; }
 label.chk { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; }
 label.chk input { width: auto; }
 .empty { color: var(--muted); }
+
+/* 腎機能管理の最新の結果（患者の入力欄・処方内容の上） */
+.renal-line { flex-basis: 100%; margin: 4px 0 0; font-size: 12px; color: #33414e; background: #f1f5f9; border-radius: 4px; padding: 3px 8px; }
+.renal-line b { font-weight: 700; }
+.renal-line .rg-warn { color: #a35400; font-weight: 700; }
+.renal-line .rg-bad { color: var(--red-ink); font-weight: 700; }
+.renal-line .rl-part { white-space: nowrap; }
+.renal-line .rl-sep { margin: 0 8px; color: #8895a2; }

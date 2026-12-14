@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <!-- このページ自体は外部と通信しません。各アプリの通信設定は、それぞれのアプリの index.html に従います -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; frame-src 'self'; img-src 'self' data:; connect-src 'none'; form-action 'none'; object-src 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; frame-src 'self'; img-src 'self' data:; connect-src 'none'; form-action 'none'; object-src 'none'; base-uri 'none'">
 <title>業務アプリ</title>
 <style>
 :root{
@@ -62,6 +62,24 @@ nav .tools{margin-left:auto;align-self:center;display:flex;gap:8px;margin-bottom
 nav .tools button{border-radius:4px;font-size:12px;padding:4px 12px;white-space:nowrap}
 nav .import{background:var(--accent);color:#fff;font-weight:600}
 nav .import:hover{background:#2f78c2}
+/* 最後のバックアップの表示（7日以上・未実施はオレンジ） */
+nav .bkinfo{background:none;border:1px solid rgba(255,255,255,.3);color:var(--bar-ink);font-weight:400}
+nav .bkinfo:hover{background:var(--tab-hover)}
+nav .bkinfo.late{background:#c0392b;border-color:#fff;color:#fff;font-weight:600}
+nav .bkinfo.late:hover{background:#d44a3a}
+nav .bkinfo.soon{background:#fff3c4;border-color:#e0b400;color:#5a4200;font-weight:600}
+nav .bkinfo.soon:hover{background:#ffe99a}
+nav .bkinfo[hidden]{display:none}
+/* 上の表示がタブに押されて見えないときに、右下にも出す（7日以上・未実施のときだけ） */
+#bkfloat{position:fixed;right:12px;bottom:12px;z-index:50;appearance:none;border:1px solid #c0392b;border-radius:16px;
+  background:#c0392b;color:#fff;font:inherit;font-size:12px;font-weight:600;padding:5px 12px;cursor:pointer;
+  box-shadow:0 2px 6px rgba(0,0,0,.25)}
+#bkfloat:hover{background:#d44a3a}
+#bkfloat[hidden]{display:none}
+#data-last{margin:4px 0 8px;font-size:13px}
+#data-last summary{cursor:pointer}
+#data-last summary.late{color:#c0392b;font-weight:600}
+#data-last pre{margin:4px 0 0 1em;font:inherit;white-space:pre-line;color:#44505c}
 nav .reset{align-self:center;margin-bottom:6px;padding:3px 10px;font-size:12px;
   font-weight:400;border-radius:4px;border:1px solid rgba(255,255,255,.3);opacity:.85}
 nav .reset:hover{opacity:1}
@@ -86,6 +104,49 @@ nav .reset[hidden]{display:none}
 #bulk .foot button:disabled{opacity:.5;cursor:default}
 #bulk .file{font-size:13px;margin:0 0 8px}
 /* バックアップ・データ削除 */
+/* 退院・死亡などのまとめて処理 */
+#dis{border:0;border-radius:10px;padding:0;width:min(760px,96vw);color:#1f2933;box-shadow:0 12px 40px rgba(0,0,0,.35)}
+#dis::backdrop{background:rgba(20,30,45,.45)}
+#dis h2{margin:0;padding:16px 20px 8px;font-size:17px}
+#dis .body{padding:0 20px 8px;max-height:calc(100vh - 190px);overflow:auto}
+#dis p{margin:6px 0 10px;color:#4a5662;font-size:13px}
+#dis p.warn{color:#8a3b00;font-weight:600}
+#dis .tools{display:flex;gap:8px;align-items:center;margin:0 0 8px;font-size:13px}
+#dis .tools button,#dis .foot button{font:inherit;padding:6px 14px;border-radius:6px;border:1px solid #c6ced6;background:#fff;cursor:pointer}
+#dis .tools button{padding:3px 10px;font-size:12px}
+#dis .foot{display:flex;gap:8px;justify-content:flex-end;padding:12px 20px 16px;border-top:1px solid #eef1f4}
+#dis .foot button.primary{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
+#dis .foot button.danger{background:#c0392b;border-color:#c0392b;color:#fff;font-weight:600}
+#dis .foot button:disabled{opacity:.5;cursor:default}
+#dis .pt{border:1px solid #d9dfe5;border-radius:6px;margin:0 0 8px;padding:8px 12px}
+#dis .pt h4{margin:0 0 4px;font-size:14px}
+#dis .pt h4 small{font-weight:400;color:#66727f;margin-left:6px}
+#dis .pt label{display:flex;gap:8px;align-items:flex-start;font-size:13px;padding:2px 0}
+#dis .pt label b{flex:0 0 9em}
+#dis .pt label .act{color:#33414e}
+#dis .pt label .act.del{color:#b3261e;font-weight:600}
+#dis .pt label small{color:#66727f;display:block}
+#dis .sum{border:1px solid #d9dfe5;border-radius:6px;margin:0 0 8px;padding:8px 12px;font-size:13px}
+#dis .sum.del{border-color:#e7b8b4;background:#fdf6f5}
+#dis .sum h4{margin:0 0 4px;font-size:14px}
+#dis .sum ul{margin:0;padding-left:1.4em}
+#dis label.bk{display:flex;gap:8px;align-items:center;font-size:13px;margin:10px 0 6px}
+#dis .row{display:flex;gap:8px;flex-wrap:wrap}
+#dis .row input{font:inherit;padding:5px 8px;border:1px solid #c6ced6;border-radius:5px}
+#dis .status{white-space:pre-line;font-size:13px;margin:8px 0 0}
+#dis .status.ok{color:#1d7a3e}#dis .status.ng{color:#b3261e}
+#dis .pt .kind{display:flex;gap:16px;margin:2px 0 6px;font-size:13px;font-weight:600}
+#dis .pt .kind label{display:flex;gap:4px;align-items:center;padding:0}
+#dis .pt h4 small.left{color:#1f6fb5;background:#e8f1fb;border-radius:8px;padding:0 6px}
+#dis .pt label.na{color:#8a96a3}
+#dis .pt label .act.keep{color:#1d7a3e}
+#dis details.leftbox{margin:10px 0 6px;font-size:13px}
+#dis details.leftbox summary{cursor:pointer;color:#1f6fb5;margin-bottom:6px}
+#dis h3.kind-h{font-size:14px;margin:10px 0 6px;padding:4px 8px;border-radius:5px}
+#dis h3.kind-h.death{background:#fbe9e7;color:#8a1c12}
+#dis h3.kind-h.leave{background:#e8f1fb;color:#1b4f86}
+#dis p.note{font-size:12px;color:#4a5662;margin:0 0 8px}
+#dis .empty{color:#66727f;font-size:13px;padding:10px 0}
 #data{border:0;border-radius:10px;padding:0;width:min(620px,94vw);color:#1f2933;box-shadow:0 12px 40px rgba(0,0,0,.35)}
 #data::backdrop{background:rgba(20,30,45,.45)}
 #data h2{margin:0;padding:16px 20px 6px;font-size:17px}
@@ -134,6 +195,7 @@ nav .reset[hidden]{display:none}
     <p>各アプリのデータ（患者マスタ・登録データ・設定）を1つのファイルに保存します。
       パスワードを入れると暗号化して保存します（<b>忘れると復元できません</b>）。パスワードなしのファイルは誰でも中身を読めるので、保管場所に注意してください。<br>
       ※ 指示書の郵便番号データと、ワクチン接種管理の保存先フォルダの設定は含みません（復元後に設定し直してください）。</p>
+    <details id="data-last"><summary></summary><pre></pre></details>
     <div class="row">
       <span class="pw"><input type="password" id="data-pw" placeholder="パスワード（任意）" autocomplete="new-password"><button type="button" class="eye" data-for="data-pw" aria-pressed="false" title="入力したパスワードを表示します">表示</button></span>
       <span class="pw"><input type="password" id="data-pw2" placeholder="パスワード（確認）" autocomplete="new-password"><button type="button" class="eye" data-for="data-pw2" aria-pressed="false" title="入力したパスワードを表示します">表示</button></span>
@@ -174,11 +236,41 @@ nav .reset[hidden]{display:none}
     <ul id="bulk-list"></ul>
   </div>
   <div class="foot">
+    <button type="button" id="bulk-dis" title="患者マスタにいなくなった患者（退院・死亡など）を、全アプリ分まとめて確認・処理します" style="margin-right:auto">マスタにいなくなった患者を確認</button>
     <button type="button" id="bulk-close">閉じる</button>
     <button type="button" class="primary" id="bulk-pick">ファイルを選んで取り込む</button>
   </div>
   <input type="file" id="bulk-input" accept=".xlsx,.xlsm,.xls,.csv" hidden>
 </dialog>
+<dialog id="dis" aria-labelledby="dis-title">
+  <h2 id="dis-title">マスタにいなくなった患者（退院・死亡など）</h2>
+  <div class="body">
+    <div id="dis-pick">
+      <p>各アプリの患者マスタに見当たらない患者を、患者ごとにまとめました。患者ごとに<b>「退院」か「死亡」</b>を選び、処理するものにチェックを入れて「確認画面へ」を押してください（ここでは何も変わりません）。<br>
+        ・<b>退院</b>: 再入院でデータを使うことがあるので消しません。処方管理は「休止」にし、再びマスタに載ったら自動で「在籍」に戻します。<br>
+        ・<b>死亡</b>: 処方管理は「終了」、お守り薬は削除（使用記録に残す）、ワクチンの未接種の予定はキャンセル。腹膜透析・腎機能は「削除」になるので、最初はチェックを外しています。</p>
+      <div class="tools"><button type="button" id="dis-all">すべて選ぶ</button><button type="button" id="dis-none">すべて外す</button><span id="dis-count"></span></div>
+      <div id="dis-list"></div>
+    </div>
+    <div id="dis-confirm" hidden>
+      <p class="warn">次の内容で処理します。内容を確かめてから「実行する」を押してください。</p>
+      <div id="dis-sum"></div>
+      <label class="bk"><input type="checkbox" id="dis-bk" checked> 処理の前に、対象のアプリのバックアップを保存する（おすすめ）</label>
+      <div class="row" id="dis-pwrow">
+        <input type="password" id="dis-pw" placeholder="パスワード（任意）" autocomplete="new-password">
+        <input type="password" id="dis-pw2" placeholder="パスワード（確認）" autocomplete="new-password">
+      </div>
+    </div>
+    <div id="dis-status" class="status" aria-live="polite"></div>
+  </div>
+  <div class="foot">
+    <button type="button" id="dis-back" hidden>戻る</button>
+    <button type="button" id="dis-close">閉じる</button>
+    <button type="button" class="primary" id="dis-next">確認画面へ</button>
+    <button type="button" class="danger" id="dis-run" hidden>実行する</button>
+  </div>
+</dialog>
+<script src="apps/common/backup-core.js"></script>
 <script>
 (function(){
   'use strict';
@@ -315,7 +407,13 @@ nav .reset[hidden]{display:none}
   dataBtn.className = 'import';
   dataBtn.textContent = 'バックアップ・データ削除';
   dataBtn.title = 'すべてのアプリのデータをまとめてバックアップ・復元・削除します';
+  // 最後のバックアップ（押すとバックアップの画面を開く）
+  var bkInfo = document.createElement('button');
+  bkInfo.type = 'button';
+  bkInfo.className = 'bkinfo';
+  bkInfo.hidden = true;
   tools.appendChild(resetBtn);
+  tools.appendChild(bkInfo);
   tools.appendChild(importBtn);
   tools.appendChild(dataBtn);
   nav.appendChild(tools);
@@ -579,6 +677,24 @@ nav .reset[hidden]{display:none}
     await askFrame(app.id, { op: 'selectPatient', pid: String(d.pid || ''), name: String(d.name || '') }, 5000);
   });
 
+  // 処方管理の「相互作用チェックへ送る」: 相互作用チェックのタブに切り替えて、薬剤名を渡す
+  window.addEventListener('message', function(e){
+    var d = e.data;
+    if (!d || d.portalKegg !== 1 || !frames.shoho || frames.shoho.contentWindow !== e.source) return;
+    if (!APPS.some(function(a){ return a.id === 'kegg'; })) return;
+    show('kegg');
+    var id = 'k' + Date.now(), tries = 0;
+    function onAck(ev){ if (ev.data && ev.data.keggAck === id) { done = true; window.removeEventListener('message', onAck); } }
+    var done = false;
+    window.addEventListener('message', onAck);
+    // 相互作用チェックの画面が読み込まれるまで、少しずつ待って送り直す
+    (function send(){
+      if (done || ++tries > 40) { window.removeEventListener('message', onAck); return; }
+      try { frames.kegg.contentWindow.postMessage({ keggPaste: 1, id: id, text: String(d.text || '') }, '*'); } catch(err) {}
+      setTimeout(send, 250);
+    })();
+  });
+
   // アプリが読み込み終わって受け取れるようになるまで待つ
   async function frameReady(appId){
     for (var i = 0; i < 60; i++) {
@@ -649,160 +765,15 @@ nav .reset[hidden]{display:none}
   });
 
   // ---- 一括バックアップ・復元・削除 ----
-  // パソコン内のファイルとして開くと、6つのアプリと このページは同じ保存領域を使うので、ここから直接読み書きできる。
-  // 同じ PC の別のツールのデータを消さないよう、各アプリが使う名前のものだけを対象にする。
-  var DATA_APPS = {
-    'image-edit': { ls: ['mosaic-'],              idb: ['image-edit'] },           // 吹き出しの登録・設定。IndexedDB はフォルダの記録
-    'stock':      { ls: ['abx-stock-control-'],   idb: [] },
-    'order':      { ls: ['homeTransitionOrder.'], idb: ['homeTransitionOrder'] },  // IndexedDB は郵便番号データ
-    'visit-list': { ls: ['visitPatientList.'],    idb: [] },
-    'vaccine':    { ls: ['vaccineKanri.'],        idb: ['vaccineKanri.fs'] },      // IndexedDB は保存先フォルダの記録
-    'jisan':      { ls: ['jisan-yaku-'],          idb: ['jisan-yaku-db'] },
-    'pd':         { ls: ['pdKanri.'],             idb: [] },
-    'renal':      { ls: ['renalKanri.'],          idb: [] },
-    'shoho':      { ls: ['shohoKanri.'],          idb: [] },
-    'patient':    { ls: ['patientView.'],         idb: [] }   // 薬局用印刷の設定
-  };
-  // バックアップに入れない IndexedDB（郵便番号データは公開データで読み込み直せる・フォルダの記録はファイルにできない）
-  var IDB_NO_BACKUP = ['homeTransitionOrder', 'vaccineKanri.fs', 'image-edit'];
-  var BACKUP_FORMAT = 'business-app-backup';
+  // パソコン内のファイルとして開くと、各アプリと このページは同じ保存領域を使うので、ここから直接読み書きできる。
+  // 読み書き・暗号化の部品は apps/common/backup-core.js（単独で開いたアプリのバックアップと共通）。
+  var BC = window.BackupCore;
+  var DATA_APPS = BC.DATA_APPS, BACKUP_FORMAT = BC.BACKUP_FORMAT;
+  var lsKeys = BC.lsKeys, replaceIdb = BC.replaceIdb;
   var dataDlg = document.getElementById('data'), dataStatus = document.getElementById('data-status');
   var dataBusy = false;
 
-  function lsKeys(appId){
-    var pre = DATA_APPS[appId].ls, out = [];
-    for (var i = 0; i < localStorage.length; i++) {
-      var k = localStorage.key(i);
-      if (pre.some(function(p){ return k.indexOf(p) === 0; })) out.push(k);
-    }
-    return out;
-  }
-  // どの処理も一定時間で打ち切り、画面が止まったままにならないようにする
-  var STEP_TIMEOUT = 15000;
-  function withTimeout(p, what, ms){
-    var t;
-    return Promise.race([p, new Promise(function(_, rej){
-      t = setTimeout(function(){ rej(new Error(what + 'が ' + Math.round((ms || STEP_TIMEOUT) / 1000) + ' 秒たっても終わりませんでした。')); }, ms || STEP_TIMEOUT);
-    })]).finally(function(){ clearTimeout(t); });
-  }
-  function reqP(r, what){
-    return withTimeout(new Promise(function(res, rej){
-      r.onsuccess = function(){ res(r.result); };
-      r.onerror = function(e){ if (e && e.preventDefault) e.preventDefault(); rej(r.error || new Error(what + 'に失敗しました')); };
-    }), what || 'データの読み書き');
-  }
-  // データベースがあるか調べる（無いときに空のものを作ってしまわないよう、作成は取り消す）
-  async function idbExists(name){
-    if (indexedDB.databases) {
-      try {
-        var list = await withTimeout(indexedDB.databases(), 'データベース一覧の取得', 3000);
-        return list.some(function(d){ return d.name === name; });
-      } catch(e) { /* 一覧が取れないブラウザ・状況では、開いて確かめる */ }
-    }
-    return withTimeout(new Promise(function(res, rej){
-      var created = false, r = indexedDB.open(name);
-      r.onupgradeneeded = function(){ created = true; r.transaction.abort(); };
-      r.onsuccess = function(){ r.result.close(); res(true); };
-      r.onerror = function(e){ if (e && e.preventDefault) e.preventDefault(); if (created) res(false); else rej(r.error); };
-      r.onblocked = function(){ rej(new Error('「' + name + '」がほかの画面で使用中です。')); };
-    }), '「' + name + '」の確認');
-  }
-  function openIdb(name){
-    return withTimeout(new Promise(function(res, rej){
-      var r = indexedDB.open(name);
-      r.onsuccess = function(){ var db = r.result; db.onversionchange = function(){ db.close(); }; res(db); };
-      r.onerror = function(e){ if (e && e.preventDefault) e.preventDefault(); rej(r.error); };
-      r.onblocked = function(){ rej(new Error('「' + name + '」がほかの画面で使用中です。ほかのタブ・ウィンドウでアプリを開いていたら閉じてください。')); };
-    }), '「' + name + '」を開く処理').catch(function(e){
-      throw new Error(e.message + '\n別の画面（または以前の操作）がこのデータを使ったまま残っています。ブラウザ（Edge / Chrome）のウィンドウを一度すべて閉じてから開き直し、もう一度お試しください。');
-    });
-  }
-  async function dumpIdb(name){
-    if (!(await idbExists(name))) return null;
-    var db = await openIdb(name);
-    try {
-      var out = { version: db.version, stores: {} };
-      for (var i = 0; i < db.objectStoreNames.length; i++) {
-        var sn = db.objectStoreNames[i], st = db.transaction(sn, 'readonly').objectStore(sn);
-        var meta = {
-          keyPath: st.keyPath, autoIncrement: st.autoIncrement,
-          indexes: Array.prototype.map.call(st.indexNames, function(n){ var x = st.index(n); return { name: n, keyPath: x.keyPath, unique: x.unique, multiEntry: x.multiEntry }; })
-        };
-        var keysReq = st.getAllKeys(), valsReq = st.getAll();   // 同じ読み取りの中で、キーと中身をそろえて取る
-        var keys = await reqP(keysReq, '「' + name + '」の読み込み');
-        var vals = await reqP(valsReq, '「' + name + '」の読み込み');
-        meta.records = keys.map(function(k, j){ return [k, vals[j]]; });
-        out.stores[sn] = meta;
-      }
-      return out;
-    } finally { db.close(); }
-  }
-  // データベースの中身を置き換える（dump が null なら空にする）。
-  // データベース自体は消さずに中身だけを入れ替えるので、アプリが開いたままでも待たされない。
-  async function replaceIdb(name, dump){
-    var exists = await idbExists(name);
-    if (!exists && !dump) return;
-    var db;
-    if (exists) {
-      db = await openIdb(name);
-      var fits = !dump || (db.version === dump.version && Object.keys(dump.stores).every(function(sn){
-        if (!db.objectStoreNames.contains(sn)) return false;
-        var st = db.transaction(sn, 'readonly').objectStore(sn);
-        return JSON.stringify(st.keyPath) === JSON.stringify(dump.stores[sn].keyPath);
-      }));
-      if (!fits) {
-        db.close();
-        throw new Error('「' + name + '」の形式がバックアップと違うため復元できません（アプリの版が違う可能性があります）。');
-      }
-    } else {
-      // まだ無いときは、バックアップと同じ形で作る
-      var r = indexedDB.open(name, dump.version);
-      r.onupgradeneeded = function(){
-        Object.keys(dump.stores).forEach(function(sn){
-          var d = dump.stores[sn], o = { autoIncrement: !!d.autoIncrement };
-          if (d.keyPath != null) o.keyPath = d.keyPath;
-          var st = r.result.createObjectStore(sn, o);
-          (d.indexes || []).forEach(function(x){ st.createIndex(x.name, x.keyPath, { unique: x.unique, multiEntry: x.multiEntry }); });
-        });
-      };
-      db = await reqP(r, '「' + name + '」の作成');
-    }
-    try {
-      var names = Array.prototype.slice.call(db.objectStoreNames);
-      if (!names.length) return;
-      // 全部の入れ物を1回の書き込みで処理する（途中で失敗したら全部元のまま）
-      var tx = db.transaction(names, 'readwrite');
-      names.forEach(function(sn){
-        var st = tx.objectStore(sn);
-        st.clear();
-        var d = dump && dump.stores[sn];
-        if (d) d.records.forEach(function(rec){ if (d.keyPath != null) st.put(rec[1]); else st.put(rec[1], rec[0]); });
-      });
-      await withTimeout(new Promise(function(res, rej){ tx.oncomplete = res; tx.onerror = tx.onabort = function(){ rej(tx.error || new Error('書き込みが取り消されました')); }; }), '「' + name + '」への書き込み');
-    } finally { db.close(); }
-  }
-
-  // ---- 暗号化（パスワード → PBKDF2 → AES-GCM） ----
-  var KDF_ITER = 310000;
-  function b64(buf){ var b = new Uint8Array(buf), s = ''; for (var i = 0; i < b.length; i += 0x8000) s += String.fromCharCode.apply(null, b.subarray(i, i + 0x8000)); return btoa(s); }
-  function unb64(s){ var t = atob(s), b = new Uint8Array(t.length); for (var i = 0; i < t.length; i++) b[i] = t.charCodeAt(i); return b; }
-  async function aesKey(pw, salt, iter){
-    var base = await crypto.subtle.importKey('raw', new TextEncoder().encode(pw), 'PBKDF2', false, ['deriveKey']);
-    return crypto.subtle.deriveKey({ name: 'PBKDF2', salt: salt, iterations: iter, hash: 'SHA-256' }, base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
-  }
-  async function encrypt(text, pw){
-    var salt = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12));
-    var ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv: iv }, await aesKey(pw, salt, KDF_ITER), new TextEncoder().encode(text));
-    return { format: BACKUP_FORMAT, version: 1, encrypted: 'AES-GCM', kdf: 'PBKDF2-SHA256', iterations: KDF_ITER, salt: b64(salt), iv: b64(iv), data: b64(ct) };
-  }
-  async function decrypt(env, pw){
-    var key = await aesKey(pw, unb64(env.salt), env.iterations);
-    try { return new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64(env.iv) }, key, unb64(env.data))); }
-    catch(e) { throw new Error('パスワードが違うか、ファイルが壊れています。'); }
-  }
-
   function setStatus(cls, msg){ dataStatus.className = 'status' + (cls ? ' ' + cls : ''); dataStatus.textContent = msg; }
-  function stamp(){ var d = new Date(), z = function(n){ return ('0' + n).slice(-2); }; return d.getFullYear() + z(d.getMonth() + 1) + z(d.getDate()) + '_' + z(d.getHours()) + z(d.getMinutes()); }
   function readPw(){
     var a = document.getElementById('data-pw').value, b = document.getElementById('data-pw2').value;
     if (a !== b) throw new Error('パスワードと確認用のパスワードが一致しません。');
@@ -836,36 +807,18 @@ nav .reset[hidden]{display:none}
     var pw = readPw();
     if (pw && !(window.crypto && crypto.subtle)) throw new Error('このブラウザ・開き方では暗号化が使えません。パスワードを空にして保存するか、Microsoft Edge / Google Chrome で開いてください。');
     var now = new Date(), label = backupLabel(now);
-    var data = { format: BACKUP_FORMAT, version: 1, createdAt: now.toISOString(), apps: appIds, localStorage: {}, indexedDB: {} };
-    for (var i = 0; i < appIds.length; i++) {
-      setStatus('', 'バックアップを作成しています…（' + appLabel(appIds[i]) + ' のデータを読み込み中）');
-      try {
-        lsKeys(appIds[i]).forEach(function(k){ data.localStorage[k] = localStorage.getItem(k); });
-        var dbs = DATA_APPS[appIds[i]].idb.filter(function(n){ return IDB_NO_BACKUP.indexOf(n) < 0; });
-        for (var j = 0; j < dbs.length; j++) { var d = await dumpIdb(dbs[j]); if (d) data.indexedDB[dbs[j]] = d; }
-      } catch(e) {
-        throw new Error(appLabel(appIds[i]) + ' のデータを読み込めませんでした。\n' + (e && e.message || e));
-      }
-    }
+    var data = await BC.collect(appIds, function(t){ setStatus('', 'バックアップを作成しています…（' + t + '）'); });
     // バックアップの中のデータも「バックアップ済み」にしておく（復元したときに警告が出ないように）
     Object.keys(BACKUP_MARK).forEach(function(id){
       var k = BACKUP_MARK[id].key;
       if (data.localStorage[k] != null) data.localStorage[k] = markInJson(data.localStorage[k], id, label);
     });
-    setStatus('', 'バックアップを作成しています…（ファイルにまとめています）');
-    var text = JSON.stringify(data);
-    if (pw) {
-      setStatus('', 'バックアップを作成しています…（暗号化しています）');
-      try { text = JSON.stringify(await withTimeout(encrypt(text, pw), '暗号化', 60000)); }
-      catch(e) { throw new Error('暗号化できませんでした。\n' + (e && e.message || e)); }
-    }
+    setStatus('', 'バックアップを作成しています…（' + (pw ? '暗号化しています' : 'ファイルにまとめています') + '）');
+    var text = await BC.toFileText(data, pw);
     setStatus('', 'バックアップを作成しています…（ファイルを保存しています）');
-    var name = '業務アプリ_一括バックアップ_' + stamp() + (pw ? '_暗号化' : '') + '.json';
-    var a = document.createElement('a');
-    a.href = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
-    a.download = name;
-    document.body.appendChild(a); a.click(); a.remove();
-    setTimeout(function(){ URL.revokeObjectURL(a.href); }, 60000);
+    var name = '業務アプリ_一括バックアップ_' + BC.stamp() + (pw ? '_暗号化' : '') + '.json';
+    BC.download(text, name);
+    BC.mark(appIds, now);   // バックアップの知らせ用の記録
     try { await markBackedUp(appIds, label); } catch(e) { /* 記録できなくてもバックアップ自体は保存済み */ }
     return { name: name, encrypted: !!pw, keys: Object.keys(data.localStorage).length, dbs: Object.keys(data.indexedDB).length };
   }
@@ -934,6 +887,7 @@ nav .reset[hidden]{display:none}
       l.appendChild(c); l.appendChild(document.createTextNode(a.label));
       box.appendChild(l);
     });
+    refreshBkInfo();
     setStatus('', '');
     pw2Touched = false;
     checkPw();
@@ -959,34 +913,18 @@ nav .reset[hidden]{display:none}
     if (!file) return;
     busy(true); setStatus('', '読み込んでいます…');
     try {
-      var obj = JSON.parse(await file.text());
-      if (!obj || obj.format !== BACKUP_FORMAT) throw new Error('一括バックアップのファイルではありません。各アプリ個別のバックアップは、それぞれのアプリで復元してください。');
-      if (obj.encrypted) {
-        var pw = document.getElementById('data-rpw').value;
-        if (!pw) throw new Error('暗号化されたファイルです。「ファイルを選んで復元」の横にパスワードを入れてから、もう一度選んでください。');
-        if (!(window.crypto && crypto.subtle)) throw new Error('このブラウザ・開き方では暗号化したファイルを開けません。Microsoft Edge / Google Chrome で開いてください。');
-        setStatus('', 'パスワードを確認しています…');
-        obj = JSON.parse(await withTimeout(decrypt(obj, pw), '復号', 60000));
+      var obj;
+      try { obj = await BC.readFileText(await file.text(), document.getElementById('data-rpw').value); }
+      catch(err) {
+        if (err instanceof SyntaxError || /バックアップファイルではありません/.test(err.message)) throw new Error('一括バックアップのファイルではありません。各アプリ個別のバックアップは、それぞれのアプリで復元してください。');
+        if (err.needPassword) throw new Error('暗号化されたファイルです。「ファイルを選んで復元」の横にパスワードを入れてから、もう一度選んでください。');
+        throw err;
       }
-      if (!obj.localStorage || !obj.indexedDB) throw new Error('バックアップファイルの中身が読み取れません。');
       var ids = (obj.apps || []).filter(function(id){ return DATA_APPS[id]; });
       var labels = ids.map(function(id){ return APPS.find(function(a){ return a.id === id; }).label; });
       if (!confirm(new Date(obj.createdAt).toLocaleString('ja-JP') + ' のバックアップで、次のアプリのデータをすべて置き換えます。\n\n' + labels.join('\n') + '\n\nよろしいですか？')) { setStatus('', ''); busy(false); return; }
       closeAllFrames();
-      // ① 先にデータベース（失敗する可能性がある方）を書き戻す。失敗したらほかのデータには触れない
-      for (var i = 0; i < ids.length; i++) {
-        var dbs = DATA_APPS[ids[i]].idb.filter(function(n){ return IDB_NO_BACKUP.indexOf(n) < 0; });
-        for (var j = 0; j < dbs.length; j++) {
-          setStatus('', '復元しています…（' + appLabel(ids[i]) + '）');
-          try { await replaceIdb(dbs[j], obj.indexedDB[dbs[j]] || null); }
-          catch(err) { throw new Error(appLabel(ids[i]) + ' のデータを復元できませんでした。ほかのアプリのデータは変更していません。\n' + (err && err.message || err)); }
-        }
-      }
-      // ② localStorage を置き換える
-      ids.forEach(function(id){ lsKeys(id).forEach(function(k){ localStorage.removeItem(k); }); });
-      Object.keys(obj.localStorage).forEach(function(k){
-        if (ids.some(function(id){ return DATA_APPS[id].ls.some(function(p){ return k.indexOf(p) === 0; }); })) localStorage.setItem(k, obj.localStorage[k]);
-      });
+      await BC.restore(obj, ids, function(l){ setStatus('', '復元しています…（' + l + '）'); });
       alert('復元しました。画面を読み込み直します。');
       location.reload();
     } catch(e) {
@@ -1030,6 +968,249 @@ nav .reset[hidden]{display:none}
       alert('削除しました。画面を読み込み直します。');
       location.reload();
     } catch(e) { setStatus('ng', '✕ ' + (e && e.message || e)); busy(false); reopenCurrent(); }
+  });
+
+  // ---- 最後のバックアップの表示 ----
+  // データのあるアプリのうち、いちばん前にバックアップした日を出す（単独で開いたアプリでのバックアップ・各アプリの「バックアップ」も含む）
+  async function refreshBkInfo(){
+    var ids = [];
+    for (var i = 0; i < BC.REMIND_APPS.length; i++) {
+      try { if (await BC.hasData(BC.REMIND_APPS[i])) ids.push(BC.REMIND_APPS[i]); } catch(e) {}
+    }
+    var lastBox = document.getElementById('data-last');
+    lastBox.hidden = !ids.length;
+    if (!ids.length) { bkInfo.hidden = true; placeBkFloat(); return; }
+    var st = BC.status(ids);
+    bkInfo.hidden = false;
+    bkInfo.textContent = (st.overdue ? '⚠ ' : '') + st.text;
+    bkInfo.classList.toggle('late', st.overdue);
+    bkInfo.classList.toggle('soon', !!st.soon);
+    bkInfo.title = (st.overdue ? (st.days == null ? 'まだバックアップしていないアプリがあります。' : BC.REMIND_DAYS + '日以上バックアップしていないアプリがあります。') + '押すとバックアップできます。\n\n' : '押すとバックアップの画面を開きます。\n\n') + st.detail;
+    // バックアップの画面にも、アプリごとの日付を出す
+    var box = document.getElementById('data-last');
+    box.querySelector('summary').textContent = st.text + '（アプリごとの日付）';
+    box.querySelector('summary').classList.toggle('late', st.overdue);
+    box.querySelector('pre').textContent = st.detail;
+    placeBkFloat();
+  }
+  bkInfo.addEventListener('click', function(){ dataBtn.click(); });
+  var bkFloat = document.createElement('button');
+  bkFloat.type = 'button'; bkFloat.id = 'bkfloat'; bkFloat.hidden = true;
+  bkFloat.addEventListener('click', function(){ dataBtn.click(); });
+  document.body.appendChild(bkFloat);
+  // 上の表示が画面の外（タブの右側）に隠れているかどうか
+  function placeBkFloat(){
+    var r = bkInfo.getBoundingClientRect(), n = nav.getBoundingClientRect();
+    var visible = !bkInfo.hidden && r.width > 0 && r.left >= n.left && r.right <= n.right;
+    bkFloat.hidden = !(bkInfo.classList.contains('late') && !bkInfo.hidden && !visible);
+    bkFloat.textContent = bkInfo.textContent;
+    bkFloat.title = bkInfo.title;
+  }
+  nav.addEventListener('scroll', placeBkFloat);
+  window.addEventListener('resize', placeBkFloat);
+  window.addEventListener('businessapp-backup', refreshBkInfo);
+  window.addEventListener('storage', function(e){ if (!e.key || e.key === BC.LOG_KEY) refreshBkInfo(); });
+  document.addEventListener('visibilitychange', function(){ if (!document.hidden) refreshBkInfo(); });
+  setInterval(refreshBkInfo, 60 * 1000);   // タブの中のアプリで「バックアップ」を押したとき・日付が変わったときのため
+  setTimeout(refreshBkInfo, 1500);
+
+  // ---- 退院・死亡などのまとめて処理（患者マスタにいなくなった患者） ----
+  // 各アプリの window.PortalDischarge（apps/common/portal-import.js の dischargeList / dischargeApply）に頼む。
+  // 患者ごとに「退院」か「死亡」を選び、確認画面を出してから処理する（利用者の指定）。
+  //  死亡: 処方管理＝終了、在庫＝お守り薬を削除、ワクチン＝未接種の予定をキャンセル、腹膜透析・腎機能＝削除（最初はチェックを外す）
+  //  退院: 再入院でデータが戻ることがあるので消さない。処方管理＝休止（再びマスタに載ったら在籍に戻す）、ほかはそのまま（ワクチンのキャンセルは選べる）
+  // 退院として処理した患者は businessApp.discharge に記録し、次から「退院として記録済み」にまとめる。
+  var DIS_APPS = ['shoho', 'stock', 'vaccine', 'pd', 'renal'];
+  var DIS_OFF = ['pd', 'renal'];
+  var DIS_KEY = 'businessApp.discharge';
+  var disDlg = document.getElementById('dis'), disList = document.getElementById('dis-list'), disStatus = document.getElementById('dis-status');
+  var disData = {};   // appId → { action, leave, items }
+  var disGroups = [];   // [{ k, pid, name, rows:[{app, it}], left }]
+  var disBusy = false;
+  function disSet(cls, t){ disStatus.className = 'status' + (cls ? ' ' + cls : ''); disStatus.textContent = t; }
+  function disEsc(t){ return String(t == null ? '' : t).replace(/[&<>"']/g, function(c){ return { '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]; }); }
+  function disReg(){ try { var v = JSON.parse(localStorage.getItem(DIS_KEY) || '{}'); return v && typeof v === 'object' ? v : {}; } catch(e) { return {}; } }
+  function disRegSave(v){ try { localStorage.setItem(DIS_KEY, JSON.stringify(v)); } catch(e) {} }
+  function disToday(){ var d = new Date(), z = function(n){ return ('0' + n).slice(-2); }; return d.getFullYear() + '-' + z(d.getMonth() + 1) + '-' + z(d.getDate()); }
+  function disMD(iso){ var m = String(iso || '').match(/^(\d+)-(\d+)-(\d+)/); return m ? (+m[2]) + '/' + (+m[3]) : ''; }
+  function disStep(step){
+    document.getElementById('dis-pick').hidden = step !== 'pick';
+    document.getElementById('dis-confirm').hidden = step !== 'confirm';
+    document.getElementById('dis-back').hidden = step !== 'confirm';
+    document.getElementById('dis-next').hidden = step !== 'pick';
+    document.getElementById('dis-run').hidden = step !== 'confirm';
+  }
+  function disChecks(){ return Array.prototype.slice.call(disList.querySelectorAll('input[data-app]')); }
+  function disKindOf(gi){ var r = disList.querySelector('input[name="dk' + gi + '"]:checked'); return r ? r.value : ''; }
+  // 選んだ内容: [{ gi, kind, app, key }]
+  function disSelected(){
+    return disChecks().filter(function(c){ return c.checked && !c.disabled; }).map(function(c){
+      var gi = +c.dataset.g; return { gi: gi, kind: disKindOf(gi), app: c.dataset.app, key: c.dataset.key };
+    }).filter(function(x){ return x.kind; });
+  }
+  function disCount(){
+    var sel = disSelected(), people = {};
+    sel.forEach(function(x){ people[x.gi] = 1; });
+    var chosen = disGroups.filter(function(g, i){ return disKindOf(i); }).length;
+    document.getElementById('dis-count').textContent = chosen ? Object.keys(people).length + '名・' + sel.length + '件の処理を選んでいます' : '';
+    document.getElementById('dis-next').disabled = !(sel.length || chosen) || disBusy;
+  }
+  // 患者1人分。kind（'death' / 'leave' / ''）で、アプリごとの処理を出し分ける
+  function disRows(g, gi){
+    var kind = disKindOf(gi) || g.kindInit || '';
+    return g.rows.map(function(r){
+      var d = disData[r.app], name = '<b>' + disEsc(appLabel(r.app)) + '</b>', sub = '<small>' + disEsc(r.it.detail || '') + '</small>';
+      if (!kind) return '<label class="na"><input type="checkbox" disabled>' + name + '<span><span class="act">退院か死亡かを選ぶと、ここに処理が出ます</span>' + sub + '</span></label>';
+      if (kind === 'leave' && !d.leave) return '<label class="na"><input type="checkbox" disabled>' + name + '<span><span class="act keep">データはそのまま残す（再入院のときにそのまま使えます）</span>' + sub + '</span></label>';
+      var act = kind === 'leave' ? d.leave.action : d.action, del = /削除/.test(act);
+      var on = kind === 'leave' ? !d.leave.off && !(g.left && r.app === 'shoho' && r.it.left) : DIS_OFF.indexOf(r.app) < 0;
+      return '<label><input type="checkbox" data-g="' + gi + '" data-app="' + r.app + '" data-key="' + disEsc(r.it.key) + '"' + (on ? ' checked' : '') + '>' + name +
+        '<span><span class="act' + (del ? ' del' : '') + '">' + disEsc(act) + '</span>' + sub + '</span></label>';
+    }).join('');
+  }
+  function disRender(){
+    var html = function(g, gi){
+      var kind = g.kindInit || '';
+      return '<div class="pt" data-g="' + gi + '"><h4>' + disEsc(g.name || '（氏名なし）') + '<small>' + (g.pid ? 'ID ' + disEsc(g.pid) : 'ID なし（氏名で照合）') + '</small>' +
+        (g.left ? '<small class="left">' + disEsc(disMD(g.left)) + ' 退院として記録済み</small>' : '') + '</h4>' +
+        '<div class="kind"><label><input type="radio" name="dk' + gi + '" value="leave"' + (kind === 'leave' ? ' checked' : '') + '> 退院（データを残す）</label>' +
+        '<label><input type="radio" name="dk' + gi + '" value="death"' + (kind === 'death' ? ' checked' : '') + '> 死亡</label></div>' +
+        '<div class="rows"></div></div>';
+    };
+    var fresh = [], left = [];
+    disGroups.forEach(function(g, gi){ (g.left ? left : fresh).push(html(g, gi)); });
+    disList.innerHTML = (fresh.join('') || (left.length ? '' : '<p class="empty">患者マスタにいなくなった患者は見つかりませんでした。</p>')) +
+      (left.length ? '<details class="leftbox"' + (fresh.length ? '' : ' open') + '><summary>退院として記録済みの患者（' + left.length + '名）… 死亡と分かったら「死亡」に変えて処理できます</summary>' + left.join('') + '</details>' : '');
+    disGroups.forEach(function(g, gi){ disList.querySelector('.pt[data-g="' + gi + '"] .rows').innerHTML = disRows(g, gi); });
+    disCount();
+  }
+  var pkey = function(o){ var id = String(o.pid || '').normalize('NFKC').trim(); return id ? 'id:' + id : 'nm:' + String(o.name || '').normalize('NFKC').replace(/\s+/g, ''); };
+  async function disLoad(){
+    disBusy = true; disStep('pick'); disList.innerHTML = ''; disData = {}; disGroups = []; disCount();
+    var ids = DIS_APPS.filter(function(id){ return APPS.some(function(a){ return a.id === id; }); });
+    ids.forEach(function(id){ ensureFrame(APPS.find(function(a){ return a.id === id; })); });
+    var failed = [];
+    for (var i = 0; i < ids.length; i++) {
+      disSet('', '各アプリを確認しています…（' + appLabel(ids[i]) + '）');
+      var r = (await frameReady(ids[i])) ? await askFrame(ids[i], { op: 'dischargeList' }, 10000) : null;
+      if (!r || !r.ok) failed.push(appLabel(ids[i]));
+      else if (!r.none) disData[ids[i]] = { action: r.action, leave: r.leave, items: r.items || [] };
+    }
+    // 患者ごとにまとめる（ID があれば ID、無ければ氏名）
+    var gmap = {}, reg = disReg();
+    ids.forEach(function(id){
+      (disData[id] ? disData[id].items : []).forEach(function(it){
+        var k = pkey(it);
+        if (!gmap[k]) { gmap[k] = { k: k, pid: it.pid, name: it.name, rows: [], left: '' }; disGroups.push(gmap[k]); }
+        if (!gmap[k].name && it.name) gmap[k].name = it.name;
+        if (it.left) gmap[k].left = gmap[k].left || it.left;
+        gmap[k].rows.push({ app: id, it: it });
+      });
+    });
+    // 退院の記録: まだどこかのアプリに残っている患者だけ残す（再びマスタに載った・データが無くなった患者は消す）
+    Object.keys(reg).forEach(function(k){ if (!gmap[k]) delete reg[k]; else if (reg[k].kind === 'leave') gmap[k].left = gmap[k].left || reg[k].date || '?'; });
+    if (!failed.length) disRegSave(reg);
+    disGroups.forEach(function(g){ if (g.left) g.kindInit = 'leave'; });
+    disGroups.sort(function(a, b){ return String(a.name).localeCompare(String(b.name), 'ja'); });
+    disRender();
+    disBusy = false;
+    var nNew = disGroups.filter(function(g){ return !g.left; }).length;
+    disSet(failed.length ? 'ng' : '', (disGroups.length ? '新しく見つかった患者 ' + nNew + '名' + (disGroups.length > nNew ? '・退院として記録済み ' + (disGroups.length - nNew) + '名' : '') + '。患者ごとに「退院」か「死亡」を選んでください。' : '') +
+      (failed.length ? '\n✕ 次のアプリと連携できませんでした: ' + failed.join('、') : '') +
+      '\n※ 患者マスタを取り込んでいないアプリは確認できません。持参薬管理・指示書・訪問リスト印刷は記録として残すため対象外です。');
+    disCount();
+  }
+  document.getElementById('bulk-dis').addEventListener('click', function(){
+    if (bulkRunning) return;
+    disSet('', ''); disDlg.showModal(); disLoad();
+  });
+  disList.addEventListener('change', function(e){
+    var m = e.target.name && e.target.name.match(/^dk(\d+)$/);
+    if (m) { var gi = +m[1]; disList.querySelector('.pt[data-g="' + gi + '"] .rows').innerHTML = disRows(disGroups[gi], gi); }
+    disCount();
+  });
+  document.getElementById('dis-all').addEventListener('click', function(){ disChecks().forEach(function(c){ if (!c.disabled) c.checked = true; }); disCount(); });
+  document.getElementById('dis-none').addEventListener('click', function(){ disChecks().forEach(function(c){ c.checked = false; }); disCount(); });
+  document.getElementById('dis-close').addEventListener('click', function(){ if (!disBusy) disDlg.close(); });
+  disDlg.addEventListener('cancel', function(e){ if (disBusy) e.preventDefault(); });
+  document.getElementById('dis-back').addEventListener('click', function(){ disSet('', ''); disStep('pick'); });
+  document.getElementById('dis-bk').addEventListener('change', function(e){ document.getElementById('dis-pwrow').hidden = !e.target.checked; });
+  // 確認画面: 死亡・退院ごとに、アプリごとに何を・誰に行うか
+  document.getElementById('dis-next').addEventListener('click', function(){
+    var sel = disSelected(), html = '';
+    ['death', 'leave'].forEach(function(kind){
+      var part = sel.filter(function(x){ return x.kind === kind; });
+      var people = {}; sel.forEach(function(x){ if (x.kind === kind) people[x.gi] = 1; });
+      // 退院を選んだのに、処理するものが無い患者も「そのまま残す」として出す
+      disGroups.forEach(function(g, gi){ if (disKindOf(gi) === kind) people[gi] = 1; });
+      if (!Object.keys(people).length) return;
+      html += '<h3 class="kind-h ' + kind + '">' + (kind === 'death' ? '死亡' : '退院（データを残す）') + '：' + Object.keys(people).map(function(gi){ return disEsc(disGroups[gi].name || '（氏名なし）'); }).join('、') + '</h3>';
+      DIS_APPS.forEach(function(id){
+        var mine = part.filter(function(x){ return x.app === id; });
+        if (!mine.length) return;
+        var act = kind === 'leave' ? disData[id].leave.action : disData[id].action, del = /削除/.test(act);
+        var names = mine.map(function(x){
+          var it = disData[id].items.find(function(o){ return String(o.key) === x.key; }) || {};
+          return disEsc(it.name || '（氏名なし）') + (it.pid ? '（' + disEsc(it.pid) + '）' : '') + '<small> … ' + disEsc(it.detail || '') + '</small>';
+        });
+        html += '<div class="sum' + (del ? ' del' : '') + '"><h4>' + disEsc(appLabel(id)) + '：' + disEsc(act) + '（' + mine.length + '名）</h4><ul><li>' + names.join('</li><li>') + '</li></ul></div>';
+      });
+      if (kind === 'leave') html += '<p class="note">退院の患者の、上に無いアプリのデータ（お守り薬・腹膜透析・腎機能など）はそのまま残します。</p>';
+    });
+    document.getElementById('dis-sum').innerHTML = html;
+    disSet('', ''); disStep('confirm');
+  });
+  document.getElementById('dis-run').addEventListener('click', async function(){
+    var sel = disSelected();
+    var leaveGroups = disGroups.filter(function(g, gi){ return disKindOf(gi) === 'leave'; });
+    if (!sel.length && !leaveGroups.length) return;
+    var appsUsed = DIS_APPS.filter(function(id){ return sel.some(function(x){ return x.app === id; }); });
+    var withBk = document.getElementById('dis-bk').checked && appsUsed.length, pw = document.getElementById('dis-pw').value;
+    if (withBk && pw !== document.getElementById('dis-pw2').value) { disSet('ng', '✕ パスワードと確認用のパスワードが一致しません。'); return; }
+    if (!confirm('確認画面の内容で処理します。よろしいですか？')) return;
+    disBusy = true;
+    var btns = disDlg.querySelectorAll('.foot button'); btns.forEach(function(b){ b.disabled = true; });
+    var out = [];
+    try {
+      if (withBk) {
+        disSet('', 'バックアップを作成しています…');
+        var data = await BC.collect(appsUsed, function(t){ disSet('', 'バックアップを作成しています…（' + t + '）'); });
+        var name = '業務アプリ_退院等の処理前_' + BC.stamp() + (pw ? '_暗号化' : '') + '.json';
+        BC.download(await BC.toFileText(data, pw), name);
+        BC.mark(appsUsed);
+        out.push('✓ 処理の前のバックアップを保存しました: ' + name);
+      }
+      for (var i = 0; i < appsUsed.length; i++) {
+        var id = appsUsed[i];
+        for (var kind of ['death', 'leave']) {
+          var keys = sel.filter(function(x){ return x.app === id && x.kind === kind; }).map(function(x){ return x.key; });
+          if (!keys.length) continue;
+          disSet('', '処理しています…（' + appLabel(id) + '）');
+          var r = (await frameReady(id)) ? await askFrame(id, { op: 'dischargeApply', keys: keys, kind: kind }, 15000) : null;
+          out.push((r && r.ok ? '✓ ' : '✕ ') + appLabel(id) + (kind === 'leave' ? '（退院）' : '（死亡）') + ': ' + (r ? r.message : '連携できませんでした。アプリのタブを開いて、そのアプリで処理してください。'));
+        }
+      }
+      // 退院・死亡の記録（退院は次から「記録済み」にまとめる。死亡は記録を消す）
+      var reg = disReg(), today = disToday();
+      disGroups.forEach(function(g, gi){
+        var k = disKindOf(gi);
+        if (k === 'leave') reg[g.k] = { kind: 'leave', date: (reg[g.k] && reg[g.k].date) || today, name: g.name || '', pid: g.pid || '' };
+        else if (k === 'death') delete reg[g.k];
+      });
+      disRegSave(reg);
+      if (leaveGroups.length) out.push('✓ 退院として記録しました: ' + leaveGroups.map(function(g){ return g.name || '（氏名なし）'; }).join('、'));
+      disSet(out.some(function(t){ return t.charAt(0) === '✕'; }) ? 'ng' : 'ok', out.join('\n'));
+      document.getElementById('dis-sum').innerHTML = '';
+      document.getElementById('dis-run').hidden = true;
+      document.getElementById('dis-back').hidden = true;
+      document.getElementById('dis-confirm').hidden = true;
+      refreshBkInfo();
+    } catch(e) {
+      disSet('ng', out.concat(['✕ ' + (e && e.message || e), '（バックアップが保存できなかったため、処理はしていません）']).join('\n'));
+    } finally {
+      disBusy = false;
+      btns.forEach(function(b){ b.disabled = false; });
+    }
   });
 
   window.addEventListener('hashchange', function(){ show(location.hash.slice(1)); });

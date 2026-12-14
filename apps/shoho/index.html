@@ -235,6 +235,7 @@
     <div class="dlg-head">
       <h2 id="e-title"></h2>
       <span class="hint" id="e-sub"></span>
+      <p class="renal-line" id="e-renal" hidden></p>
     </div>
     <fieldset class="grp">
       <legend>基本</legend>
@@ -290,6 +291,7 @@
   <div class="dlg-head">
     <h2 id="rx-title"></h2>
     <span class="hint" id="rx-sub"></span>
+    <p class="renal-line" id="rx-renal" hidden></p>
   </div>
   <div id="rx-view">
     <section class="rx-sec">
@@ -306,7 +308,7 @@
         <button type="button" id="rx-temp-new">貼り付けて追加</button></div>
       <div id="rx-temp"></div>
     </section>
-    <div class="dlg-btns"><span class="spacer"></span><button type="button" id="rx-close">閉じる</button></div>
+    <div class="dlg-btns"><button type="button" id="rx-kegg" hidden title="定期処方と、続いている臨時処方の薬剤名を「相互作用チェック」に送ります">相互作用チェックへ送る</button><span class="spacer"></span><button type="button" id="rx-close">閉じる</button></div>
   </div>
   <div id="rx-edit" hidden>
     <h3 id="rx-edit-title"></h3>
@@ -384,9 +386,14 @@
 
 <script src="vendor/xlsx.full.min.js"></script>
 <script src="shoho-logic.js"></script>
+<script src="../renal/renal-logic.js"></script><!-- 腎機能管理の結果を表示するため（無ければ表示しない） -->
 <script src="print.js"></script>
 <script src="app.js"></script>
 <!-- まとめ版の「患者マスタ一括取込」用（単独で開いたときは何もしません） -->
 <script src="../common/portal-import.js" data-app="shoho"></script>
+<!-- まとめ版の「バックアップの知らせ」（単独で開いたときだけ表示）・「元に戻す」用 -->
+<script src="../common/backup-core.js"></script>
+<script src="../common/backup-reminder.js" data-app="shoho"></script>
+<script src="../common/undo.js" data-app="shoho"></script>
 </body>
 </html>

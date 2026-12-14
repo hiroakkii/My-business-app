@@ -53,7 +53,7 @@ input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
 .card.empty { display: flex; align-items: center; gap: 12px; }
 .card.empty .card-head { flex: 1; order: 0; }
 .none { color: var(--muted); font-size: 13px; margin: 2px 0; }
-.byname { font-size: 11px; padding: 0 6px; border-radius: 8px; background: #fff1d6; color: #8a5a00; }
+.byname { font-size: 12px; font-weight: 700; padding: 1px 8px; border-radius: 8px; background: #ffe3b3; color: #7a3e00; border: 1px solid #e89a2c; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 .sub { margin: 6px 0; font-size: 13px; }
 .kvline { display: flex; flex-wrap: wrap; gap: 4px 16px; }
 .kvline b { color: var(--muted); font-weight: normal; }
@@ -71,8 +71,10 @@ tr.vs-done td, tr.vs-cancel td { color: var(--muted); }
 .chip { display: inline-block; font-size: .85em; padding: 0 6px; border-radius: 8px; background: #e3f3e6; color: #1f6b2f; }
 .chip.yellow { background: #ffe9a8; color: #7a5600; }
 .chip.red { background: #f8c9c2; color: #8f1f12; }
-.alert { color: #fff; background: var(--orange); padding: 1px 8px; border-radius: 4px; font-weight: bold; }
-.warn { color: var(--orange); font-weight: bold; }
+/* 色の意味（全アプリ共通）: 赤＝期限切れ・要対応、黄＝もうすぐ・注意 */
+.alert { color: #fff; background: var(--danger); padding: 1px 8px; border-radius: 4px; font-weight: bold; }
+.warn { color: var(--danger); font-weight: bold; }
+.caution { color: #6b4e00; background: var(--yellow-bg); padding: 0 6px; border-radius: 4px; font-weight: bold; }
 .g { display: inline-block; font-size: .85em; padding: 0 6px; border-radius: 8px; border: 1px solid var(--line); margin-top: 2px; }
 .g-G1, .g-G2 { background: #e3f3e6; border-color: #b6dcbd; color: #1f6b2f; }
 .g-G3a { background: #fff6d5; border-color: #ecd68a; color: #7a5600; }

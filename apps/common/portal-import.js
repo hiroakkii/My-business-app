@@ -152,6 +152,16 @@
       catch (err) { reply({ ok: false, message: err && err.message || String(err) }); }
       return;
     }
+    // 退院・死亡などのまとめて処理（各アプリの window.PortalDischarge。確認はまとめ画面で行う）
+    if (d.op === 'dischargeList' || d.op === 'dischargeApply') {
+      var h = window.PortalDischarge;
+      if (!h) { reply({ ok: true, none: true }); return; }
+      try {
+        if (d.op === 'dischargeList') reply({ ok: true, action: h.action, leave: h.leave || null, items: h.list() });
+        else reply({ ok: true, message: h.apply((d.keys || []).map(String), d.kind === 'leave' ? 'leave' : 'death') });
+      } catch (err) { reply({ ok: false, message: err && err.message || String(err) }); }
+      return;
+    }
     if (d.op === 'backedUp') {
       try { if (cfg.onBackedUp) cfg.onBackedUp(String(d.label || '')); reply({ ok: true }); }
       catch (err) { reply({ ok: false, message: err && err.message || String(err) }); }

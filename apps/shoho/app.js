@@ -144,6 +144,31 @@
     if (!master.list.length) return null;
     return new Map(master.list.map((m) => [L.normId(m.id), m]));
   }
+  // まとめ画面の「退院・死亡などのまとめて処理」用（確認はまとめ画面で行う）
+  window.PortalDischarge = {
+    action: '状態を「終了」にする（処方履歴は残る）',
+    leave: { action: '状態を「休止」にする（再びマスタに載ったら自動で「在籍」に戻す）' },
+    list() {
+      const mids = masterIds();
+      if (!mids) return [];
+      const cnt = idCounts();
+      return db.patients.filter((p) => p.status !== '終了' && L.masterCheck(p, mids, cnt) === 'missing')
+        .map((p) => ({ key: p.id, pid: p.id, name: p.name, left: p.discharged || '',
+          detail: (p.discharged ? '退院として休止中（' + L.fmtDate(p.discharged, false) + '）' : '状態 ' + (p.status || '在籍')) + (p.gh ? '・' + p.gh : '') }));
+    },
+    apply(keys, kind) {
+      let n = 0;
+      const t = today();
+      db.patients.forEach((p) => {
+        if (!keys.includes(p.id) || p.status === '終了') return;
+        if (kind === 'leave') { p.status = '休止'; p.discharged = p.discharged || t; }
+        else { p.status = '終了'; delete p.discharged; }
+        n++;
+      });
+      save(); renderAll();
+      return n + '名を「' + (kind === 'leave' ? '休止' : '終了') + '」にしました';
+    },
+  };
   function idCounts() {
     const c = new Map();
     db.patients.forEach((p) => { const k = L.normId(p.id); c.set(k, (c.get(k) || 0) + 1); });
@@ -225,7 +250,8 @@
       // 処方日（手動）の列は手動で入れた日付だけ。日数は出さない（利用者の指定）
       const man = pl.map((r, k) => (r.manual ? VISIT[k] + ' ' + DS(r.date) : '')).filter(Boolean).join('<br>');
       const shortAny = f.short.some(Boolean);
-      const tag = f.master === 'missing' ? '<span class="tag">マスタに無し</span>' : f.master === 'dup' ? '<span class="tag dup">IDが重複</span>' : '';
+      const tag = p.discharged ? '<span class="tag" title="退院として休止にしました。再びマスタに載ったら自動で「在籍」に戻します">退院 ' + esc(L.fmtDate(p.discharged, false)) + '</span>'
+        : f.master === 'missing' ? '<span class="tag">マスタに無し</span>' : f.master === 'dup' ? '<span class="tag dup">IDが重複</span>' : '';
       return '<tr data-id="' + esc(p.id) + '" class="' + (f.ended ? 'ended' : '') + '">' +
         '<td class="c-sm">' + esc(p.id) + (tag ? '<small>' + tag + '</small>' : '') + '</td>' +
         '<td class="c-sm">' + esc(p.name) + rxBadge(p) + '<small>' + esc(p.kana) + '</small></td>' +
@@ -248,7 +274,7 @@
     const all = db.patients;
     const n = (s) => all.filter((p) => (p.status || '在籍') === s).length;
     const overdue = all.filter((p) => L.flags(p, t).overdue).length;
-    const missing = mids ? all.filter((p) => L.masterCheck(p, mids, cnt) === 'missing' && p.status !== '終了').length : 0;
+    const missing = mids ? all.filter((p) => L.masterCheck(p, mids, cnt) === 'missing' && p.status !== '終了' && !p.discharged).length : 0;
     $('#status-line').innerHTML = '在籍 ' + n('在籍') + '名・休止 ' + n('休止') + '名・終了 ' + n('終了') + '名（表示 ' + list.length + '名）　' +
       (overdue ? '<span class="bad">処方日が過ぎている患者が ' + overdue + ' 名います（処方日数・前回処方日を確認してください）。</span>' : '処方日は最新です。') +
       (missing ? '　<span class="bad">患者マスタに見当たらない患者が ' + missing + ' 名います（照合欄）。退院・死亡などなら状態を「終了」にしてください。</span>' : '') +
@@ -283,12 +309,45 @@
     if (!L.cumStarted(p)) return '前回処方時点 残薬を入れると数え始めます（前回処方日に出した日数を含めます）。わかる場合は直接入れてください。';
     return p.cumEdited ? D(p.cumEdited) + ' に手入力した値に、そのあとの処方の日数を足しています。' : D(p.cumSince) + ' から数えています。';
   }
+  // ---- 腎機能管理の最新の結果（同じ患者IDの採血。腎機能管理が無い・記録が無いときは出さない） ----
+  function renalLine(p) {
+    const R = window.RenalLogic;
+    if (!R || !p || !p.id) return '';
+    let rd;
+    try { rd = JSON.parse(localStorage.getItem('renalKanri.v1') || 'null'); } catch (e) { return ''; }
+    const rp = rd && Array.isArray(rd.patients) ? rd.patients.find((x) => String(x.pid || '').trim() === String(p.id).trim()) : null;
+    if (!rp || !(rp.labs || []).length) return '';
+    // クレアチニンだけ・シスタチンCだけの採血もあるので、それぞれの最新を日付つきで出す
+    const labs = rp.labs.filter((l) => R.parseISO(l.date) != null).sort((a, b) => b.date.localeCompare(a.date));
+    const has = (v) => v != null && String(v).trim() !== '' && isFinite(Number(v));
+    const labCr = labs.find((l) => has(l.cr)), labCys = labs.find((l) => has(l.cys));
+    if (!labCr && !labCys) return '';
+    const f = (v, d) => (v == null || !isFinite(v) ? null : Number(v).toFixed(d == null ? 1 : d));
+    const cls = (g) => (!g ? '' : /G4|G5/.test(g.g) ? 'rg-bad' : /G3/.test(g.g) ? 'rg-warn' : '');
+    const eg = (label, v, g) => f(v) == null ? '' : label + ' <b class="' + cls(g) + '">' + f(v) + (g ? '（' + esc(g.g) + '）' : '') + '</b>';
+    const out = [];
+    if (labCr) {
+      const r = R.calc(labCr, rp, rp.bodies || []);
+      out.push('<span class="rl-part">Cr <b>' + f(r.cr, 2) + '</b>（' + L.fmtDate(labCr.date, false) + ' 採血）: ' +
+        [eg('eGFRcre', r.egfrCre, r.gradeCre), f(r.ccr) != null ? 'CCr <b>' + f(r.ccr) + '</b> mL/min' : ''].filter(Boolean).join('　') + '</span>');
+    }
+    if (labCys) {
+      const r = R.calc(labCys, rp, rp.bodies || []);
+      out.push('<span class="rl-part">シスタチンC <b>' + f(r.cys, 2) + '</b>（' + L.fmtDate(labCys.date, false) + ' 採血）: ' + (eg('eGFRcys', r.egfrCys, r.gradeCys) || '－') + '</span>');
+    }
+    // 同じ日に両方測った採血が最新のときだけ、区分の違いを知らせる
+    const both = labCr && labCys && labCr === labCys ? R.calc(labCr, rp, rp.bodies || []) : null;
+    return '腎機能: ' + out.join('<span class="rl-sep">／</span>') + (both && both.gradeDiffer ? '　<span class="rg-warn">⚠ eGFRcre と eGFRcys の区分が違います</span>' : '');
+  }
+  function showRenal(el, p) { const h = renalLine(p); el.innerHTML = h; el.hidden = !h; }
+
   function openEdit(id) {
     const p = findPatient(id);
     if (!p) return;
     editId = id;
     $('#e-title').textContent = p.name + '（' + p.id + '）';
     $('#e-sub').textContent = [p.kana, p.gh || '個人宅'].filter(Boolean).join('　');
+    showRenal($('#e-renal'), p);
     const m = L.manualOf(p);
     setDate($('#e-last'), p.last); setDate($('#e-zanend'), p.zanEnd);
     setDate($('#e-m1'), m[0]); setDate($('#e-m2'), m[1]); setDate($('#e-m3'), m[2]);
@@ -390,6 +449,7 @@
     if (v.error) { alert(v.error); return false; }
     const i = db.patients.findIndex((p) => p.id === editId);
     db.patients[i] = withForm(db.patients[i], v);
+    if (db.patients[i].status !== '休止') delete db.patients[i].discharged;   // 「退院」の印は休止の間だけ
     return true;
   }
   $('#edit-form').addEventListener('submit', (e) => {
@@ -461,6 +521,9 @@
     const rx = L.rxOf(p), t = today(), c = L.calc(p);
     $('#rx-title').textContent = p.name + '（' + p.id + '）の処方内容';
     $('#rx-sub').textContent = [p.kana, p.gh || '個人宅'].filter(Boolean).join('　');
+    showRenal($('#rx-renal'), p);
+    // 相互作用チェックへ送る（まとめ画面の中で開いているときだけ。送る薬が無ければ出さない）
+    $('#rx-kegg').hidden = window.parent === window || !keggNames(p).length;
     // 定期処方（日付は処方管理の日数管理）
     $('#rx-reg-dates').innerHTML = '処方管理の日付: 前回処方日 <b>' + (D(p.last) || '－') + '</b>' + (p.days ? '・' + esc(L.prevActualDays(p)) + '日分' : '') +
       '　→　残薬 <b>' + (D(c.zanNow) || '－') + '</b> まで　／　次回処方予定日 <b>' + (D(c.next) || '－') + '</b>';
@@ -491,6 +554,21 @@
       '<p class="empty">' + (list.length ? '続いている臨時処方はありません' : 'まだ登録されていません') + '</p>';
     $('#rx-show-ended').parentElement.lastChild.textContent = ' 終わった処方も表示（' + nEnded + '件）';
   }
+  // 定期処方と、続いている臨時処方（終わったものは除く）の薬剤名
+  function keggNames(p) {
+    const rx = L.rxOf(p), t = today(), names = [];
+    const add = (items) => (items || []).forEach((it) => { const n = String(it.name || '').trim(); if (n && !names.includes(n)) names.push(n); });
+    if (rx.regular) add(rx.regular.items);
+    rx.temp.forEach((x) => { if (L.tempState(x, t).state !== 'ended') add(x.items); });
+    return names;
+  }
+  $('#rx-kegg').addEventListener('click', () => {
+    const p = rxPatient();
+    const names = p ? keggNames(p) : [];
+    if (!names.length) return;
+    $('#rx').close();
+    window.parent.postMessage({ portalKegg: 1, text: names.join('\n') }, '*');
+  });
   function openRx(id) {
     rxId = id;
     rxMode = null;
@@ -802,6 +880,12 @@
     localStorage.setItem(MASTER_KEY, JSON.stringify(master));
     const r = L.syncWithMaster(db.patients, pm.list, pm.hasPharmacy);
     db.patients = r.patients;
+    // 退院で休止にしていた患者が再びマスタに載ったら「在籍」に戻す
+    const ids = new Set(pm.list.map((m) => L.normId(m.id)));
+    r.readmitted = [];
+    db.patients.forEach((p) => {
+      if (p.discharged && ids.has(L.normId(p.id))) { p.status = '在籍'; delete p.discharged; r.readmitted.push(p.name); }
+    });
     const nf = addNewFacilities(pm.list.map((m) => m.gh));
     return Object.assign(r, { newFacilities: nf });
   }
@@ -826,6 +910,7 @@
       renderAll();
       alert(pm.list.length + '名を読み込みました' + (pm.excluded ? '（' + pm.excluded + '名は除外）' : '') + '。\n' +
         '新しく追加した患者: ' + r.added + '名\n患者マスタに見当たらない患者: ' + r.missing + '名' +
+        (r.readmitted.length ? '\n※ 退院から戻った患者 ' + r.readmitted.length + '名を「在籍」に戻しました（' + r.readmitted.join('、') + '）。前回処方日・処方日数を確かめてください。' : '') +
         (r.newFacilities ? '\n新しいグループホーム: ' + r.newFacilities + '件（設定の一番下に加えました）' : '') +
         (r.added ? '\n※ 追加した患者は前回処方日・処方日数（赤い欄）を入れてください。' : '') +
         (r.missing ? '\n※ マスタに見当たらない患者は「照合」欄に表示しています。退院・死亡などなら状態を「終了」にしてください（自動では消しません）。' : '') +

@@ -148,7 +148,7 @@
     const o = opts || {};
     const open = o.noOpen ? '' : '<button type="button" class="small no-print" data-open="' + app + '">' + esc(APP_LABEL[app]) + 'で開く</button>';
     return '<section class="panel card' + (o.empty ? ' empty' : '') + '"' + (o.empty ? '' : pk(app)) + '><div class="card-head pk-host"><h2>' + esc(title) + '</h2>' +
-      (o.byName ? '<span class="byname" title="ID が入っていない記録を、氏名が同じなので表示しています">氏名で照合</span>' : '') +
+      (o.byName ? '<span class="byname" title="この欄には、ID が入っていない記録を氏名が同じなので表示しています。同姓同名の別の患者の記録が混ざっていないか確認してください（元のアプリで ID を入れると、ID で照合します）">⚠ 氏名で照合（IDなし・同姓同名に注意）</span>' : '') +
       '<span class="spacer"></span>' + open + '</div>' + body + '</section>';
   }
   const none = (t) => '<p class="none">' + esc(t || '記録なし') + '</p>';
@@ -204,7 +204,7 @@
         '</tr></thead><tbody>' + rows + '</tbody></table>' : none('表示する採血が選ばれていません（上で選んでください）')) +
       '<p class="sub fit">' +
       (latest.gradeDiffer ? sp('renal.differ', '<span class="alert">最新の採血で eGFRcre と eGFRcys の区分が違います</span>')
-        : differ.length ? sp('renal.differ', '<span class="warn">過去に区分が違った採血が ' + differ.length + '回（そのうち最新は ' + esc(P.fmtDate(differ[0].r.date)) + '）</span>') : '') +
+        : differ.length ? sp('renal.differ', '<span class="caution">過去に区分が違った採血が ' + differ.length + '回（そのうち最新は ' + esc(P.fmtDate(differ[0].r.date)) + '）</span>') : '') +
       sp('renal.height', '最新の身長 ' + (h ? esc(h.height) + ' cm（' + esc(P.fmtDate(h.date)) + '）' : '－')) +
       sp('renal.weight', '最新の体重 ' + (w ? esc(w.weight) + ' kg（' + esc(P.fmtDate(w.date)) + '）' : '－')) +
       sp('renal.count', '採血の記録 ' + labs.length + '件') + '</p>';
@@ -282,7 +282,7 @@
         (last.off ? '透析休み　' : '初期排液 ' + v(last.drain, 'mL') + '　APD総除水量 ' + v(last.uf, 'mL') + '　') +
         '体重 ' + v(last.weight, 'kg') + '　血圧 ' + (last.sbp != null || last.dbp != null ? esc((last.sbp != null ? last.sbp : '－') + '/' + (last.dbp != null ? last.dbp : '－')) + ' mmHg' : '－') + '</p>'
         : none('報告の記録なし')) +
-      (miss.length ? '<p class="sub"' + pk('pd.miss') + '><span class="warn">記録の抜けが ' + miss.length + '日あります</span></p>' : '');
+      (miss.length ? '<p class="sub"' + pk('pd.miss') + '><span class="caution">記録の抜けが ' + miss.length + '日あります</span></p>' : '');
     return section('pd', '腹膜透析', body, { byName: byName(g.pd) });
   }
 
@@ -324,7 +324,7 @@
       kvi('days', '処方日数（処方間隔）', (x.days ? esc(x.days) + '日' + (c.interval ? '（' + c.interval + '日ごと' + (c.intervalManual ? '・手入力' : '') + '）' : '') : '－') +
         S.mdaysOf(x).map((v, i) => (v ? '　<small>' + ['次回', '次々回', '3回先'][i] + 'は ' + esc(v) + '日分</small>' : '')).join('')) +
       kvi('next', '次回処方予定日', d(c.next, f.overdue) + (man.length ? '　<small>手動: ' + man.join('、') + '</small>' : '')) +
-      kvi('zanNow', '現時点の残薬', d(c.zanNow, f.zanPast) + (f.zanSoon ? ' <span class="warn">3日以内</span>' : '')) +
+      kvi('zanNow', '現時点の残薬', d(c.zanNow, f.zanPast) + (f.zanSoon ? ' <span class="caution">3日以内</span>' : '')) +
       kvi('zanNext', '次回処方時の残薬', c.zanNext ? esc(S.fmtDate(c.zanNext)) : '－') +
       (S.cumStarted && S.cumStarted(x) ? kvi('cum', '累積処方日数', '<b>' + esc(x.cumDays) + '日分</b>　<small>' +
         (x.cumEdited ? esc(S.fmtDate(x.cumEdited)) + ' に手入力した値から' : esc(S.fmtDate(x.cumSince)) + ' から') + '</small>') : '') +

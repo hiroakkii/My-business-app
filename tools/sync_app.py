@@ -1,7 +1,7 @@
 """まとめ版の apps/<名前> の内容を、元のリポジトリのチェックアウトへ反映する。
 
 使い方: python3 sync_app.py <まとめ版のアプリのフォルダ> <元リポジトリのフォルダ>
-- まとめ版専用の「一括取込」用の読み込み行（portal-import.js）は除く
+- まとめ版専用の読み込み行（portal-import.js・backup-core.js・backup-reminder.js）は除く
 - node_modules・.git は対象外
 - 元リポジトリにあって、まとめ版に無いファイルは消さない
 """
@@ -12,7 +12,8 @@ import sys
 
 src, dst = sys.argv[1], sys.argv[2]
 SKIP = {'.git', 'node_modules'}
-PORTAL = re.compile(r'<!-- まとめ版の「患者マスタ一括取込」用[^\n]*-->\n<script src="\.\./common/portal-import\.js"[^\n]*</script>\n')
+PORTAL = re.compile(r'<!-- まとめ版の「患者マスタ一括取込」用[^\n]*-->\n<script src="\.\./common/portal-import\.js"[^\n]*</script>\n'
+                    r'(?:<!-- まとめ版の「バックアップの知らせ」[^\n]*-->\n(?:<script src="\.\./common/[\w.-]+\.js"[^\n]*</script>\n)+)?')
 
 changed = []
 for root, dirs, files in os.walk(src):
