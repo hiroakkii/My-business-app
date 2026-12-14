@@ -162,29 +162,49 @@
       row('sex', '性別', P.sexText(p.sex)) + row('addr', '住所', p.addr) + row('gh', 'グループホーム', p.gh) + '</table></section>';
   }
 
+  // 腎機能: 表示する採血は患者ごとに選ぶ（画面を開いている間だけ覚える。選んでいなければ最新だけ）
+  const renalPick = {};
   function renderRenal(p, g) {
     const pts = g.renal.map((o) => o.x).filter((x) => (x.labs || []).length);
     if (!pts.length) return section('renal', '腎機能', none(), { empty: true });
     const rp = pts[0];
     const labs = (rp.labs || []).filter((x) => R.parseISO(x.date) != null).slice().sort((a, b) => b.date.localeCompare(a.date));
-    const r = R.calc(labs[0], rp, rp.bodies || []);
-    const val = (v, u) => (v == null || !isFinite(v) ? '<span class="muted">－</span>' : fmt(v, 1) + ' <small>' + u + '</small>');
-    const grade = (x) => x ? '<span class="g g-' + x.g + '">' + x.g + ' ' + esc(x.text) + '</span>' : '';
-    const differ = labs.map((l) => R.calc(l, rp, rp.bodies || [])).filter((x) => x.gradeDiffer);
+    const all = labs.map((l, i) => ({ id: l.date + '#' + i, l, r: R.calc(l, rp, rp.bodies || []) }));
+    const saved = renalPick[p.key];
+    const sel = saved ? all.filter((o) => saved.includes(o.id)) : all.slice(0, 1);
+    const showRu = pset.roundUp !== false;
+    const anyRu = all.some((o) => o.r.roundUp);
+    const val = (v, d) => (v == null || !isFinite(v) ? '<span class="muted">－</span>' : fmt(v, d == null ? 1 : d));
+    const grade = (x) => x ? '<br><span class="g g-' + x.g + '">' + x.g + ' ' + esc(x.text) + '</span>' : '';
+    const unit = (t, u) => t + '<br><small>' + u + '</small>';
+    const pick = '<div class="renal-pick no-print"><b>表示する採血</b>' +
+      all.map((o) => '<label><input type="checkbox" data-renal-pick="' + esc(o.id) + '"' + (sel.includes(o) ? ' checked' : '') + '> ' + esc(P.fmtDate(o.l.date)) +
+        (o.r.roundUp ? '<small class="ru-mark" title="Cr が 0.6 未満（ラウンドアップ法の対象）">RU</small>' : '') + '</label>').join('') +
+      '<button type="button" class="small" data-renal-all="latest">最新だけ</button><button type="button" class="small" data-renal-all="all">すべて</button>' +
+      (anyRu ? '<label class="ru-opt"><input type="checkbox" id="renal-ru"' + (showRu ? ' checked' : '') + '> ラウンドアップ法の結果も表示（Cr が 0.6 未満の採血）</label>' : '') + '</div>';
+    const rows = sel.map(({ r }) => {
+      let h = '<tr><td>' + esc(P.fmtDate(r.date)) + '</td><td>' + (r.age != null ? r.age + '歳' : '－') + '</td><td>' + val(r.cr, 2) + '</td><td>' + val(r.cys, 2) + '</td>' +
+        '<td>' + val(r.egfrCre) + grade(r.gradeCre) + '</td><td>' + val(r.egfrCys) + grade(r.gradeCys) + '</td>' +
+        '<td>' + val(r.indCre) + '</td><td>' + val(r.indCys) + '</td><td>' + val(r.ccr) + '</td></tr>';
+      if (showRu && r.roundUp) {
+        const g2 = R.grade(r.egfrCreR);
+        h += '<tr class="ru"><td>└ ラウンドアップ法</td><td></td><td>0.60 <small>として</small></td><td></td>' +
+          '<td>' + val(r.egfrCreR) + grade(g2) + '</td><td></td><td>' + val(R.individual(r.egfrCreR, r.bsa)) + '</td><td></td><td>' + val(r.ccrR) + '</td></tr>';
+      }
+      return h;
+    }).join('');
+    const latest = all[0].r;
+    const differ = all.filter((o) => o.r.gradeDiffer);
     const bodies = (rp.bodies || []).slice().sort((a, b) => String(b.date).localeCompare(String(a.date)));
     const h = bodies.find((b) => b.height != null && b.height !== ''), w = bodies.find((b) => b.weight != null && b.weight !== '');
-    const body =
-      '<p class="sub fit">' + sp('renal.date', '最新の採血 <b>' + esc(P.fmtDate(r.date)) + '</b>' + (r.age != null ? '　' + r.age + '歳' : '')) +
-      sp('renal.cr', 'Cr ' + (r.cr != null ? fmt(r.cr, 2) + ' mg/dL' : '－')) + sp('renal.cys', 'シスタチンC ' + (r.cys != null ? fmt(r.cys, 2) + ' mg/L' : '－')) + '</p>' +
-      '<table class="list"><thead><tr>' + th('renal.egfrCre', '標準化eGFRcre') + th('renal.egfrCys', '標準化eGFRcys') + th('renal.indCre', '個別化eGFRcre') +
-      th('renal.indCys', '個別化eGFRcys') + th('renal.ccr', 'CCr') + '</tr></thead><tbody><tr>' +
-      '<td>' + val(r.egfrCre, 'mL/min/1.73m²') + '<br>' + grade(r.gradeCre) + '</td>' +
-      '<td>' + val(r.egfrCys, 'mL/min/1.73m²') + '<br>' + grade(r.gradeCys) + '</td>' +
-      '<td>' + val(r.indCre, 'mL/min') + '</td><td>' + val(r.indCys, 'mL/min') + '</td>' +
-      '<td>' + val(r.ccr, 'mL/min') + '</td></tr></tbody></table>' +
+    const body = pick +
+      (sel.length ? '<table class="list renal-t"><thead><tr>' + th('renal.date', '採血日') + th('renal.age', '年齢') + th('renal.cr', unit('Cr', 'mg/dL')) + th('renal.cys', unit('シスタチンC', 'mg/L')) +
+        th('renal.egfrCre', unit('標準化eGFRcre', 'mL/min/1.73m²')) + th('renal.egfrCys', unit('標準化eGFRcys', 'mL/min/1.73m²')) +
+        th('renal.indCre', unit('個別化eGFRcre', 'mL/min')) + th('renal.indCys', unit('個別化eGFRcys', 'mL/min')) + th('renal.ccr', unit('CCr', 'mL/min')) +
+        '</tr></thead><tbody>' + rows + '</tbody></table>' : none('表示する採血が選ばれていません（上で選んでください）')) +
       '<p class="sub fit">' +
-      (r.gradeDiffer ? sp('renal.differ', '<span class="alert">最新の採血で eGFRcre と eGFRcys の区分が違います</span>')
-        : differ.length ? sp('renal.differ', '<span class="warn">過去に区分が違った採血が ' + differ.length + '回（そのうち最新は ' + esc(P.fmtDate(differ[0].date)) + '）</span>') : '') +
+      (latest.gradeDiffer ? sp('renal.differ', '<span class="alert">最新の採血で eGFRcre と eGFRcys の区分が違います</span>')
+        : differ.length ? sp('renal.differ', '<span class="warn">過去に区分が違った採血が ' + differ.length + '回（そのうち最新は ' + esc(P.fmtDate(differ[0].r.date)) + '）</span>') : '') +
       sp('renal.height', '最新の身長 ' + (h ? esc(h.height) + ' cm（' + esc(P.fmtDate(h.date)) + '）' : '－')) +
       sp('renal.weight', '最新の体重 ' + (w ? esc(w.weight) + ' kg（' + esc(P.fmtDate(w.date)) + '）' : '－')) +
       sp('renal.count', '採血の記録 ' + labs.length + '件') + '</p>';
@@ -281,7 +301,7 @@
     const temps = rx.temp.map((y) => ({ y, s: S.tempState(y, t) })).filter((o) => o.s.state !== 'ended')
       .sort((a, b) => String(b.y.start).localeCompare(String(a.y.start)));
     temps.forEach(({ y, s }) => {
-      h += '<div' + pk('shoho.temp') + '><p class="sub pk-host"><b>臨時処方</b> ' + esc(S.fmtDate(y.start)) + ' から' + (s.end ? ' ' + esc(S.fmtDate(s.end)) + ' まで（あと' + s.left + '日）' : '') +
+      h += '<div' + pk('shoho.temp.' + y.id) + '><p class="sub pk-host"><b>臨時処方</b> ' + esc(S.fmtDate(y.start)) + ' から' + (s.end ? ' ' + esc(S.fmtDate(s.end)) + ' まで（あと' + s.left + '日）' : '') +
         (y.memo ? '　' + esc(y.memo) : '') + '</p><table class="list">' + head + '<tbody>' + y.items.map(line).join('') + '</tbody></table></div>';
     });
     return h;
@@ -341,7 +361,7 @@
   const PRINT_KEY = 'patientView.print';
   const pset = (() => {
     const s = readJSON(PRINT_KEY) || {};
-    return { mode: s.mode === 'pharm' ? 'pharm' : 'normal', off: Array.isArray(s.off) ? s.off.filter((k) => typeof k === 'string') : [] };
+    return { mode: s.mode === 'pharm' ? 'pharm' : 'normal', off: Array.isArray(s.off) ? s.off.filter((k) => typeof k === 'string') : [], roundUp: s.roundUp !== false };
   })();
   function savePset() { try { localStorage.setItem(PRINT_KEY, JSON.stringify(pset)); } catch (e) { /* 保存できなくても表示は続ける */ } }
   function applyPk() {
@@ -349,7 +369,22 @@
     document.body.classList.toggle('pharm', pharm);
     $('#pharm-bar').hidden = !pharm;
     $('#print-btn').textContent = pharm ? 'この患者を印刷（薬局用）' : 'この患者を印刷';
-    document.querySelectorAll('input[name=pmode]').forEach((r) => { r.checked = r.value === pset.mode; });
+    // 腎機能: 表示する採血・ラウンドアップ法
+  $('#detail').addEventListener('change', (e) => {
+    const t = e.target;
+    if (t.id === 'renal-ru') { pset.roundUp = t.checked; savePset(); renderDetail(); return; }
+    if (!t.dataset.renalPick) return;
+    renalPick[selKey] = Array.from(document.querySelectorAll('#detail [data-renal-pick]')).filter((x) => x.checked).map((x) => x.dataset.renalPick);
+    renderDetail();
+  });
+  $('#detail').addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-renal-all]');
+    if (!b) return;
+    const ids = Array.from(document.querySelectorAll('#detail [data-renal-pick]')).map((x) => x.dataset.renalPick);
+    renalPick[selKey] = b.dataset.renalAll === 'all' ? ids : ids.slice(0, 1);
+    renderDetail();
+  });
+  document.querySelectorAll('input[name=pmode]').forEach((r) => { r.checked = r.value === pset.mode; });
     document.querySelectorAll('#detail [data-pk]').forEach((el) => {
       const k = el.dataset.pk, isOff = off.has(k);
       el.classList.toggle('pk-off', isOff);
@@ -439,6 +474,21 @@
     if (i >= 0) pset.off.splice(i, 1); else pset.off.push(k);
     savePset();
     applyPk();
+  });
+  // 腎機能: 表示する採血・ラウンドアップ法
+  $('#detail').addEventListener('change', (e) => {
+    const t = e.target;
+    if (t.id === 'renal-ru') { pset.roundUp = t.checked; savePset(); renderDetail(); return; }
+    if (!t.dataset.renalPick) return;
+    renalPick[selKey] = Array.from(document.querySelectorAll('#detail [data-renal-pick]')).filter((x) => x.checked).map((x) => x.dataset.renalPick);
+    renderDetail();
+  });
+  $('#detail').addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-renal-all]');
+    if (!b) return;
+    const ids = Array.from(document.querySelectorAll('#detail [data-renal-pick]')).map((x) => x.dataset.renalPick);
+    renalPick[selKey] = b.dataset.renalAll === 'all' ? ids : ids.slice(0, 1);
+    renderDetail();
   });
   document.querySelectorAll('input[name=pmode]').forEach((r) => r.addEventListener('change', () => { pset.mode = r.value; savePset(); applyPk(); }));
   $('#pk-reset').addEventListener('click', () => {

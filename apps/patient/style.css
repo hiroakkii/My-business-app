@@ -86,6 +86,12 @@ ul.dx { margin: 4px 0; padding-left: 20px; font-size: 13px; }
 .pki + .pki { margin-left: 1em; }
 .kvline .pki + .pki { margin-left: 0; }
 .print-head { display: none; }
+.renal-pick { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; font-size: 12px; background: #f6f8fa; border: 1px solid var(--line2); border-radius: 6px; padding: 6px 10px; margin: 4px 0 8px; }
+.renal-pick label { display: inline-flex; align-items: center; gap: 3px; cursor: pointer; }
+.renal-pick .ru-opt { flex-basis: 100%; }
+.ru-mark { font-size: 10px; padding: 0 4px; border-radius: 6px; background: #ffe9d1; color: #8a4500; }
+table.renal-t th small { font-weight: normal; }
+tr.ru td { background: #fbf7ef; color: #6b4a1a; font-size: .95em; }
 
 /* 薬局用印刷: ✕ で外す・↺ で戻す */
 .pmode { display: inline-flex; gap: 10px; font-size: 13px; border: 1px solid var(--line); border-radius: 5px; padding: 4px 10px; }
@@ -118,5 +124,5 @@ html.printlike body.pharm .pk-off, html.printlike body.pharm .pk-coloff { opacit
 @media print {
   @page { size: A4 portrait; margin: 10mm; }
   .no-print { display: none !important; }
-  table.list th, tr.yellow td, tr.red td, tr.vs-over td, .chip, .g, .alert, .tags i { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  table.list th, tr.ru td, tr.yellow td, tr.red td, tr.vs-over td, .chip, .g, .alert, .tags i { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }
