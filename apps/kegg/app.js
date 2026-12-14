@@ -111,4 +111,12 @@
     m.textContent = ok ? 'コピーしました。KEGG MEDICUS の「アップロード」の欄に貼り付けてください（Ctrl + V）。' : 'コピーできませんでした。コードを選んで Ctrl + C でコピーしてください。';
     m.classList.toggle('warn', !ok);
   });
+  // まとめ画面から（処方管理の「相互作用チェックへ送る」）: 薬剤名を貼り付けてコードを作る
+  window.addEventListener('message', (e) => {
+    const d = e.data;
+    if (!d || d.keggPaste !== 1 || e.source !== window.parent || window.parent === window) return;
+    $('#src').value = String(d.text || '');
+    $('#go').click();
+    try { e.source.postMessage({ keggAck: d.id }, '*'); } catch (err) { /* 無視 */ }
+  });
 })();

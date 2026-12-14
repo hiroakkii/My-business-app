@@ -1631,11 +1631,11 @@ function openSettings(){
     persist(); renderAll(); dlg.close();
   };
   $('#sClearE').onclick = () => {
-    if(!confirm('全ワクチンの接種登録をすべて削除します。元に戻せません。\n（先にバックアップ保存することをおすすめします）\n削除しますか？')) return;
+    if(!confirm('全ワクチンの接種登録をすべて削除します。\n削除したあと15秒間は「元に戻す」で戻せます。\n（先にバックアップ保存することをおすすめします）\n削除しますか？')) return;
     VACCINES.forEach(v=>state.entries[v.id]=[]); persist(); renderAll(); dlg.close(); toast('接種登録を削除しました');
   };
   $('#sClearAll').onclick = () => {
-    if(!confirm('患者マスタと接種登録をすべて削除します。元に戻せません。\n削除しますか？')) return;
+    if(!confirm('患者マスタと接種登録をすべて削除します。\n削除したあと15秒間は「元に戻す」で戻せます。\n削除しますか？')) return;
     const fy = state.settings; state = defaultState(); state.settings = fy; rebuildMaster(); persist(false); renderAll(); dlg.close(); toast('全データを削除しました');
   };
 }
@@ -2137,6 +2137,28 @@ window.addEventListener('beforeunload', ev => { if(state.dirty){ ev.preventDefau
 $('#tabs').onclick = ev => { const b = ev.target.closest('button[data-v]'); if(!b) return; cur = b.dataset.v; try{ localStorage.setItem(KEY+'.tab', cur); }catch(e){} $('#q').value=''; $('#fGh').value=''; selIds.clear(); renderTabs(); renderList(); };
 $('#btnNew').onclick = () => { if(!state.master.list.length && !confirm('患者マスタが未読込です。手入力で登録しますか？')) return; openEntry(null); };
 ['q','fStatus','fGh','fSort'].forEach(id=>$('#'+id).addEventListener('input', renderList));
+// まとめ画面の「退院・死亡などのまとめて処理」用（確認はまとめ画面で行う）
+// 患者マスタにも患者家族マスタにもいない方の、未接種（接種日なし・キャンセルなし）の予定が対象
+const dischargeTarget = e => !e.done && !e.cancel && !masterMap.has(e.pid) && !familyMap.has(e.pid);
+window.PortalDischarge = {
+  action: '未接種の接種予定を「キャンセル」にする（一覧には残る）',
+  list(){
+    if(!state.master.list.length) return [];
+    const m = new Map();
+    VACCINES.forEach(v=>state.entries[v.id].forEach(e=>{
+      if(!dischargeTarget(e)) return;
+      if(!m.has(e.pid)) m.set(e.pid, {key:e.pid, pid:e.pid, name:patientOf(e).name||'', vac:[]});
+      m.get(e.pid).vac.push(v.label);
+    }));
+    return [...m.values()].map(o=>({key:o.key, pid:o.pid, name:o.name, detail:'未接種の予定（'+o.vac.join('・')+'）'}));
+  },
+  apply(keys){
+    let n = 0;
+    VACCINES.forEach(v=>state.entries[v.id].forEach(e=>{ if(keys.includes(e.pid) && dischargeTarget(e)){ e.cancel = true; n++; } }));
+    persist(); renderAll();
+    return n + '件をキャンセルにしました';
+  }
+};
 function setCancel(e, on){
   e.cancel = on; if(!on) delete e.cancel;
   persist(); renderAll();
@@ -2206,8 +2228,9 @@ if(!hasData()) setTimeout(() => openRestore('保存されているデータが�
 <script src="portal-fs-bridge.js"></script>
 <!-- まとめ版の「患者マスタ一括取込」用（単独で開いたときは何もしません） -->
 <script src="../common/portal-import.js" data-app="vaccine"></script>
-<!-- まとめ版の「バックアップの知らせ」用（単独で開いたときだけ表示） -->
+<!-- まとめ版の「バックアップの知らせ」（単独で開いたときだけ表示）・「元に戻す」用 -->
 <script src="../common/backup-core.js"></script>
 <script src="../common/backup-reminder.js" data-app="vaccine"></script>
+<script src="../common/undo.js" data-app="vaccine"></script>
 </body>
 </html>

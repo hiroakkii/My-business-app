@@ -102,6 +102,38 @@ nav .reset[hidden]{display:none}
 #bulk .foot button:disabled{opacity:.5;cursor:default}
 #bulk .file{font-size:13px;margin:0 0 8px}
 /* バックアップ・データ削除 */
+/* 退院・死亡などのまとめて処理 */
+#dis{border:0;border-radius:10px;padding:0;width:min(760px,96vw);color:#1f2933;box-shadow:0 12px 40px rgba(0,0,0,.35)}
+#dis::backdrop{background:rgba(20,30,45,.45)}
+#dis h2{margin:0;padding:16px 20px 8px;font-size:17px}
+#dis .body{padding:0 20px 8px;max-height:calc(100vh - 190px);overflow:auto}
+#dis p{margin:6px 0 10px;color:#4a5662;font-size:13px}
+#dis p.warn{color:#8a3b00;font-weight:600}
+#dis .tools{display:flex;gap:8px;align-items:center;margin:0 0 8px;font-size:13px}
+#dis .tools button,#dis .foot button{font:inherit;padding:6px 14px;border-radius:6px;border:1px solid #c6ced6;background:#fff;cursor:pointer}
+#dis .tools button{padding:3px 10px;font-size:12px}
+#dis .foot{display:flex;gap:8px;justify-content:flex-end;padding:12px 20px 16px;border-top:1px solid #eef1f4}
+#dis .foot button.primary{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
+#dis .foot button.danger{background:#c0392b;border-color:#c0392b;color:#fff;font-weight:600}
+#dis .foot button:disabled{opacity:.5;cursor:default}
+#dis .pt{border:1px solid #d9dfe5;border-radius:6px;margin:0 0 8px;padding:8px 12px}
+#dis .pt h4{margin:0 0 4px;font-size:14px}
+#dis .pt h4 small{font-weight:400;color:#66727f;margin-left:6px}
+#dis .pt label{display:flex;gap:8px;align-items:flex-start;font-size:13px;padding:2px 0}
+#dis .pt label b{flex:0 0 9em}
+#dis .pt label .act{color:#33414e}
+#dis .pt label .act.del{color:#b3261e;font-weight:600}
+#dis .pt label small{color:#66727f;display:block}
+#dis .sum{border:1px solid #d9dfe5;border-radius:6px;margin:0 0 8px;padding:8px 12px;font-size:13px}
+#dis .sum.del{border-color:#e7b8b4;background:#fdf6f5}
+#dis .sum h4{margin:0 0 4px;font-size:14px}
+#dis .sum ul{margin:0;padding-left:1.4em}
+#dis label.bk{display:flex;gap:8px;align-items:center;font-size:13px;margin:10px 0 6px}
+#dis .row{display:flex;gap:8px;flex-wrap:wrap}
+#dis .row input{font:inherit;padding:5px 8px;border:1px solid #c6ced6;border-radius:5px}
+#dis .status{white-space:pre-line;font-size:13px;margin:8px 0 0}
+#dis .status.ok{color:#1d7a3e}#dis .status.ng{color:#b3261e}
+#dis .empty{color:#66727f;font-size:13px;padding:10px 0}
 #data{border:0;border-radius:10px;padding:0;width:min(620px,94vw);color:#1f2933;box-shadow:0 12px 40px rgba(0,0,0,.35)}
 #data::backdrop{background:rgba(20,30,45,.45)}
 #data h2{margin:0;padding:16px 20px 6px;font-size:17px}
@@ -191,10 +223,38 @@ nav .reset[hidden]{display:none}
     <ul id="bulk-list"></ul>
   </div>
   <div class="foot">
+    <button type="button" id="bulk-dis" title="患者マスタにいなくなった患者（退院・死亡など）を、全アプリ分まとめて確認・処理します" style="margin-right:auto">マスタにいなくなった患者を確認</button>
     <button type="button" id="bulk-close">閉じる</button>
     <button type="button" class="primary" id="bulk-pick">ファイルを選んで取り込む</button>
   </div>
   <input type="file" id="bulk-input" accept=".xlsx,.xlsm,.xls,.csv" hidden>
+</dialog>
+<dialog id="dis" aria-labelledby="dis-title">
+  <h2 id="dis-title">マスタにいなくなった患者（退院・死亡など）</h2>
+  <div class="body">
+    <div id="dis-pick">
+      <p>各アプリの患者マスタに見当たらない患者を、アプリごとにまとめました。処理するものにチェックを入れ、「確認画面へ」を押してください。<br>
+        ※ 腹膜透析管理・腎機能管理は「削除」になるため、最初はチェックを外しています。※ チェックしただけでは何も変わりません。</p>
+      <div class="tools"><button type="button" id="dis-all">すべて選ぶ</button><button type="button" id="dis-none">すべて外す</button><span id="dis-count"></span></div>
+      <div id="dis-list"></div>
+    </div>
+    <div id="dis-confirm" hidden>
+      <p class="warn">次の内容で処理します。内容を確かめてから「実行する」を押してください。</p>
+      <div id="dis-sum"></div>
+      <label class="bk"><input type="checkbox" id="dis-bk" checked> 処理の前に、対象のアプリのバックアップを保存する（おすすめ）</label>
+      <div class="row" id="dis-pwrow">
+        <input type="password" id="dis-pw" placeholder="パスワード（任意）" autocomplete="new-password">
+        <input type="password" id="dis-pw2" placeholder="パスワード（確認）" autocomplete="new-password">
+      </div>
+    </div>
+    <div id="dis-status" class="status" aria-live="polite"></div>
+  </div>
+  <div class="foot">
+    <button type="button" id="dis-back" hidden>戻る</button>
+    <button type="button" id="dis-close">閉じる</button>
+    <button type="button" class="primary" id="dis-next">確認画面へ</button>
+    <button type="button" class="danger" id="dis-run" hidden>実行する</button>
+  </div>
 </dialog>
 <script src="apps/common/backup-core.js"></script>
 <script>
@@ -603,6 +663,24 @@ nav .reset[hidden]{display:none}
     await askFrame(app.id, { op: 'selectPatient', pid: String(d.pid || ''), name: String(d.name || '') }, 5000);
   });
 
+  // 処方管理の「相互作用チェックへ送る」: 相互作用チェックのタブに切り替えて、薬剤名を渡す
+  window.addEventListener('message', function(e){
+    var d = e.data;
+    if (!d || d.portalKegg !== 1 || !frames.shoho || frames.shoho.contentWindow !== e.source) return;
+    if (!APPS.some(function(a){ return a.id === 'kegg'; })) return;
+    show('kegg');
+    var id = 'k' + Date.now(), tries = 0;
+    function onAck(ev){ if (ev.data && ev.data.keggAck === id) { done = true; window.removeEventListener('message', onAck); } }
+    var done = false;
+    window.addEventListener('message', onAck);
+    // 相互作用チェックの画面が読み込まれるまで、少しずつ待って送り直す
+    (function send(){
+      if (done || ++tries > 40) { window.removeEventListener('message', onAck); return; }
+      try { frames.kegg.contentWindow.postMessage({ keggPaste: 1, id: id, text: String(d.text || '') }, '*'); } catch(err) {}
+      setTimeout(send, 250);
+    })();
+  });
+
   // アプリが読み込み終わって受け取れるようになるまで待つ
   async function frameReady(appId){
     for (var i = 0; i < 60; i++) {
@@ -920,6 +998,132 @@ nav .reset[hidden]{display:none}
   document.addEventListener('visibilitychange', function(){ if (!document.hidden) refreshBkInfo(); });
   setInterval(refreshBkInfo, 60 * 1000);   // タブの中のアプリで「バックアップ」を押したとき・日付が変わったときのため
   setTimeout(refreshBkInfo, 1500);
+
+  // ---- 退院・死亡などのまとめて処理（患者マスタにいなくなった患者） ----
+  // 各アプリの window.PortalDischarge（apps/common/portal-import.js の dischargeList / dischargeApply）に頼む。
+  // 確認画面を出してから処理する（利用者の指定）。腹膜透析・腎機能は削除になるので、最初はチェックを外しておく。
+  var DIS_APPS = ['shoho', 'stock', 'vaccine', 'pd', 'renal'];
+  var DIS_OFF = ['pd', 'renal'];
+  var disDlg = document.getElementById('dis'), disList = document.getElementById('dis-list'), disStatus = document.getElementById('dis-status');
+  var disData = {};   // appId → { action, items }
+  var disBusy = false;
+  function disSet(cls, t){ disStatus.className = 'status' + (cls ? ' ' + cls : ''); disStatus.textContent = t; }
+  function disEsc(t){ return String(t == null ? '' : t).replace(/[&<>"']/g, function(c){ return { '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]; }); }
+  function disStep(step){
+    document.getElementById('dis-pick').hidden = step !== 'pick';
+    document.getElementById('dis-confirm').hidden = step !== 'confirm';
+    document.getElementById('dis-back').hidden = step !== 'confirm';
+    document.getElementById('dis-next').hidden = step !== 'pick';
+    document.getElementById('dis-run').hidden = step !== 'confirm';
+  }
+  function disChecks(){ return Array.prototype.slice.call(disList.querySelectorAll('input[data-app]')); }
+  function disCount(){
+    var n = disChecks().filter(function(c){ return c.checked; }).length;
+    document.getElementById('dis-count').textContent = n ? n + '件を選んでいます' : '';
+    document.getElementById('dis-next').disabled = !n || disBusy;
+  }
+  var pkey = function(o){ var id = String(o.pid || '').normalize('NFKC').trim(); return id ? 'id:' + id : 'nm:' + String(o.name || '').normalize('NFKC').replace(/\s+/g, ''); };
+  async function disLoad(){
+    disBusy = true; disStep('pick'); disList.innerHTML = ''; disData = {}; disCount();
+    var ids = DIS_APPS.filter(function(id){ return APPS.some(function(a){ return a.id === id; }); });
+    ids.forEach(function(id){ ensureFrame(APPS.find(function(a){ return a.id === id; })); });
+    var failed = [];
+    for (var i = 0; i < ids.length; i++) {
+      disSet('', '各アプリを確認しています…（' + appLabel(ids[i]) + '）');
+      var r = (await frameReady(ids[i])) ? await askFrame(ids[i], { op: 'dischargeList' }, 10000) : null;
+      if (!r || !r.ok) failed.push(appLabel(ids[i]));
+      else if (!r.none) disData[ids[i]] = { action: r.action, items: r.items || [] };
+    }
+    // 患者ごとにまとめる（ID があれば ID、無ければ氏名）
+    var groups = [], gmap = {};
+    ids.forEach(function(id){
+      (disData[id] ? disData[id].items : []).forEach(function(it){
+        var k = pkey(it);
+        if (!gmap[k]) { gmap[k] = { pid: it.pid, name: it.name, rows: [] }; groups.push(gmap[k]); }
+        if (!gmap[k].name && it.name) gmap[k].name = it.name;
+        gmap[k].rows.push({ app: id, it: it });
+      });
+    });
+    groups.sort(function(a, b){ return String(a.name).localeCompare(String(b.name), 'ja'); });
+    disList.innerHTML = groups.map(function(g){
+      return '<div class="pt"><h4>' + disEsc(g.name || '（氏名なし）') + '<small>' + (g.pid ? 'ID ' + disEsc(g.pid) : 'ID なし（氏名で照合）') + '</small></h4>' +
+        g.rows.map(function(r){
+          var del = /削除/.test(disData[r.app].action);
+          return '<label><input type="checkbox" data-app="' + r.app + '" data-key="' + disEsc(r.it.key) + '"' + (DIS_OFF.indexOf(r.app) < 0 ? ' checked' : '') + '>' +
+            '<b>' + disEsc(appLabel(r.app)) + '</b><span><span class="act' + (del ? ' del' : '') + '">' + disEsc(disData[r.app].action) + '</span><small>' + disEsc(r.it.detail || '') + '</small></span></label>';
+        }).join('') + '</div>';
+    }).join('') || '<p class="empty">患者マスタにいなくなった患者は見つかりませんでした。</p>';
+    disBusy = false;
+    disSet(failed.length ? 'ng' : '', (groups.length ? groups.length + '名が見つかりました。' : '') +
+      (failed.length ? '\n✕ 次のアプリと連携できませんでした: ' + failed.join('、') : '') +
+      '\n※ 患者マスタを取り込んでいないアプリは確認できません。持参薬管理・指示書・訪問リスト印刷は記録として残すため対象外です。');
+    disCount();
+  }
+  function disSelected(){
+    var by = {};
+    disChecks().filter(function(c){ return c.checked; }).forEach(function(c){
+      (by[c.dataset.app] = by[c.dataset.app] || []).push(c.dataset.key);
+    });
+    return by;
+  }
+  document.getElementById('bulk-dis').addEventListener('click', function(){
+    if (bulkRunning) return;
+    disSet('', ''); disDlg.showModal(); disLoad();
+  });
+  disList.addEventListener('change', disCount);
+  document.getElementById('dis-all').addEventListener('click', function(){ disChecks().forEach(function(c){ c.checked = true; }); disCount(); });
+  document.getElementById('dis-none').addEventListener('click', function(){ disChecks().forEach(function(c){ c.checked = false; }); disCount(); });
+  document.getElementById('dis-close').addEventListener('click', function(){ if (!disBusy) disDlg.close(); });
+  disDlg.addEventListener('cancel', function(e){ if (disBusy) e.preventDefault(); });
+  document.getElementById('dis-back').addEventListener('click', function(){ disSet('', ''); disStep('pick'); });
+  document.getElementById('dis-bk').addEventListener('change', function(e){ document.getElementById('dis-pwrow').hidden = !e.target.checked; });
+  // 確認画面: アプリごとに、何を・誰に行うか
+  document.getElementById('dis-next').addEventListener('click', function(){
+    var by = disSelected();
+    document.getElementById('dis-sum').innerHTML = DIS_APPS.filter(function(id){ return by[id]; }).map(function(id){
+      var keys = by[id], names = disData[id].items.filter(function(it){ return keys.indexOf(String(it.key)) >= 0; })
+        .map(function(it){ return disEsc(it.name || '（氏名なし）') + (it.pid ? '（' + disEsc(it.pid) + '）' : '') + '<small> … ' + disEsc(it.detail || '') + '</small>'; });
+      var del = /削除/.test(disData[id].action);
+      return '<div class="sum' + (del ? ' del' : '') + '"><h4>' + disEsc(appLabel(id)) + '：' + disEsc(disData[id].action) + '（' + keys.length + '名）</h4><ul><li>' + names.join('</li><li>') + '</li></ul></div>';
+    }).join('');
+    disSet('', ''); disStep('confirm');
+  });
+  document.getElementById('dis-run').addEventListener('click', async function(){
+    var by = disSelected(), ids = DIS_APPS.filter(function(id){ return by[id]; });
+    if (!ids.length) return;
+    var withBk = document.getElementById('dis-bk').checked, pw = document.getElementById('dis-pw').value;
+    if (withBk && pw !== document.getElementById('dis-pw2').value) { disSet('ng', '✕ パスワードと確認用のパスワードが一致しません。'); return; }
+    if (!confirm('確認画面の内容で処理します。よろしいですか？')) return;
+    disBusy = true;
+    var btns = disDlg.querySelectorAll('.foot button'); btns.forEach(function(b){ b.disabled = true; });
+    var out = [];
+    try {
+      if (withBk) {
+        disSet('', 'バックアップを作成しています…');
+        var data = await BC.collect(ids, function(t){ disSet('', 'バックアップを作成しています…（' + t + '）'); });
+        var name = '業務アプリ_退院等の処理前_' + BC.stamp() + (pw ? '_暗号化' : '') + '.json';
+        BC.download(await BC.toFileText(data, pw), name);
+        BC.mark(ids);
+        out.push('✓ 処理の前のバックアップを保存しました: ' + name);
+      }
+      for (var i = 0; i < ids.length; i++) {
+        disSet('', '処理しています…（' + appLabel(ids[i]) + '）');
+        var r = (await frameReady(ids[i])) ? await askFrame(ids[i], { op: 'dischargeApply', keys: by[ids[i]] }, 15000) : null;
+        out.push((r && r.ok ? '✓ ' : '✕ ') + appLabel(ids[i]) + ': ' + (r ? r.message : '連携できませんでした。アプリのタブを開いて、そのアプリで処理してください。'));
+      }
+      disSet(out.some(function(t){ return t.charAt(0) === '✕'; }) ? 'ng' : 'ok', out.join('\n'));
+      document.getElementById('dis-sum').innerHTML = '';
+      document.getElementById('dis-run').hidden = true;
+      document.getElementById('dis-back').hidden = true;
+      document.getElementById('dis-confirm').hidden = true;
+      refreshBkInfo();
+    } catch(e) {
+      disSet('ng', out.concat(['✕ ' + (e && e.message || e), '（バックアップが保存できなかったため、処理はしていません）']).join('\n'));
+    } finally {
+      disBusy = false;
+      btns.forEach(function(b){ b.disabled = false; });
+    }
+  });
 
   window.addEventListener('hashchange', function(){ show(location.hash.slice(1)); });
 

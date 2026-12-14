@@ -190,9 +190,25 @@
     save();
     renderPatients();
   }));
+  // まとめ画面の「退院・死亡などのまとめて処理」用（確認はまとめ画面で行う）
+  window.PortalDischarge = {
+    action: '患者を削除（初期体重・透析液・報告の記録も削除）',
+    list() {
+      if (!master.list.length) return [];
+      return db.patients.filter((p) => !P.inMaster(p, master.list))
+        .map((p) => ({ key: p.id, pid: p.pid, name: p.name, detail: '報告の記録 ' + p.records.length + '件' }));
+    },
+    apply(keys) {
+      const before = db.patients.length;
+      db.patients = db.patients.filter((p) => !keys.includes(p.id));
+      if (keys.includes(db.selectedId)) db.selectedId = '';
+      save(); render();
+      return (before - db.patients.length) + '名を削除しました';
+    },
+  };
   $('#btn-delete-patient').addEventListener('click', () => {
     const p = cur(); if (!p) return;
-    if (!confirm(p.name + ' さんのデータ（初期体重・透析液・報告の記録 ' + p.records.length + '件）をすべて削除します。元に戻せません。よろしいですか？')) return;
+    if (!confirm(p.name + ' さんのデータ（初期体重・透析液・報告の記録 ' + p.records.length + '件）をすべて削除します。（削除したあと15秒間は「元に戻す」で戻せます）よろしいですか？')) return;
     db.patients = db.patients.filter((x) => x !== p);
     db.selectedId = '';
     save();

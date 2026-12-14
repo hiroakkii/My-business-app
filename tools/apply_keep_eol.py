@@ -10,7 +10,7 @@ import sys
 
 orig_path, new_path = sys.argv[1], sys.argv[2]
 PORTAL = re.compile(r'<!-- まとめ版の「患者マスタ一括取込」用[^\n]*-->\n<script src="\.\./common/portal-import\.js"[^\n]*</script>\n'
-                    r'(?:<!-- まとめ版の「バックアップの知らせ」用[^\n]*-->\n<script src="\.\./common/backup-core\.js"></script>\n<script src="\.\./common/backup-reminder\.js"[^\n]*</script>\n)?')
+                    r'(?:<!-- まとめ版の「バックアップの知らせ」[^\n]*-->\n(?:<script src="\.\./common/[\w.-]+\.js"[^\n]*</script>\n)+)?')
 
 orig = open(orig_path, 'rb').read().decode('utf-8').splitlines(keepends=True)
 new_text = PORTAL.sub('', open(new_path, 'rb').read().decode('utf-8'))

@@ -1416,6 +1416,12 @@
     const people = new Set(targets.map((s) => s.patientName)).size;
     if (!confirm('お守り薬 ' + targets.length + ' 件（' + people + ' 名分）を削除します。\n' +
       '使用記録に「死亡または退院による削除」として記録します。\nよろしいですか？')) return;
+    removeOrphansNow(ids);
+    if (orphanStocks().length) openOrphans(); else $('#orphan-dialog').close();
+  }
+  function removeOrphansNow(ids) {
+    const targets = db.stocks.filter((s) => ids.includes(s.id));
+    if (!targets.length) return 0;
     const stamp = stampNow();
     targets.forEach((s) => {
       db.usages.push({
@@ -1430,8 +1436,26 @@
     db.stocks = db.stocks.filter((s) => !ids.includes(s.id));
     save();
     render();
-    if (orphanStocks().length) openOrphans(); else $('#orphan-dialog').close();
+    return targets.length;
   }
+  // まとめ画面の「退院・死亡などのまとめて処理」用（確認はまとめ画面で行う）
+  const orphanKey = (s) => String(s.patientId || '').trim() + '|' + String(s.patientName || '').trim();
+  window.PortalDischarge = {
+    action: 'お守り薬を削除（使用記録に「死亡または退院による削除」と残す）',
+    list() {
+      const m = new Map();
+      orphanStocks().forEach((s) => {
+        const k = orphanKey(s);
+        if (!m.has(k)) m.set(k, { key: k, pid: String(s.patientId || '').trim(), name: s.patientName, items: [] });
+        m.get(k).items.push(s.drugName + (s.quantity ? ' ' + s.quantity + (s.unit || '') : ''));
+      });
+      return [...m.values()].map((o) => ({ key: o.key, pid: o.pid, name: o.name, detail: 'お守り薬 ' + o.items.length + '件（' + o.items.join('、') + '）' }));
+    },
+    apply(keys) {
+      const n = removeOrphansNow(orphanStocks().filter((s) => keys.includes(orphanKey(s))).map((s) => s.id));
+      return 'お守り薬 ' + n + '件を削除しました';
+    },
+  };
 
   $('#orphan-delete-selected').addEventListener('click', () => removeOrphans(orphanChecks().filter((c) => c.checked).map((c) => c.dataset.stock)));
   $('#orphan-delete-all').addEventListener('click', () => removeOrphans(orphanChecks().map((c) => c.dataset.stock)));

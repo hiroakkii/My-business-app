@@ -144,6 +144,23 @@
     if (!master.list.length) return null;
     return new Map(master.list.map((m) => [L.normId(m.id), m]));
   }
+  // まとめ画面の「退院・死亡などのまとめて処理」用（確認はまとめ画面で行う）
+  window.PortalDischarge = {
+    action: '状態を「終了」にする（処方履歴は残る）',
+    list() {
+      const mids = masterIds();
+      if (!mids) return [];
+      const cnt = idCounts();
+      return db.patients.filter((p) => p.status !== '終了' && L.masterCheck(p, mids, cnt) === 'missing')
+        .map((p) => ({ key: p.id, pid: p.id, name: p.name, detail: '状態 ' + (p.status || '在籍') + (p.gh ? '・' + p.gh : '') }));
+    },
+    apply(keys) {
+      let n = 0;
+      db.patients.forEach((p) => { if (keys.includes(p.id) && p.status !== '終了') { p.status = '終了'; n++; } });
+      save(); renderAll();
+      return n + '名を「終了」にしました';
+    },
+  };
   function idCounts() {
     const c = new Map();
     db.patients.forEach((p) => { const k = L.normId(p.id); c.set(k, (c.get(k) || 0) + 1); });
@@ -283,12 +300,33 @@
     if (!L.cumStarted(p)) return '前回処方時点 残薬を入れると数え始めます（前回処方日に出した日数を含めます）。わかる場合は直接入れてください。';
     return p.cumEdited ? D(p.cumEdited) + ' に手入力した値に、そのあとの処方の日数を足しています。' : D(p.cumSince) + ' から数えています。';
   }
+  // ---- 腎機能管理の最新の結果（同じ患者IDの採血。腎機能管理が無い・記録が無いときは出さない） ----
+  function renalLine(p) {
+    const R = window.RenalLogic;
+    if (!R || !p || !p.id) return '';
+    let rd;
+    try { rd = JSON.parse(localStorage.getItem('renalKanri.v1') || 'null'); } catch (e) { return ''; }
+    const rp = rd && Array.isArray(rd.patients) ? rd.patients.find((x) => String(x.pid || '').trim() === String(p.id).trim()) : null;
+    if (!rp || !(rp.labs || []).length) return '';
+    const lab = rp.labs.filter((l) => R.parseISO(l.date) != null).sort((a, b) => b.date.localeCompare(a.date))[0];
+    if (!lab) return '';
+    const r = R.calc(lab, rp, rp.bodies || []);
+    const f = (v) => (v == null || !isFinite(v) ? null : (Math.round(v * 10) / 10).toFixed(1));
+    const cls = (g) => (!g ? '' : /G4|G5/.test(g.g) ? 'rg-bad' : /G3/.test(g.g) ? 'rg-warn' : '');
+    const eg = (label, v, g) => f(v) == null ? '' : label + ' <b class="' + cls(g) + '">' + f(v) + (g ? '（' + esc(g.g) + '）' : '') + '</b>';
+    const parts = [eg('eGFRcre', r.egfrCre, r.gradeCre), eg('eGFRcys', r.egfrCys, r.gradeCys), f(r.ccr) != null ? 'CCr <b>' + f(r.ccr) + '</b> mL/min' : ''].filter(Boolean);
+    if (!parts.length) return '';
+    return '腎機能（' + D(lab.date) + ' 採血）: ' + parts.join('　') + (r.gradeDiffer ? '　<span class="rg-warn">⚠ eGFRcre と eGFRcys の区分が違います</span>' : '');
+  }
+  function showRenal(el, p) { const h = renalLine(p); el.innerHTML = h; el.hidden = !h; }
+
   function openEdit(id) {
     const p = findPatient(id);
     if (!p) return;
     editId = id;
     $('#e-title').textContent = p.name + '（' + p.id + '）';
     $('#e-sub').textContent = [p.kana, p.gh || '個人宅'].filter(Boolean).join('　');
+    showRenal($('#e-renal'), p);
     const m = L.manualOf(p);
     setDate($('#e-last'), p.last); setDate($('#e-zanend'), p.zanEnd);
     setDate($('#e-m1'), m[0]); setDate($('#e-m2'), m[1]); setDate($('#e-m3'), m[2]);
@@ -461,6 +499,9 @@
     const rx = L.rxOf(p), t = today(), c = L.calc(p);
     $('#rx-title').textContent = p.name + '（' + p.id + '）の処方内容';
     $('#rx-sub').textContent = [p.kana, p.gh || '個人宅'].filter(Boolean).join('　');
+    showRenal($('#rx-renal'), p);
+    // 相互作用チェックへ送る（まとめ画面の中で開いているときだけ。送る薬が無ければ出さない）
+    $('#rx-kegg').hidden = window.parent === window || !keggNames(p).length;
     // 定期処方（日付は処方管理の日数管理）
     $('#rx-reg-dates').innerHTML = '処方管理の日付: 前回処方日 <b>' + (D(p.last) || '－') + '</b>' + (p.days ? '・' + esc(L.prevActualDays(p)) + '日分' : '') +
       '　→　残薬 <b>' + (D(c.zanNow) || '－') + '</b> まで　／　次回処方予定日 <b>' + (D(c.next) || '－') + '</b>';
@@ -491,6 +532,21 @@
       '<p class="empty">' + (list.length ? '続いている臨時処方はありません' : 'まだ登録されていません') + '</p>';
     $('#rx-show-ended').parentElement.lastChild.textContent = ' 終わった処方も表示（' + nEnded + '件）';
   }
+  // 定期処方と、続いている臨時処方（終わったものは除く）の薬剤名
+  function keggNames(p) {
+    const rx = L.rxOf(p), t = today(), names = [];
+    const add = (items) => (items || []).forEach((it) => { const n = String(it.name || '').trim(); if (n && !names.includes(n)) names.push(n); });
+    if (rx.regular) add(rx.regular.items);
+    rx.temp.forEach((x) => { if (L.tempState(x, t).state !== 'ended') add(x.items); });
+    return names;
+  }
+  $('#rx-kegg').addEventListener('click', () => {
+    const p = rxPatient();
+    const names = p ? keggNames(p) : [];
+    if (!names.length) return;
+    $('#rx').close();
+    window.parent.postMessage({ portalKegg: 1, text: names.join('\n') }, '*');
+  });
   function openRx(id) {
     rxId = id;
     rxMode = null;

@@ -1335,7 +1335,7 @@ async function newPatient(){
 }
 async function deletePatient(id){
   const r=patients.get(id); if(!r) return;
-  if(!confirm('「'+(r.name||'氏名未入力')+'」のデータを削除します。元に戻せません。よろしいですか?')) return;
+  if(!confirm('「'+(r.name||'氏名未入力')+'」のデータを削除します(削除したあと15秒間は「元に戻す」で戻せます)。よろしいですか?')) return;
   if(id===state.id){ dirty=false; clearTimeout(saveTimer); }
   patients.delete(id);
   try{ if(db) await dbRun('readwrite',st=>st.delete(id)); }catch(e){ dbWarn('削除に失敗しました: '+(e&&e.message||e)); }
@@ -1428,13 +1428,16 @@ async function init(){
 /* ---------- 起動 ---------- */
 if(!D) document.getElementById('dbmeta').textContent='薬価データが読み込めません';
 else buildIndex();
+// まとめ版の「元に戻す」・バックアップ用
+window.JisanHooks={patients, flush:()=>flush(), dbRun:(m,f,s)=>dbRun(m,f,s), cancelSave:()=>{ dirty=false; clearTimeout(saveTimer); }};
 init();
 })();
 </script>
 <!-- まとめ版の「患者マスタ一括取込」用（単独で開いたときは何もしません） -->
 <script src="../common/portal-import.js" data-app="jisan"></script>
-<!-- まとめ版の「バックアップの知らせ」用（単独で開いたときだけ表示） -->
+<!-- まとめ版の「バックアップの知らせ」（単独で開いたときだけ表示）・「元に戻す」用 -->
 <script src="../common/backup-core.js"></script>
 <script src="../common/backup-reminder.js" data-app="jisan"></script>
+<script src="../common/undo.js" data-app="jisan"></script>
 </body>
 </html>

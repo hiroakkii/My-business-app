@@ -20,9 +20,9 @@
   // アプリごとの決まりごと
   //  beforeSave: バックアップ・復元の前に、入力途中のデータを保存してもらう
   //  onBackedUp: バックアップしたことをアプリにも記録する（ワクチン接種管理の「未保存の変更あり」を消す）
-  /* global state, persist, renderHeader, flush */
+  /* global state, persist, renderHeader */
   var HOOKS = {
-    jisan: { beforeSave: function () { return typeof flush === 'function' ? flush() : null; } },
+    jisan: { beforeSave: function () { return window.JisanHooks ? window.JisanHooks.flush() : null; }, beforeReload: function () { if (window.JisanHooks) window.JisanHooks.cancelSave(); } },
     vaccine: {
       onBackedUp: function (label) {
         if (typeof state === 'undefined') return;
