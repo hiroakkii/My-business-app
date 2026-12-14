@@ -290,19 +290,22 @@
   function rxHtml(S, x) {
     if (!S.rxOf) return '';
     const rx = S.rxOf(x), t = S.localToday();
-    const head = '<thead><tr>' + th('shoho.rxName', '薬剤名') + th('shoho.rxQty', '用量') + th('shoho.rxUsage', '用法') + th('shoho.rxDays', '日数') + '</tr></thead>';
+    // 定期・臨時のどの表も列の幅をそろえる（rx-t。印刷で文字を小さくするときも同じ大きさにする data-fitgroup）
+    const thc = (k, t, c) => th(k, t).replace('<th', '<th class="' + c + '"');
+    const head = '<thead><tr>' + thc('shoho.rxName', '薬剤名', 'c-name') + thc('shoho.rxQty', '用量', 'c-qty') +
+      thc('shoho.rxUsage', '用法', 'c-usage') + thc('shoho.rxDays', '日数', 'c-days') + '</tr></thead>';
     const line = (it) => '<tr><td>' + esc(it.name) + '</td><td>' + esc(it.qty || '') + '</td><td>' + esc([it.usage, it.timing].filter(Boolean).join(' ')) + '</td><td>' +
       (it.days ? esc(it.days) + '日間' : it.times ? esc(it.times) + '回分' : '') + '</td></tr>';
     let h = '';
     if (rx.regular) {
-      h += '<div' + pk('shoho.regular') + '><p class="sub pk-host"><b>定期処方</b>（' + esc(S.fmtDate(rx.regular.since)) + ' に登録）</p><table class="list">' + head + '<tbody>' +
+      h += '<div' + pk('shoho.regular') + '><p class="sub pk-host"><b>定期処方</b>（' + esc(S.fmtDate(rx.regular.since)) + ' に登録）</p><table class="list rx-t" data-fitgroup="rx">' + head + '<tbody>' +
         rx.regular.items.map(line).join('') + '</tbody></table></div>';
     }
     const temps = rx.temp.map((y) => ({ y, s: S.tempState(y, t) })).filter((o) => o.s.state !== 'ended')
       .sort((a, b) => String(b.y.start).localeCompare(String(a.y.start)));
     temps.forEach(({ y, s }) => {
       h += '<div' + pk('shoho.temp.' + y.id) + '><p class="sub pk-host"><b>臨時処方</b> ' + esc(S.fmtDate(y.start)) + ' から' + (s.end ? ' ' + esc(S.fmtDate(s.end)) + ' まで（あと' + s.left + '日）' : '') +
-        (y.memo ? '　' + esc(y.memo) : '') + '</p><table class="list">' + head + '<tbody>' + y.items.map(line).join('') + '</tbody></table></div>';
+        (y.memo ? '　' + esc(y.memo) : '') + '</p><table class="list rx-t" data-fitgroup="rx">' + head + '<tbody>' + y.items.map(line).join('') + '</tbody></table></div>';
     });
     return h;
   }
@@ -411,25 +414,102 @@
   }
 
   // ---------- 印刷: 1行に収まらない表・行は文字を小さくする ----------
+  // data-fitgroup が同じもの（処方内容の表）は、いちばん小さくする必要があるものに大きさをそろえる
+  const FIT_MIN = 6.5;
   function fitAll() {
     const avail = (el) => { const cs = getComputedStyle(el); return el.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight); };
+    const over = (el) => {
+      if (el.tagName !== 'TABLE') return el.scrollWidth > el.clientWidth + 0.5;
+      if (el.getBoundingClientRect().width > avail(el.parentElement) + 0.5) return true;
+      return Array.from(el.querySelectorAll('th, td')).some((c) => c.offsetParent && c.scrollWidth > c.clientWidth + 0.5);
+    };
+    // 1行に収まる文字の大きさ（そのままで収まれば null、最小でも収まらなければ 0）
+    const needed = (el) => {
+      if (!over(el)) return null;
+      let lo = FIT_MIN, hi = parseFloat(getComputedStyle(el).fontSize);
+      el.style.fontSize = lo + 'px';
+      if (over(el)) { el.style.fontSize = ''; return 0; }
+      for (let i = 0; i < 8; i++) { const m = (lo + hi) / 2; el.style.fontSize = m + 'px'; if (over(el)) hi = m; else lo = m; }
+      el.style.fontSize = '';
+      return lo;
+    };
+    const groups = new Map();
+    const rxTables = Array.from(document.querySelectorAll('#detail table.rx-t')).filter((t) => t.offsetParent);
+    if (rxTables.length) fitColumns(rxTables, avail);
     document.querySelectorAll('#detail table.list, #detail .fit').forEach((el) => {
-      if (!el.offsetParent) return;   // 印刷しないもの
+      if (!el.offsetParent || el.classList.contains('rx-t')) return;   // 印刷しないもの・処方内容の表（fitColumns で済み）
       el.classList.add('fitnw', 'fitted');
-      const over = () => (el.tagName === 'TABLE' ? el.getBoundingClientRect().width > avail(el.parentElement) + 0.5 : el.scrollWidth > el.clientWidth + 0.5);
-      if (!over()) return;
-      let lo = 6.5, hi = parseFloat(getComputedStyle(el).fontSize);
-      el.style.fontSize = lo + 'px';
-      if (over()) { el.style.fontSize = ''; el.classList.remove('fitnw'); return; }   // 小さくしても収まらないときは折り返す
-      for (let i = 0; i < 8; i++) { const m = (lo + hi) / 2; el.style.fontSize = m + 'px'; if (over()) hi = m; else lo = m; }
-      el.style.fontSize = lo + 'px';
+      const key = el.dataset.fitgroup || el;
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(el);
+    });
+    groups.forEach((els) => {
+      const sizes = els.map(needed);
+      if (sizes.every((v) => v == null)) return;
+      if (sizes.some((v) => v === 0)) { els.forEach((el) => el.classList.remove('fitnw')); return; }   // 小さくしても収まらないときは折り返す
+      const size = Math.min(...sizes.filter((v) => v != null));
+      els.forEach((el) => { el.style.fontSize = size + 'px'; });
     });
   }
-  function beforePrint() { document.documentElement.classList.add('printlike'); fitAll(); }
+  // 処方内容の表（定期・臨時）: どの表も同じ列の幅・同じ文字の大きさにする。
+  // 列の幅は全部の表を通して一番長い中身に合わせ、用紙に収まらなければ文字を小さくする（最小でも収まらなければ折り返す）
+  function fitColumns(tables, avail) {
+    const base = parseFloat(getComputedStyle(tables[0]).fontSize);
+    const A = avail(tables[0].parentElement);
+    const cols = (t) => Array.from(t.querySelectorAll('thead th'));
+    tables.forEach((t) => { t.classList.add('fitnw', 'fitted'); t.style.tableLayout = 'auto'; t.style.width = 'auto'; cols(t).forEach((c) => { c.style.width = 'auto'; }); });   // 画面用の幅（%）を外して中身の長さを測る
+    const measure = () => {
+      const w = [];
+      tables.forEach((t) => Array.from(t.rows).forEach((tr) => Array.from(tr.cells).forEach((c, i) => {
+        if (c.offsetParent) w[i] = Math.max(w[i] || 0, c.getBoundingClientRect().width);
+      })));
+      return w;
+    };
+    const total = (w) => w.reduce((a, v) => a + (v || 0), 0);
+    let size = base, w = measure();
+    if (total(w) > A + 0.5) {
+      let lo = FIT_MIN, hi = base;
+      tables.forEach((t) => { t.style.fontSize = lo + 'px'; });
+      if (total(measure()) > A + 0.5) {
+        tables.forEach((t) => { t.style.fontSize = ''; t.classList.remove('fitnw'); });   // 小さくしても収まらないときは折り返す
+        w = null;
+      } else {
+        for (let i = 0; i < 8; i++) {
+          const m = (lo + hi) / 2;
+          tables.forEach((t) => { t.style.fontSize = m + 'px'; });
+          if (total(measure()) > A + 0.5) hi = m; else lo = m;
+        }
+        size = lo;
+        tables.forEach((t) => { t.style.fontSize = size + 'px'; });
+        w = measure();
+      }
+    }
+    if (!w) {   // 折り返すときは中身の長さの割合で幅を分ける
+      tables.forEach((t) => { t.style.fontSize = ''; });
+      w = measure();
+    }
+    const sum = total(w) || 1;
+    tables.forEach((t) => {
+      t.style.width = '100%'; t.style.tableLayout = 'fixed';
+      cols(t).forEach((c, i) => { if (w[i]) c.style.width = (w[i] / sum * 100) + '%'; });
+    });
+  }
+  // ブラウザが用紙の上下に入れる日時・題名・ファイルの場所の代わりに、右上へ印刷日だけを出す
+  // （用紙の余白に自分で文字を入れると、Chrome・Edge は自動の見出しを印刷しない）
+  function setPageStyle() {
+    let st = document.getElementById('page-style');
+    if (!st) { st = document.createElement('style'); st.id = 'page-style'; document.head.appendChild(st); }
+    st.textContent = '@page { size: A4 portrait; margin: 10mm; @top-right { content: "印刷日 ' + P.fmtDate(todayISO()) + '"; font-size: 8pt; color: #555; vertical-align: bottom; } }';
+  }
+  function beforePrint() { setPageStyle(); document.documentElement.classList.add('printlike'); fitAll(); }
   function afterPrint() {
     document.documentElement.classList.remove('printlike');
-    document.querySelectorAll('#detail .fitted').forEach((el) => { el.style.fontSize = ''; el.classList.remove('fitted', 'fitnw'); });
+    document.querySelectorAll('#detail .fitted').forEach((el) => {
+      el.style.fontSize = ''; el.style.width = ''; el.style.tableLayout = ''; el.classList.remove('fitted', 'fitnw');
+      el.querySelectorAll('thead th').forEach((c) => { c.style.width = ''; });
+    });
   }
+  setPageStyle();
   window.addEventListener('beforeprint', beforePrint);
   window.addEventListener('afterprint', afterPrint);
 
@@ -442,7 +522,6 @@
       return;
     }
     const g = gather(p);
-    $('#print-date').textContent = '印刷日 ' + P.fmtDate(todayISO());
     $('#detail').innerHTML = renderBasic(p) + renderShoho(p, g) + renderRenal(p, g) + renderStock(p, g) + renderJisan(p, g) + renderPd(p, g) + renderVaccine(p, g) + renderOrder(p, g);
     applyPk();
   }

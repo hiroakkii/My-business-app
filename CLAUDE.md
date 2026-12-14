@@ -164,7 +164,9 @@
   （`patientView.print` = {mode, off:[キー]}。全患者共通。まとめ画面の一括バックアップ・削除の対象 `DATA_APPS.patient`）。
   印刷直前（`beforeprint`）に html へ `printlike` を付けて用紙幅（190mm）で配置し、`table.list`・`.fit` を1行（nowrap）に収まるまで文字を縮小（`fitAll`。6.5px でも収まらなければ折り返す）。欄はページをまたいで印刷（丸ごと次ページへ送ると大きな空白ができるため。行・見出しの途中では切らない）。
   腎機能は表示する採血を患者ごとに複数選べる（`renalPick`。画面を開いている間だけ。選ばなければ最新だけ）。Cr<0.6 の採血はラウンドアップ法の行
-  （eGFRcre・個別化eGFRcre・CCr）を下に出す（表示するかは `patientView.print` の `roundUp`。既定は表示）。臨時処方は1件ずつ外せる（キー `shoho.temp.<id>`）。各アプリの保存形式を変えたら `apps/patient/app.js` も直す。
+  （eGFRcre・個別化eGFRcre・CCr）を下に出す（表示するかは `patientView.print` の `roundUp`。既定は表示）。臨時処方は1件ずつ外せる（キー `shoho.temp.<id>`）。
+  処方内容の表（定期・臨時。`table.rx-t`）は印刷時に `fitColumns` で全部の表の列幅・文字の大きさをそろえる（列幅は全表を通した中身の長さの割合）。
+  ブラウザの自動の見出し（日時・題名・ファイルの場所）を出さないため、`@page` の `@top-right` に印刷日を入れる（`setPageStyle`。余白に自分の内容があると Chrome・Edge は自動の見出しを印刷しない）。各アプリの保存形式を変えたら `apps/patient/app.js` も直す。
   テスト `node --test apps/patient/tests/patient-logic.test.js`。
 - 相互作用チェック（新規。保存データ・患者マスタ取込なし。`APPS` の `noImport`）: 貼り付けた処方文から薬剤名だけを取り出し
   （`KeggLogic.extractName`: 番号・3T・3×1・毎食後・14日間などを除く。タブ区切り可。全角は NFKC で半角に）、薬価データで照合して
