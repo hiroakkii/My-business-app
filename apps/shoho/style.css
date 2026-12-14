@@ -55,6 +55,12 @@ table.list td small, table.list td .sub { display: block; color: var(--muted); f
 #list tbody tr:hover td { filter: brightness(.97); }
 #list td { white-space: nowrap; }
 #list td.wrap { white-space: normal; min-width: 8em; max-width: 16em; }
+/* ID・名前・処方日（手動）は文字を小さくして幅を狭く。グループホームは広めにして担当薬局を1行に */
+#list .c-sm { font-size: 11px; }
+#list td.c-sm small { font-size: 10px; }
+#list td.gh { min-width: 11em; max-width: 20em; }
+#list td.gh small { white-space: nowrap; }
+#list th small.red-note { color: var(--danger, #c0392b); }
 td.d { font-variant-numeric: tabular-nums; }
 td.auto { background: var(--auto); }
 td.red { background: var(--red); color: var(--red-ink); font-weight: bold; }
