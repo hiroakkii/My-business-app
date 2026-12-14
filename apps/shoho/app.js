@@ -222,7 +222,8 @@
     $$('#list th[data-sort]').forEach((th) => { th.classList.toggle('sorted', th.dataset.sort === sortKey); th.classList.toggle('desc', th.dataset.sort === sortKey && sortDesc); });
     const rows = list.map((p) => {
       const c = L.calc(p), f = L.flags(p, t, L.masterCheck(p, mids, cnt)), pl = L.plan(p);
-      const man = pl.map((r, k) => (r.manual || r.special ? VISIT[k] + ' ' + (r.manual ? DS(r.date) : '') + (r.special ? ' ' + r.days + '日分' : '') : '')).filter(Boolean).join('<br>');
+      // 処方日（手動）の列は手動で入れた日付だけ。日数は出さない（利用者の指定）
+      const man = pl.map((r, k) => (r.manual ? VISIT[k] + ' ' + DS(r.date) : '')).filter(Boolean).join('<br>');
       const shortAny = f.short.some(Boolean);
       const tag = f.master === 'missing' ? '<span class="tag">マスタに無し</span>' : f.master === 'dup' ? '<span class="tag dup">IDが重複</span>' : '';
       return '<tr data-id="' + esc(p.id) + '" class="' + (f.ended ? 'ended' : '') + '">' +
@@ -233,7 +234,8 @@
         '<td class="d' + (f.needBasic && !p.last ? ' need' : '') + '">' + DS(p.last) + '</td>' +
         '<td class="d' + (f.adjusted ? ' adj' : '') + '">' + DS(p.zanEnd) + '</td>' +
         '<td class="d c-sm' + (f.manualOrder || shortAny ? ' red' : '') + '"' + (shortAny ? ' title="' + VISIT[f.short.indexOf(true)] + 'の処方日より前に残薬が切れます"' : f.manualOrder ? ' title="手動の処方日の順番を確認してください"' : '') + '>' + man + (shortAny && !man ? VISIT[f.short.indexOf(true)] + ' 残薬不足' : '') + '</td>' +
-        '<td class="num' + (f.special ? ' adj' : '') + '">' + esc(p.actDays) + '<small>' + pl.map((r, k) => (r.special ? VISIT[k] + ' ' + r.days : '')).filter(Boolean).join('・') + '</small></td>' +
+        // 次回処方日数（特殊）は次回の日数を手入力したときだけ。次々回・3回先は患者の入力欄で確認する（利用者の指定）
+        '<td class="num' + (pl[0] && pl[0].special ? ' adj' : '') + '">' + (pl[0] && pl[0].special ? esc(pl[0].days) : '') + '</td>' +
         '<td class="d auto' + (f.overdue ? ' red' : '') + '">' + DS(c.next) + '</td>' +
         '<td class="d auto' + (f.zanPast ? ' red' : f.zanSoon ? ' soon' : '') + '">' + DS(c.zanNow) + '</td>' +
         '<td class="d auto">' + DS(c.zanNext) + '</td>' +
