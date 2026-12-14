@@ -311,3 +311,5 @@ label.chk input { width: auto; }
 .renal-line b { font-weight: 700; }
 .renal-line .rg-warn { color: #a35400; font-weight: 700; }
 .renal-line .rg-bad { color: var(--red-ink); font-weight: 700; }
+.renal-line .rl-part { white-space: nowrap; }
+.renal-line .rl-sep { margin: 0 8px; color: #8895a2; }

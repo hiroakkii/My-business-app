@@ -133,6 +133,17 @@ nav .reset[hidden]{display:none}
 #dis .row input{font:inherit;padding:5px 8px;border:1px solid #c6ced6;border-radius:5px}
 #dis .status{white-space:pre-line;font-size:13px;margin:8px 0 0}
 #dis .status.ok{color:#1d7a3e}#dis .status.ng{color:#b3261e}
+#dis .pt .kind{display:flex;gap:16px;margin:2px 0 6px;font-size:13px;font-weight:600}
+#dis .pt .kind label{display:flex;gap:4px;align-items:center;padding:0}
+#dis .pt h4 small.left{color:#1f6fb5;background:#e8f1fb;border-radius:8px;padding:0 6px}
+#dis .pt label.na{color:#8a96a3}
+#dis .pt label .act.keep{color:#1d7a3e}
+#dis details.leftbox{margin:10px 0 6px;font-size:13px}
+#dis details.leftbox summary{cursor:pointer;color:#1f6fb5;margin-bottom:6px}
+#dis h3.kind-h{font-size:14px;margin:10px 0 6px;padding:4px 8px;border-radius:5px}
+#dis h3.kind-h.death{background:#fbe9e7;color:#8a1c12}
+#dis h3.kind-h.leave{background:#e8f1fb;color:#1b4f86}
+#dis p.note{font-size:12px;color:#4a5662;margin:0 0 8px}
 #dis .empty{color:#66727f;font-size:13px;padding:10px 0}
 #data{border:0;border-radius:10px;padding:0;width:min(620px,94vw);color:#1f2933;box-shadow:0 12px 40px rgba(0,0,0,.35)}
 #data::backdrop{background:rgba(20,30,45,.45)}
@@ -233,8 +244,9 @@ nav .reset[hidden]{display:none}
   <h2 id="dis-title">マスタにいなくなった患者（退院・死亡など）</h2>
   <div class="body">
     <div id="dis-pick">
-      <p>各アプリの患者マスタに見当たらない患者を、アプリごとにまとめました。処理するものにチェックを入れ、「確認画面へ」を押してください。<br>
-        ※ 腹膜透析管理・腎機能管理は「削除」になるため、最初はチェックを外しています。※ チェックしただけでは何も変わりません。</p>
+      <p>各アプリの患者マスタに見当たらない患者を、患者ごとにまとめました。患者ごとに<b>「退院」か「死亡」</b>を選び、処理するものにチェックを入れて「確認画面へ」を押してください（ここでは何も変わりません）。<br>
+        ・<b>退院</b>: 再入院でデータを使うことがあるので消しません。処方管理は「休止」にし、再びマスタに載ったら自動で「在籍」に戻します。<br>
+        ・<b>死亡</b>: 処方管理は「終了」、お守り薬は削除（使用記録に残す）、ワクチンの未接種の予定はキャンセル。腹膜透析・腎機能は「削除」になるので、最初はチェックを外しています。</p>
       <div class="tools"><button type="button" id="dis-all">すべて選ぶ</button><button type="button" id="dis-none">すべて外す</button><span id="dis-count"></span></div>
       <div id="dis-list"></div>
     </div>
@@ -1001,14 +1013,23 @@ nav .reset[hidden]{display:none}
 
   // ---- 退院・死亡などのまとめて処理（患者マスタにいなくなった患者） ----
   // 各アプリの window.PortalDischarge（apps/common/portal-import.js の dischargeList / dischargeApply）に頼む。
-  // 確認画面を出してから処理する（利用者の指定）。腹膜透析・腎機能は削除になるので、最初はチェックを外しておく。
+  // 患者ごとに「退院」か「死亡」を選び、確認画面を出してから処理する（利用者の指定）。
+  //  死亡: 処方管理＝終了、在庫＝お守り薬を削除、ワクチン＝未接種の予定をキャンセル、腹膜透析・腎機能＝削除（最初はチェックを外す）
+  //  退院: 再入院でデータが戻ることがあるので消さない。処方管理＝休止（再びマスタに載ったら在籍に戻す）、ほかはそのまま（ワクチンのキャンセルは選べる）
+  // 退院として処理した患者は businessApp.discharge に記録し、次から「退院として記録済み」にまとめる。
   var DIS_APPS = ['shoho', 'stock', 'vaccine', 'pd', 'renal'];
   var DIS_OFF = ['pd', 'renal'];
+  var DIS_KEY = 'businessApp.discharge';
   var disDlg = document.getElementById('dis'), disList = document.getElementById('dis-list'), disStatus = document.getElementById('dis-status');
-  var disData = {};   // appId → { action, items }
+  var disData = {};   // appId → { action, leave, items }
+  var disGroups = [];   // [{ k, pid, name, rows:[{app, it}], left }]
   var disBusy = false;
   function disSet(cls, t){ disStatus.className = 'status' + (cls ? ' ' + cls : ''); disStatus.textContent = t; }
   function disEsc(t){ return String(t == null ? '' : t).replace(/[&<>"']/g, function(c){ return { '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]; }); }
+  function disReg(){ try { var v = JSON.parse(localStorage.getItem(DIS_KEY) || '{}'); return v && typeof v === 'object' ? v : {}; } catch(e) { return {}; } }
+  function disRegSave(v){ try { localStorage.setItem(DIS_KEY, JSON.stringify(v)); } catch(e) {} }
+  function disToday(){ var d = new Date(), z = function(n){ return ('0' + n).slice(-2); }; return d.getFullYear() + '-' + z(d.getMonth() + 1) + '-' + z(d.getDate()); }
+  function disMD(iso){ var m = String(iso || '').match(/^(\d+)-(\d+)-(\d+)/); return m ? (+m[2]) + '/' + (+m[3]) : ''; }
   function disStep(step){
     document.getElementById('dis-pick').hidden = step !== 'pick';
     document.getElementById('dis-confirm').hidden = step !== 'confirm';
@@ -1017,14 +1038,52 @@ nav .reset[hidden]{display:none}
     document.getElementById('dis-run').hidden = step !== 'confirm';
   }
   function disChecks(){ return Array.prototype.slice.call(disList.querySelectorAll('input[data-app]')); }
+  function disKindOf(gi){ var r = disList.querySelector('input[name="dk' + gi + '"]:checked'); return r ? r.value : ''; }
+  // 選んだ内容: [{ gi, kind, app, key }]
+  function disSelected(){
+    return disChecks().filter(function(c){ return c.checked && !c.disabled; }).map(function(c){
+      var gi = +c.dataset.g; return { gi: gi, kind: disKindOf(gi), app: c.dataset.app, key: c.dataset.key };
+    }).filter(function(x){ return x.kind; });
+  }
   function disCount(){
-    var n = disChecks().filter(function(c){ return c.checked; }).length;
-    document.getElementById('dis-count').textContent = n ? n + '件を選んでいます' : '';
-    document.getElementById('dis-next').disabled = !n || disBusy;
+    var sel = disSelected(), people = {};
+    sel.forEach(function(x){ people[x.gi] = 1; });
+    var chosen = disGroups.filter(function(g, i){ return disKindOf(i); }).length;
+    document.getElementById('dis-count').textContent = chosen ? Object.keys(people).length + '名・' + sel.length + '件の処理を選んでいます' : '';
+    document.getElementById('dis-next').disabled = !(sel.length || chosen) || disBusy;
+  }
+  // 患者1人分。kind（'death' / 'leave' / ''）で、アプリごとの処理を出し分ける
+  function disRows(g, gi){
+    var kind = disKindOf(gi) || g.kindInit || '';
+    return g.rows.map(function(r){
+      var d = disData[r.app], name = '<b>' + disEsc(appLabel(r.app)) + '</b>', sub = '<small>' + disEsc(r.it.detail || '') + '</small>';
+      if (!kind) return '<label class="na"><input type="checkbox" disabled>' + name + '<span><span class="act">退院か死亡かを選ぶと、ここに処理が出ます</span>' + sub + '</span></label>';
+      if (kind === 'leave' && !d.leave) return '<label class="na"><input type="checkbox" disabled>' + name + '<span><span class="act keep">データはそのまま残す（再入院のときにそのまま使えます）</span>' + sub + '</span></label>';
+      var act = kind === 'leave' ? d.leave.action : d.action, del = /削除/.test(act);
+      var on = kind === 'leave' ? !d.leave.off && !(g.left && r.app === 'shoho' && r.it.left) : DIS_OFF.indexOf(r.app) < 0;
+      return '<label><input type="checkbox" data-g="' + gi + '" data-app="' + r.app + '" data-key="' + disEsc(r.it.key) + '"' + (on ? ' checked' : '') + '>' + name +
+        '<span><span class="act' + (del ? ' del' : '') + '">' + disEsc(act) + '</span>' + sub + '</span></label>';
+    }).join('');
+  }
+  function disRender(){
+    var html = function(g, gi){
+      var kind = g.kindInit || '';
+      return '<div class="pt" data-g="' + gi + '"><h4>' + disEsc(g.name || '（氏名なし）') + '<small>' + (g.pid ? 'ID ' + disEsc(g.pid) : 'ID なし（氏名で照合）') + '</small>' +
+        (g.left ? '<small class="left">' + disEsc(disMD(g.left)) + ' 退院として記録済み</small>' : '') + '</h4>' +
+        '<div class="kind"><label><input type="radio" name="dk' + gi + '" value="leave"' + (kind === 'leave' ? ' checked' : '') + '> 退院（データを残す）</label>' +
+        '<label><input type="radio" name="dk' + gi + '" value="death"' + (kind === 'death' ? ' checked' : '') + '> 死亡</label></div>' +
+        '<div class="rows"></div></div>';
+    };
+    var fresh = [], left = [];
+    disGroups.forEach(function(g, gi){ (g.left ? left : fresh).push(html(g, gi)); });
+    disList.innerHTML = (fresh.join('') || (left.length ? '' : '<p class="empty">患者マスタにいなくなった患者は見つかりませんでした。</p>')) +
+      (left.length ? '<details class="leftbox"' + (fresh.length ? '' : ' open') + '><summary>退院として記録済みの患者（' + left.length + '名）… 死亡と分かったら「死亡」に変えて処理できます</summary>' + left.join('') + '</details>' : '');
+    disGroups.forEach(function(g, gi){ disList.querySelector('.pt[data-g="' + gi + '"] .rows').innerHTML = disRows(g, gi); });
+    disCount();
   }
   var pkey = function(o){ var id = String(o.pid || '').normalize('NFKC').trim(); return id ? 'id:' + id : 'nm:' + String(o.name || '').normalize('NFKC').replace(/\s+/g, ''); };
   async function disLoad(){
-    disBusy = true; disStep('pick'); disList.innerHTML = ''; disData = {}; disCount();
+    disBusy = true; disStep('pick'); disList.innerHTML = ''; disData = {}; disGroups = []; disCount();
     var ids = DIS_APPS.filter(function(id){ return APPS.some(function(a){ return a.id === id; }); });
     ids.forEach(function(id){ ensureFrame(APPS.find(function(a){ return a.id === id; })); });
     var failed = [];
@@ -1032,66 +1091,78 @@ nav .reset[hidden]{display:none}
       disSet('', '各アプリを確認しています…（' + appLabel(ids[i]) + '）');
       var r = (await frameReady(ids[i])) ? await askFrame(ids[i], { op: 'dischargeList' }, 10000) : null;
       if (!r || !r.ok) failed.push(appLabel(ids[i]));
-      else if (!r.none) disData[ids[i]] = { action: r.action, items: r.items || [] };
+      else if (!r.none) disData[ids[i]] = { action: r.action, leave: r.leave, items: r.items || [] };
     }
     // 患者ごとにまとめる（ID があれば ID、無ければ氏名）
-    var groups = [], gmap = {};
+    var gmap = {}, reg = disReg();
     ids.forEach(function(id){
       (disData[id] ? disData[id].items : []).forEach(function(it){
         var k = pkey(it);
-        if (!gmap[k]) { gmap[k] = { pid: it.pid, name: it.name, rows: [] }; groups.push(gmap[k]); }
+        if (!gmap[k]) { gmap[k] = { k: k, pid: it.pid, name: it.name, rows: [], left: '' }; disGroups.push(gmap[k]); }
         if (!gmap[k].name && it.name) gmap[k].name = it.name;
+        if (it.left) gmap[k].left = gmap[k].left || it.left;
         gmap[k].rows.push({ app: id, it: it });
       });
     });
-    groups.sort(function(a, b){ return String(a.name).localeCompare(String(b.name), 'ja'); });
-    disList.innerHTML = groups.map(function(g){
-      return '<div class="pt"><h4>' + disEsc(g.name || '（氏名なし）') + '<small>' + (g.pid ? 'ID ' + disEsc(g.pid) : 'ID なし（氏名で照合）') + '</small></h4>' +
-        g.rows.map(function(r){
-          var del = /削除/.test(disData[r.app].action);
-          return '<label><input type="checkbox" data-app="' + r.app + '" data-key="' + disEsc(r.it.key) + '"' + (DIS_OFF.indexOf(r.app) < 0 ? ' checked' : '') + '>' +
-            '<b>' + disEsc(appLabel(r.app)) + '</b><span><span class="act' + (del ? ' del' : '') + '">' + disEsc(disData[r.app].action) + '</span><small>' + disEsc(r.it.detail || '') + '</small></span></label>';
-        }).join('') + '</div>';
-    }).join('') || '<p class="empty">患者マスタにいなくなった患者は見つかりませんでした。</p>';
+    // 退院の記録: まだどこかのアプリに残っている患者だけ残す（再びマスタに載った・データが無くなった患者は消す）
+    Object.keys(reg).forEach(function(k){ if (!gmap[k]) delete reg[k]; else if (reg[k].kind === 'leave') gmap[k].left = gmap[k].left || reg[k].date || '?'; });
+    if (!failed.length) disRegSave(reg);
+    disGroups.forEach(function(g){ if (g.left) g.kindInit = 'leave'; });
+    disGroups.sort(function(a, b){ return String(a.name).localeCompare(String(b.name), 'ja'); });
+    disRender();
     disBusy = false;
-    disSet(failed.length ? 'ng' : '', (groups.length ? groups.length + '名が見つかりました。' : '') +
+    var nNew = disGroups.filter(function(g){ return !g.left; }).length;
+    disSet(failed.length ? 'ng' : '', (disGroups.length ? '新しく見つかった患者 ' + nNew + '名' + (disGroups.length > nNew ? '・退院として記録済み ' + (disGroups.length - nNew) + '名' : '') + '。患者ごとに「退院」か「死亡」を選んでください。' : '') +
       (failed.length ? '\n✕ 次のアプリと連携できませんでした: ' + failed.join('、') : '') +
       '\n※ 患者マスタを取り込んでいないアプリは確認できません。持参薬管理・指示書・訪問リスト印刷は記録として残すため対象外です。');
     disCount();
-  }
-  function disSelected(){
-    var by = {};
-    disChecks().filter(function(c){ return c.checked; }).forEach(function(c){
-      (by[c.dataset.app] = by[c.dataset.app] || []).push(c.dataset.key);
-    });
-    return by;
   }
   document.getElementById('bulk-dis').addEventListener('click', function(){
     if (bulkRunning) return;
     disSet('', ''); disDlg.showModal(); disLoad();
   });
-  disList.addEventListener('change', disCount);
-  document.getElementById('dis-all').addEventListener('click', function(){ disChecks().forEach(function(c){ c.checked = true; }); disCount(); });
+  disList.addEventListener('change', function(e){
+    var m = e.target.name && e.target.name.match(/^dk(\d+)$/);
+    if (m) { var gi = +m[1]; disList.querySelector('.pt[data-g="' + gi + '"] .rows').innerHTML = disRows(disGroups[gi], gi); }
+    disCount();
+  });
+  document.getElementById('dis-all').addEventListener('click', function(){ disChecks().forEach(function(c){ if (!c.disabled) c.checked = true; }); disCount(); });
   document.getElementById('dis-none').addEventListener('click', function(){ disChecks().forEach(function(c){ c.checked = false; }); disCount(); });
   document.getElementById('dis-close').addEventListener('click', function(){ if (!disBusy) disDlg.close(); });
   disDlg.addEventListener('cancel', function(e){ if (disBusy) e.preventDefault(); });
   document.getElementById('dis-back').addEventListener('click', function(){ disSet('', ''); disStep('pick'); });
   document.getElementById('dis-bk').addEventListener('change', function(e){ document.getElementById('dis-pwrow').hidden = !e.target.checked; });
-  // 確認画面: アプリごとに、何を・誰に行うか
+  // 確認画面: 死亡・退院ごとに、アプリごとに何を・誰に行うか
   document.getElementById('dis-next').addEventListener('click', function(){
-    var by = disSelected();
-    document.getElementById('dis-sum').innerHTML = DIS_APPS.filter(function(id){ return by[id]; }).map(function(id){
-      var keys = by[id], names = disData[id].items.filter(function(it){ return keys.indexOf(String(it.key)) >= 0; })
-        .map(function(it){ return disEsc(it.name || '（氏名なし）') + (it.pid ? '（' + disEsc(it.pid) + '）' : '') + '<small> … ' + disEsc(it.detail || '') + '</small>'; });
-      var del = /削除/.test(disData[id].action);
-      return '<div class="sum' + (del ? ' del' : '') + '"><h4>' + disEsc(appLabel(id)) + '：' + disEsc(disData[id].action) + '（' + keys.length + '名）</h4><ul><li>' + names.join('</li><li>') + '</li></ul></div>';
-    }).join('');
+    var sel = disSelected(), html = '';
+    ['death', 'leave'].forEach(function(kind){
+      var part = sel.filter(function(x){ return x.kind === kind; });
+      var people = {}; sel.forEach(function(x){ if (x.kind === kind) people[x.gi] = 1; });
+      // 退院を選んだのに、処理するものが無い患者も「そのまま残す」として出す
+      disGroups.forEach(function(g, gi){ if (disKindOf(gi) === kind) people[gi] = 1; });
+      if (!Object.keys(people).length) return;
+      html += '<h3 class="kind-h ' + kind + '">' + (kind === 'death' ? '死亡' : '退院（データを残す）') + '：' + Object.keys(people).map(function(gi){ return disEsc(disGroups[gi].name || '（氏名なし）'); }).join('、') + '</h3>';
+      DIS_APPS.forEach(function(id){
+        var mine = part.filter(function(x){ return x.app === id; });
+        if (!mine.length) return;
+        var act = kind === 'leave' ? disData[id].leave.action : disData[id].action, del = /削除/.test(act);
+        var names = mine.map(function(x){
+          var it = disData[id].items.find(function(o){ return String(o.key) === x.key; }) || {};
+          return disEsc(it.name || '（氏名なし）') + (it.pid ? '（' + disEsc(it.pid) + '）' : '') + '<small> … ' + disEsc(it.detail || '') + '</small>';
+        });
+        html += '<div class="sum' + (del ? ' del' : '') + '"><h4>' + disEsc(appLabel(id)) + '：' + disEsc(act) + '（' + mine.length + '名）</h4><ul><li>' + names.join('</li><li>') + '</li></ul></div>';
+      });
+      if (kind === 'leave') html += '<p class="note">退院の患者の、上に無いアプリのデータ（お守り薬・腹膜透析・腎機能など）はそのまま残します。</p>';
+    });
+    document.getElementById('dis-sum').innerHTML = html;
     disSet('', ''); disStep('confirm');
   });
   document.getElementById('dis-run').addEventListener('click', async function(){
-    var by = disSelected(), ids = DIS_APPS.filter(function(id){ return by[id]; });
-    if (!ids.length) return;
-    var withBk = document.getElementById('dis-bk').checked, pw = document.getElementById('dis-pw').value;
+    var sel = disSelected();
+    var leaveGroups = disGroups.filter(function(g, gi){ return disKindOf(gi) === 'leave'; });
+    if (!sel.length && !leaveGroups.length) return;
+    var appsUsed = DIS_APPS.filter(function(id){ return sel.some(function(x){ return x.app === id; }); });
+    var withBk = document.getElementById('dis-bk').checked && appsUsed.length, pw = document.getElementById('dis-pw').value;
     if (withBk && pw !== document.getElementById('dis-pw2').value) { disSet('ng', '✕ パスワードと確認用のパスワードが一致しません。'); return; }
     if (!confirm('確認画面の内容で処理します。よろしいですか？')) return;
     disBusy = true;
@@ -1100,17 +1171,31 @@ nav .reset[hidden]{display:none}
     try {
       if (withBk) {
         disSet('', 'バックアップを作成しています…');
-        var data = await BC.collect(ids, function(t){ disSet('', 'バックアップを作成しています…（' + t + '）'); });
+        var data = await BC.collect(appsUsed, function(t){ disSet('', 'バックアップを作成しています…（' + t + '）'); });
         var name = '業務アプリ_退院等の処理前_' + BC.stamp() + (pw ? '_暗号化' : '') + '.json';
         BC.download(await BC.toFileText(data, pw), name);
-        BC.mark(ids);
+        BC.mark(appsUsed);
         out.push('✓ 処理の前のバックアップを保存しました: ' + name);
       }
-      for (var i = 0; i < ids.length; i++) {
-        disSet('', '処理しています…（' + appLabel(ids[i]) + '）');
-        var r = (await frameReady(ids[i])) ? await askFrame(ids[i], { op: 'dischargeApply', keys: by[ids[i]] }, 15000) : null;
-        out.push((r && r.ok ? '✓ ' : '✕ ') + appLabel(ids[i]) + ': ' + (r ? r.message : '連携できませんでした。アプリのタブを開いて、そのアプリで処理してください。'));
+      for (var i = 0; i < appsUsed.length; i++) {
+        var id = appsUsed[i];
+        for (var kind of ['death', 'leave']) {
+          var keys = sel.filter(function(x){ return x.app === id && x.kind === kind; }).map(function(x){ return x.key; });
+          if (!keys.length) continue;
+          disSet('', '処理しています…（' + appLabel(id) + '）');
+          var r = (await frameReady(id)) ? await askFrame(id, { op: 'dischargeApply', keys: keys, kind: kind }, 15000) : null;
+          out.push((r && r.ok ? '✓ ' : '✕ ') + appLabel(id) + (kind === 'leave' ? '（退院）' : '（死亡）') + ': ' + (r ? r.message : '連携できませんでした。アプリのタブを開いて、そのアプリで処理してください。'));
+        }
       }
+      // 退院・死亡の記録（退院は次から「記録済み」にまとめる。死亡は記録を消す）
+      var reg = disReg(), today = disToday();
+      disGroups.forEach(function(g, gi){
+        var k = disKindOf(gi);
+        if (k === 'leave') reg[g.k] = { kind: 'leave', date: (reg[g.k] && reg[g.k].date) || today, name: g.name || '', pid: g.pid || '' };
+        else if (k === 'death') delete reg[g.k];
+      });
+      disRegSave(reg);
+      if (leaveGroups.length) out.push('✓ 退院として記録しました: ' + leaveGroups.map(function(g){ return g.name || '（氏名なし）'; }).join('、'));
       disSet(out.some(function(t){ return t.charAt(0) === '✕'; }) ? 'ng' : 'ok', out.join('\n'));
       document.getElementById('dis-sum').innerHTML = '';
       document.getElementById('dis-run').hidden = true;

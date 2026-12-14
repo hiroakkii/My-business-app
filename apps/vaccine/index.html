@@ -2142,6 +2142,7 @@ $('#btnNew').onclick = () => { if(!state.master.list.length && !confirm('患者�
 const dischargeTarget = e => !e.done && !e.cancel && !masterMap.has(e.pid) && !familyMap.has(e.pid);
 window.PortalDischarge = {
   action: '未接種の接種予定を「キャンセル」にする（一覧には残る）',
+  leave: { action: '未接種の接種予定を「キャンセル」にする（あとで取り消せる）', off: true },
   list(){
     if(!state.master.list.length) return [];
     const m = new Map();

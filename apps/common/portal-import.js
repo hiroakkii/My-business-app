@@ -157,8 +157,8 @@
       var h = window.PortalDischarge;
       if (!h) { reply({ ok: true, none: true }); return; }
       try {
-        if (d.op === 'dischargeList') reply({ ok: true, action: h.action, items: h.list() });
-        else reply({ ok: true, message: h.apply((d.keys || []).map(String)) });
+        if (d.op === 'dischargeList') reply({ ok: true, action: h.action, leave: h.leave || null, items: h.list() });
+        else reply({ ok: true, message: h.apply((d.keys || []).map(String), d.kind === 'leave' ? 'leave' : 'death') });
       } catch (err) { reply({ ok: false, message: err && err.message || String(err) }); }
       return;
     }

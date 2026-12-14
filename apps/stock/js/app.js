@@ -1416,10 +1416,10 @@
     const people = new Set(targets.map((s) => s.patientName)).size;
     if (!confirm('お守り薬 ' + targets.length + ' 件（' + people + ' 名分）を削除します。\n' +
       '使用記録に「死亡または退院による削除」として記録します。\nよろしいですか？')) return;
-    removeOrphansNow(ids);
+    removeOrphansNow(ids, '死亡または退院による削除');
     if (orphanStocks().length) openOrphans(); else $('#orphan-dialog').close();
   }
-  function removeOrphansNow(ids) {
+  function removeOrphansNow(ids, note) {
     const targets = db.stocks.filter((s) => ids.includes(s.id));
     if (!targets.length) return 0;
     const stamp = stampNow();
@@ -1428,7 +1428,7 @@
         id: uid(), no: db.nextUsageNo++, kind: 'removed', stockId: s.id,
         patientName: s.patientName, patientId: s.patientId, drugName: s.drugName, category: s.category, unit: s.unit,
         prescribedDate: s.prescribedDate, prescriber: s.prescriber, quantity: s.quantity, stockState: s.state,
-        startDate: '', doctorName: '', recorder: '', note: '死亡または退院による削除',
+        startDate: '', doctorName: '', recorder: '', note: note || '死亡または退院による削除',
         memoIssued: false, memoIssuedAt: '', instructed: false, instructedAt: '',
         removedAt: stamp, createdAt: new Date().toISOString(),
       });
@@ -1441,7 +1441,7 @@
   // まとめ画面の「退院・死亡などのまとめて処理」用（確認はまとめ画面で行う）
   const orphanKey = (s) => String(s.patientId || '').trim() + '|' + String(s.patientName || '').trim();
   window.PortalDischarge = {
-    action: 'お守り薬を削除（使用記録に「死亡または退院による削除」と残す）',
+    action: 'お守り薬を削除（使用記録に「死亡による削除」と残す）',
     list() {
       const m = new Map();
       orphanStocks().forEach((s) => {
@@ -1451,8 +1451,9 @@
       });
       return [...m.values()].map((o) => ({ key: o.key, pid: o.pid, name: o.name, detail: 'お守り薬 ' + o.items.length + '件（' + o.items.join('、') + '）' }));
     },
-    apply(keys) {
-      const n = removeOrphansNow(orphanStocks().filter((s) => keys.includes(orphanKey(s))).map((s) => s.id));
+    apply(keys, kind) {
+      if (kind === 'leave') return '退院のため、お守り薬はそのまま残しました';
+      const n = removeOrphansNow(orphanStocks().filter((s) => keys.includes(orphanKey(s))).map((s) => s.id), '死亡による削除');
       return 'お守り薬 ' + n + '件を削除しました';
     },
   };
