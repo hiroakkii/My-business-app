@@ -271,6 +271,7 @@
     kana: ['ふりがな', 'フリガナ', 'カナ', '患者カナ', '氏名カナ', 'カナ氏名', '患者名カナ', 'よみがな'],
     birth: ['生年月日', '誕生日'],
     sex: ['性別'],
+    address: ['住所', '現住所', '患者住所'],
   };
   function normHeader(h) {
     return String(h == null ? '' : h).normalize('NFKC').replace(/[\s()（）]/g, '').toLowerCase();
@@ -310,7 +311,7 @@
       seen.add(key);
       const birth = parseBirth(raw('birth')) || '';
       if (!birth) noBirth++;
-      out.push({ id, name, kana: cell('kana'), birth, sex: normSex(cell('sex')) });
+      out.push({ id, name, kana: cell('kana'), birth, sex: normSex(cell('sex')), address: cell('address').replace(/\s+/g, ' ') });
     }
     return { list: out, excluded, noBirth, headerRow: hr };
   }
@@ -338,11 +339,47 @@
     return rangeStart(range, latest);
   }
 
+  // ---------- 管理簿（厚生労働省の考え方: 投与日・患者の氏名・住所・製品名・ロット番号を記録して保存） ----------
+  // ロット番号は1本ごとに違うことがあるので、「、」「,」・改行・空白で区切って複数入れられる
+  function splitLots(s) {
+    return String(s == null ? '' : s).normalize('NFKC').split(/[、,，\s]+/).map((x) => x.trim()).filter(Boolean);
+  }
+  function txAddress(tx, patient) { return String((tx && tx.addr) || (patient && patient.address) || '').trim(); }
+  // 管理簿に必要な項目のうち、入っていないもの
+  function ledgerMissing(tx, patient) {
+    const m = [];
+    if (!String((patient && patient.name) || '').trim()) m.push('氏名');
+    if (!txAddress(tx, patient)) m.push('住所');
+    if (!productName(tx)) m.push('製品名');
+    if (!splitLots(tx.lot).length) m.push('ロット番号');
+    return m;
+  }
+  // 管理簿の行（投与日の古い順。同じ日は ふりがな・氏名の順）。opt: { from, to, patientId, onlyMissing }
+  function ledgerRows(patients, opt) {
+    const o = opt || {};
+    const rows = [];
+    (patients || []).forEach((p) => {
+      if (o.patientId && p.id !== o.patientId) return;
+      (p.txs || []).forEach((t) => {
+        if (parseISO(t.date) == null) return;
+        if (o.from && t.date < o.from) return;
+        if (o.to && t.date > o.to) return;
+        const missing = ledgerMissing(t, p);
+        if (o.onlyMissing && !missing.length) return;
+        rows.push({ tx: t, patient: p, date: t.date, pid: p.pid || '', name: p.name || '', kana: p.kana || '', address: txAddress(t, p),
+          product: productName(t), lots: splitLots(t.lot), bags: t.bags, units: t.units, ml: t.ml, memo: t.memo || '', missing });
+      });
+    });
+    return rows.sort((a, b) => a.date.localeCompare(b.date) || (a.kana || a.name).localeCompare(b.kana || b.name, 'ja') ||
+      String(a.tx.createdAt || '').localeCompare(String(b.tx.createdAt || '')));
+  }
+
   const api = {
     DAY, parseISO, toISO, fmtDate, dateFromInput, parseBirth, ageAt, normSex, num,
     CATS, PRODUCTS, product, catOf, productName, defaults, rbcCumulative, FERRITIN_STEP, SOON_UNITS, ferritinStatus, ferritinChecks,
     labBefore, latestLab, summary,
     niceTicks, timeTicks, rangeStart, rangeFrom, isExcludedPatient, parseMasterRows, findInMaster, matches, searchNorm,
+    splitLots, txAddress, ledgerMissing, ledgerRows,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.BloodLogic = api;

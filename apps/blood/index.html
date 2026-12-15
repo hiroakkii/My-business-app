@@ -14,6 +14,7 @@
   <h1>血液製剤管理</h1>
   <span class="hint" id="save-status"></span>
   <span class="spacer"></span>
+  <button type="button" id="btn-ledger" title="全患者の投与を、投与日・氏名・住所・製品名・ロット番号の一覧（管理簿）にして表示・印刷します">管理簿（全患者）</button>
   <button type="button" id="btn-print" class="primary" disabled>この患者を印刷</button>
   <span class="paper-note" style="font-size:12px;color:#7a5200;white-space:nowrap" title="この印刷物は A4 横です。印刷画面の「用紙サイズ」を A4 にしてください（「倍率」は既定のまま）。">用紙 A4 横（印刷画面の「用紙サイズ」を A4 に）</span>
 </header>
@@ -54,6 +55,8 @@
           <label class="f" title="赤血球製剤の累積単位数を数え始める日。空欄なら、記録したすべての投与を数えます">累積の数え始め<input data-p="cumSince" data-kind="date" placeholder="空欄＝すべて"></label>
           <label class="f wide">メモ<input data-p="note"></label>
           <button type="button" class="danger no-print" id="btn-delete-patient">この患者を削除</button>
+          <label class="f addr-f"><span>住所 <small class="no-print">（管理簿に載せます）</small></span><input data-p="address" data-kind="addr" placeholder="患者マスタの「住所」から入ります"></label>
+          <p class="hint addr-hint no-print" id="addr-hint"></p>
         </div>
       </section>
 
@@ -91,6 +94,7 @@
             <label class="f">本数<span class="unit-in"><input name="bags" inputmode="numeric" value="1"><span>本</span></span></label>
             <label class="f">単位数<span class="unit-in"><input name="units" inputmode="decimal"><span>単位</span></span></label>
             <label class="f">投与量<span class="unit-in"><input name="ml" inputmode="decimal"><span>mL</span></span></label>
+            <label class="f wide lot-f" title="製剤のラベルにあるロット番号（製造番号）・記号。本数が複数でロットが違うときは「、」で区切って全部入れてください"><span>ロット番号・記号 <small>（管理簿に必要）</small></span><input name="lot" placeholder="例: 1234567890（複数は「、」で区切る）"></label>
             <label class="f wide">メモ<input name="memo"></label>
             <div class="form-btns">
               <button type="submit" class="primary" id="tx-submit">投与を追加</button>
@@ -124,11 +128,11 @@
 
       <!-- 投与の記録 -->
       <section class="panel">
-        <div class="list-bar"><h2>投与の記録</h2><span class="hint" id="tx-total"></span></div>
+        <div class="list-bar"><h2>投与の記録</h2><span class="hint" id="tx-total"></span><span class="miss-note" id="tx-missing"></span></div>
         <div class="table-wrap">
           <table class="list" id="tx-table">
             <thead><tr>
-              <th>投与日</th><th>血液製剤</th><th class="num">本数</th><th class="num">単位数</th><th class="num">投与量<br><small>mL</small></th>
+              <th>投与日</th><th>血液製剤</th><th>ロット番号</th><th class="num">本数</th><th class="num">単位数</th><th class="num">投与量<br><small>mL</small></th>
               <th class="num" title="赤血球製剤の累積単位数（数え始めの日から）">赤血球<br>累積</th>
               <th title="投与日を含めて7日以内の、一番新しい採血">投与前の採血</th><th>メモ</th><th class="no-print"></th>
             </tr></thead>
@@ -154,6 +158,45 @@
         </div>
       </section>
     </div>
+
+    <!-- 管理簿（全患者） -->
+    <div id="ledger-view" hidden>
+      <section class="panel no-print">
+        <div class="list-bar"><h2>血液製剤 管理簿（全患者）</h2><span class="spacer"></span><button type="button" id="ledger-close">患者の画面に戻る</button></div>
+        <p class="hint">厚生労働省の考え方（医療機関は、投与日・投与患者の氏名・住所・製品名・ロット番号（記号）の管理簿を作り、保存する）に合わせた一覧です。
+          各患者の「② 血液製剤の投与」で入れた記録から作ります。住所は投与したときの住所です。
+          データはこのパソコンのブラウザの中だけにあるので、こまめにバックアップするか、印刷して保管してください。</p>
+        <div class="ledger-filters">
+          <label class="f date-f">期間（投与日）<span class="date-in"><input id="ledger-from" class="date-text" inputmode="numeric" placeholder="例: 2026/12/01"><span class="cal-btn" title="カレンダーから選ぶ"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><rect x="1.5" y="2.5" width="13" height="12" rx="2" fill="none" stroke="currentColor"/><path d="M1.5 6h13M5 1v3M11 1v3" stroke="currentColor"/></svg><input type="date" class="cal-native" tabindex="-1" aria-label="カレンダーから選ぶ"></span></span></label>
+          <span class="tilde">〜</span>
+          <label class="f date-f">&nbsp;<span class="date-in"><input id="ledger-to" class="date-text" inputmode="numeric" placeholder="例: 2026/12/01"><span class="cal-btn" title="カレンダーから選ぶ"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><rect x="1.5" y="2.5" width="13" height="12" rx="2" fill="none" stroke="currentColor"/><path d="M1.5 6h13M5 1v3M11 1v3" stroke="currentColor"/></svg><input type="date" class="cal-native" tabindex="-1" aria-label="カレンダーから選ぶ"></span></span></label>
+          <span class="quick">
+            <button type="button" class="small" data-lq="month">今月</button><button type="button" class="small" data-lq="last">先月</button>
+            <button type="button" class="small" data-lq="year">今年</button><button type="button" class="small" data-lq="lastyear">昨年</button>
+            <button type="button" class="small" data-lq="all">すべて</button>
+          </span>
+          <label class="f">患者<select id="ledger-patient"></select></label>
+          <label class="chk"><input type="checkbox" id="ledger-missing"> 入っていない項目がある行だけ</label>
+          <label class="f fac-f">医療機関名（印刷に出します）<input id="ledger-facility" placeholder="例: ○○病院"></label>
+        </div>
+        <p class="miss-note" id="ledger-warn"></p>
+      </section>
+      <section class="panel ledger-sheet">
+        <div class="ledger-head">
+          <h1>血液製剤 管理簿</h1>
+          <div class="meta"><span id="ledger-fac"></span><span id="ledger-range"></span><span id="ledger-count"></span><span id="ledger-date"></span></div>
+        </div>
+        <div class="table-wrap">
+          <table class="list" id="ledger-table">
+            <thead><tr>
+              <th class="num">No.</th><th>投与日</th><th>患者ID</th><th>患者氏名</th><th>住所</th><th>製品名</th><th>ロット番号・記号</th>
+              <th class="num">本数</th><th class="num">単位数</th><th class="num">投与量<br><small>mL</small></th><th>備考</th><th class="no-print"></th>
+            </tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </section>
+    </div>
   </main>
 </div>
 <div id="tip" class="tip" hidden></div>
@@ -168,6 +211,7 @@
     <label class="f">ふりがな<input name="kana"></label>
     <label class="f">生年月日<input name="birth" placeholder="例: 1940/01/02・S15.1.2"></label>
     <label class="f">性別<select name="sex"><option value="">（未入力）</option><option value="M">男性</option><option value="F">女性</option></select></label>
+    <label class="f">住所（管理簿に載せます）<input name="address"></label>
     <div class="dialog-btns">
       <button type="button" id="add-cancel">キャンセル</button>
       <button type="submit" class="primary">登録</button>

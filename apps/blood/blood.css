@@ -54,3 +54,44 @@
   #patient-view > .charts { order: 9; break-before: page; break-inside: avoid; }
   #chart-timeline svg { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }
+
+/* ---------- 管理簿（投与日・氏名・住所・製品名・ロット番号） ---------- */
+.patient-head .addr-f { grid-column: 1 / span 4; }
+.patient-head .addr-hint { grid-column: span 4; margin: 0; align-self: center; }
+.miss { color: var(--danger); font-weight: bold; }
+.miss-note { color: var(--danger); font-size: 13px; margin-left: 8px; }
+p.miss-note { margin: 6px 0 0; }
+#tx-table td.lot { font-size: 12px; white-space: nowrap; }
+.rec-form label.f.lot-f { width: 100%; }
+#btn-ledger.on { background: var(--accent); color: #fff; border-color: var(--accent); }
+.ledger-filters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 12px; margin-top: 8px; }
+.ledger-filters label.f.date-f { width: 12.5em; }
+.ledger-filters .tilde { padding-bottom: 6px; }
+.ledger-filters .quick { display: flex; gap: 4px; padding-bottom: 2px; }
+.ledger-filters label.chk input { width: auto; margin: 0; }
+.ledger-filters label.chk { display: flex; align-items: center; gap: 4px; font-size: 13px; padding-bottom: 6px; }
+.ledger-filters .fac-f { width: 16em; }
+.ledger-head { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 4px 16px; border-bottom: 2px solid var(--ink); padding-bottom: 4px; margin-bottom: 8px; }
+.ledger-head h1 { font-size: 18px; margin: 0; }
+.ledger-head .meta { display: flex; gap: 16px; flex-wrap: wrap; font-size: 13px; }
+#ledger-table td { vertical-align: top; }
+#ledger-table td.addr { min-width: 14em; }
+#ledger-table td.lot { white-space: nowrap; font-family: ui-monospace, Consolas, monospace; font-size: 12.5px; }
+#ledger-table td.nm, #ledger-table td.date-cell { white-space: nowrap; }
+#ledger-table tr.lack td { background: #fff4f2; }
+
+@media print {
+  .patient-head .addr-f { grid-column: 1 / span 4; }
+  body.ledger-mode .ledger-sheet { padding: 0; }
+  body.ledger-mode .ledger-head h1 { font-size: 15pt; }
+  body.ledger-mode .ledger-head .meta { font-size: 10pt; }
+  #ledger-table { font-size: 9pt; }
+  #ledger-table th, #ledger-table td { padding: 3px 4px; border: 1px solid #666; }
+  #ledger-table thead { display: table-header-group; }   /* ページごとに見出しを繰り返す */
+  #ledger-table tr { break-inside: avoid; }
+  #ledger-table tr.lack td { background: none; }
+  #ledger-table td.lot { font-size: 9pt; }
+  .miss { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  /* ページ番号（余白に自分の内容があると、ブラウザの自動の見出し（日時・ファイルの場所）は印刷されません） */
+  @page { @bottom-center { content: counter(page) " / " counter(pages); font-size: 9pt; } }
+}

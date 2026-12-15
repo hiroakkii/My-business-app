@@ -288,8 +288,8 @@
       (st.soon && !st.warn && st.total ? sp('blood.soon', '<span class="caution">あと ' + esc(st.toNext) + ' 単位で ' + esc(st.next) + ' 単位</span>') : '') + '</p>' +
       (fer ? '<p class="sub"' + pk('blood.fer') + '>' + fer + '</p>' : '') +
       '<p class="sub fit"' + pk('blood.lab') + '>最新の採血　Hb ' + one('hb', 1) + ' g/dL　Plt ' + one('plt', 1) + ' ×10⁴/μL　フェリチン ' + one('ferritin', 0) + ' ng/mL</p>' +
-      (txs.length ? '<table class="list"><thead><tr>' + th('blood.date', '投与日') + th('blood.product', '血液製剤') + th('blood.units', '単位数') + th('blood.ml', '投与量') + '</tr></thead><tbody>' +
-        txs.slice(0, 5).map((t) => '<tr><td>' + esc(P.fmtDate(t.date)) + '</td><td>' + esc(B.productName(t)) + '</td><td>' + (t.units != null ? esc(t.units) + ' 単位' : '－') + '</td><td>' + (t.ml != null ? esc(t.ml) + ' mL' : '－') + '</td></tr>').join('') +
+      (txs.length ? '<table class="list"><thead><tr>' + th('blood.date', '投与日') + th('blood.product', '血液製剤') + th('blood.lot', 'ロット番号') + th('blood.units', '単位数') + th('blood.ml', '投与量') + '</tr></thead><tbody>' +
+        txs.slice(0, 5).map((t) => '<tr><td>' + esc(P.fmtDate(t.date)) + '</td><td>' + esc(B.productName(t)) + '</td><td>' + esc(B.splitLots(t.lot).join('、')) + '</td><td>' + (t.units != null ? esc(t.units) + ' 単位' : '－') + '</td><td>' + (t.ml != null ? esc(t.ml) + ' mL' : '－') + '</td></tr>').join('') +
         '</tbody></table>' + (txs.length > 5 ? '<p class="hint"' + pk('blood.more') + '>ほか ' + (txs.length - 5) + '件（最近の5件を表示）</p>' : '') : none('投与の記録なし'));
     return section('blood', '血液製剤', body, { byName: byName(g.blood) });
   }

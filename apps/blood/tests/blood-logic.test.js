@@ -97,3 +97,28 @@ test('患者マスタ（腎機能管理と同じ形式。WA・[亘] は除外）
   assert.strictEqual(r.excluded, 2);
   assert.strictEqual(r.list[0].birth, '1940-01-02');
 });
+
+test('患者マスタの住所（住民票住所とは別）', () => {
+  const r = L.parseMasterRows([['ID', '名前', '住所', '住民票住所'], ['T001', '試験 太郎', '架空県架空市1-2-3', '架空県別市9']]);
+  assert.strictEqual(r.list[0].address, '架空県架空市1-2-3');
+});
+
+test('管理簿: ロット番号の区切り・住所の扱い・足りない項目・並び順', () => {
+  assert.deepStrictEqual(L.splitLots('AB123、CD456,EF789\nGH000'), ['AB123', 'CD456', 'EF789', 'GH000']);
+  assert.deepStrictEqual(L.splitLots(''), []);
+  const p1 = { id: 'a', name: '試験 太郎', kana: 'しけん たろう', pid: 'T001', address: '架空県架空市1',
+    txs: [tx('2026-02-01', 'Ir-RBC-LR-2', 2, { lot: 'X1' }), tx('2026-01-10', 'Ir-PC-LR-10', 10, { lot: '', addr: '架空県旧住所2' })] };
+  const p2 = { id: 'b', name: '試験 花子', kana: 'しけん はなこ', pid: 'T002', address: '',
+    txs: [tx('2026-01-10', 'FFP-LR240', 2, { lot: 'Y1 Y2' })] };
+  assert.strictEqual(L.txAddress(p1.txs[1], p1), '架空県旧住所2');   // 投与したときの住所を優先
+  assert.strictEqual(L.txAddress(p1.txs[0], p1), '架空県架空市1');
+  const rows = L.ledgerRows([p1, p2]);
+  assert.deepStrictEqual(rows.map((r) => r.date + r.pid), ['2026-01-10T001', '2026-01-10T002', '2026-02-01T001']);
+  assert.deepStrictEqual(rows[0].missing, ['ロット番号']);
+  assert.deepStrictEqual(rows[1].missing, ['住所']);
+  assert.deepStrictEqual(rows[1].lots, ['Y1', 'Y2']);
+  assert.deepStrictEqual(rows[2].missing, []);
+  assert.strictEqual(L.ledgerRows([p1, p2], { from: '2026-01-11' }).length, 1);
+  assert.strictEqual(L.ledgerRows([p1, p2], { to: '2026-01-10', patientId: 'a' }).length, 1);
+  assert.strictEqual(L.ledgerRows([p1, p2], { onlyMissing: true }).length, 2);
+});

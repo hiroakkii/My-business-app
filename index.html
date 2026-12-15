@@ -1021,8 +1021,8 @@ nav .reset[hidden]{display:none}
   //  死亡: 処方管理＝終了、在庫＝お守り薬を削除、ワクチン＝未接種の予定をキャンセル、腹膜透析・腎機能＝削除（最初はチェックを外す）
   //  退院: 再入院でデータが戻ることがあるので消さない。処方管理＝休止（再びマスタに載ったら在籍に戻す）、ほかはそのまま（ワクチンのキャンセルは選べる）
   // 退院として処理した患者は businessApp.discharge に記録し、次から「退院として記録済み」にまとめる。
-  var DIS_APPS = ['shoho', 'stock', 'vaccine', 'pd', 'renal', 'blood'];
-  var DIS_OFF = ['pd', 'renal', 'blood'];
+  var DIS_APPS = ['shoho', 'stock', 'vaccine', 'pd', 'renal'];  // 血液製剤管理は管理簿の記録として残すので対象外
+  var DIS_OFF = ['pd', 'renal'];
   var DIS_KEY = 'businessApp.discharge';
   var disDlg = document.getElementById('dis'), disList = document.getElementById('dis-list'), disStatus = document.getElementById('dis-status');
   var disData = {};   // appId → { action, leave, items }
@@ -1118,7 +1118,7 @@ nav .reset[hidden]{display:none}
     var nNew = disGroups.filter(function(g){ return !g.left; }).length;
     disSet(failed.length ? 'ng' : '', (disGroups.length ? '新しく見つかった患者 ' + nNew + '名' + (disGroups.length > nNew ? '・退院として記録済み ' + (disGroups.length - nNew) + '名' : '') + '。患者ごとに「退院」か「死亡」を選んでください。' : '') +
       (failed.length ? '\n✕ 次のアプリと連携できませんでした: ' + failed.join('、') : '') +
-      '\n※ 患者マスタを取り込んでいないアプリは確認できません。持参薬管理・指示書・訪問リスト印刷は記録として残すため対象外です。');
+      '\n※ 患者マスタを取り込んでいないアプリは確認できません。持参薬管理・指示書・訪問リスト印刷・血液製剤管理（管理簿）は記録として残すため対象外です。');
     disCount();
   }
   document.getElementById('bulk-dis').addEventListener('click', function(){

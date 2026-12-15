@@ -47,10 +47,11 @@
       patients: Array.isArray(d.patients) ? d.patients.map(normPatient) : [],
       selectedId: d.selectedId || '',
       range: d.range || 'all',
+      facility: typeof d.facility === 'string' ? d.facility : '',   // 管理簿の印刷に出す医療機関名
     };
   }
   function normPatient(p) {
-    return Object.assign({ id: uid(), name: '', pid: '', kana: '', birth: '', sex: '', note: '', cumSince: '', txs: [], labs: [], acks: [] }, p, {
+    return Object.assign({ id: uid(), name: '', pid: '', kana: '', birth: '', sex: '', address: '', note: '', cumSince: '', txs: [], labs: [], acks: [] }, p, {
       txs: Array.isArray(p.txs) ? p.txs : [],
       labs: Array.isArray(p.labs) ? p.labs : [],
       acks: Array.isArray(p.acks) ? p.acks : [],
@@ -84,7 +85,7 @@
     const m = L.findInMaster(p, master.list);
     if (!m) return false;
     let changed = false;
-    [['pid', 'id'], ['kana', 'kana'], ['birth', 'birth'], ['sex', 'sex']].forEach(([k, mk]) => {
+    [['pid', 'id'], ['kana', 'kana'], ['birth', 'birth'], ['sex', 'sex'], ['address', 'address']].forEach(([k, mk]) => {
       if (!p[k] && m[mk]) { p[k] = m[mk]; changed = true; }
     });
     return changed;
@@ -146,6 +147,7 @@
     $('#search-hint').hidden = !master.list.length || !!q;
   }
   function select(id) {
+    ledgerOpen = false;
     db.selectedId = id;
     save();
     resetLabForm();
@@ -158,7 +160,7 @@
     if (li.dataset.m != null) {
       const m = master.list[+li.dataset.m];
       if (!m) return;
-      const p = normPatient({ id: uid(), name: m.name, pid: m.id, kana: m.kana, birth: m.birth, sex: m.sex, createdAt: new Date().toISOString() });
+      const p = normPatient({ id: uid(), name: m.name, pid: m.id, kana: m.kana, birth: m.birth, sex: m.sex, address: m.address || '', createdAt: new Date().toISOString() });
       db.patients.push(p);
       $('#patient-search').value = '';
       select(p.id);
@@ -187,7 +189,7 @@
     const pid = f.pid.value.trim();
     if (pid && db.patients.some((p) => p.pid === pid) && !confirm('患者ID「' + pid + '」の患者はすでに登録されています。追加しますか？')) return;
     if (!pid && !confirm('患者IDが入っていません。\nIDが無いと、患者情報閲覧などでは氏名だけで照合するため、同姓同名の別の患者と取り違えるおそれがあります。\n\nこのまま登録しますか？')) return;
-    const p = normPatient({ id: uid(), name, pid, kana: f.kana.value.trim(), birth: birth || '', sex: f.sex.value, createdAt: new Date().toISOString() });
+    const p = normPatient({ id: uid(), name, pid, kana: f.kana.value.trim(), birth: birth || '', sex: f.sex.value, address: f.address.value.trim(), createdAt: new Date().toISOString() });
     db.patients.push(p);
     $('#add-dialog').close();
     select(p.id);
@@ -214,25 +216,47 @@
       if (k === 'cumSince') renderData(p);
     });
   });
-  // まとめ画面の「退院・死亡などのまとめて処理」用（確認はまとめ画面で行う）
-  window.PortalDischarge = {
-    action: '患者を削除（投与・採血の記録も削除）',
-    list() {
-      if (!master.list.length) return [];
-      return db.patients.filter((p) => !L.findInMaster(p, master.list))
-        .map((p) => ({ key: p.id, pid: p.pid, name: p.name, detail: '投与 ' + p.txs.length + '件・採血 ' + p.labs.length + '件' }));
-    },
-    apply(keys, kind) {
-      if (kind === 'leave') return '退院の患者は、そのまま残しました';
-      const before = db.patients.length;
-      db.patients = db.patients.filter((p) => !keys.includes(p.id));
-      if (keys.includes(db.selectedId)) db.selectedId = '';
-      save(); render();
-      return (before - db.patients.length) + '名を削除しました';
-    },
-  };
+  // 住所を変えたら、これまでの投与の記録（投与したときの住所）も直すかを聞く（転居なら そのまま残す）
+  let addrBefore = '';
+  $('[data-p="address"]').addEventListener('focus', () => { const p = cur(); addrBefore = p ? p.address || '' : ''; });
+  $('[data-p="address"]').addEventListener('change', () => {
+    const p = cur(); if (!p) return;
+    const now = (p.address || '').trim(), was = (addrBefore || '').trim();
+    // 前の住所で記録した投与（住所を持たない古い記録も、前の住所として扱う）
+    const olds = was && was !== now ? p.txs.filter((t) => (t.addr || was) === was) : [];
+    if (olds.length) {
+      const fix = now && confirm('これまでの投与 ' + olds.length + ' 件の記録の住所（' + was + '）も、新しい住所に直しますか？\n\n' +
+        '・入力の間違いを直した →「OK」\n・転居した →「キャンセル」（投与したときの住所のまま管理簿に残します）');
+      olds.forEach((t) => { t.addr = fix ? now : was; });
+      save();
+    }
+    addrBefore = now;
+    renderData(p);
+  });
+  function renderAddrHint(p) {
+    const m = master.list.length ? L.findInMaster(p, master.list) : null;
+    const box = $('#addr-hint');
+    if (m && m.address && m.address !== (p.address || '').trim()) {
+      box.innerHTML = '患者マスタの住所：' + esc(m.address) + ' <button type="button" class="small" id="addr-use">この住所にする</button>';
+      $('#addr-use').addEventListener('click', () => {
+        const inp = $('[data-p="address"]');
+        addrBefore = p.address || '';
+        inp.value = m.address;
+        p.address = m.address;
+        save();
+        inp.dispatchEvent(new Event('change'));
+        render();
+      });
+    } else if (!(p.address || '').trim()) {
+      box.innerHTML = '<span class="miss">住所が入っていません（管理簿に必要です）</span>';
+    } else box.innerHTML = '';
+  }
+  // マスタにいなくなった患者（退院・死亡）のまとめて処理の対象にはしない（管理簿の記録として残すため）
   $('#btn-delete-patient').addEventListener('click', () => {
     const p = cur(); if (!p) return;
+    if (p.txs.length && !confirm(p.name + ' さんには血液製剤の投与の記録が ' + p.txs.length + ' 件あります。\n' +
+      '投与の記録は管理簿として保存が必要です（特定生物由来製品の記録は20年間の保存とされています）。\n' +
+      '削除すると管理簿からも消えます。必要なら先に管理簿を印刷するか、バックアップしてください。\n\nそれでも削除しますか？')) return;
     if (!confirm(p.name + ' さんのデータ（投与 ' + p.txs.length + '件・採血 ' + p.labs.length + '件）をすべて削除します。（削除したあと15秒間は「元に戻す」で戻せます）よろしいですか？')) return;
     db.patients = db.patients.filter((x) => x !== p);
     db.selectedId = '';
@@ -344,6 +368,7 @@
   function resetTxForm() {
     const keep = txForm.product.value;
     txForm.reset();
+    txForm.lot.value = '';
     txForm.id.value = '';
     txForm.product.value = keep;   // 同じ製剤を続けて入れることが多いので残す
     txForm.bags.value = 1;
@@ -396,11 +421,17 @@
     if (txForm.ml.value.trim() && !(ml >= 0)) { msg($('#tx-msg'), '投与量を数字で入力してください。', true); return; }
     if (pr.cat === 'rbc' && units == null) { msg($('#tx-msg'), '赤血球製剤は単位数を入力してください（累積の計算に使います）。', true); txForm.units.focus(); return; }
     if (units != null && units > 40 && !confirm(units + ' 単位で登録しますか？')) return;
-    const rec = { date, product: pr.code, cat: pr.cat, name: pr.units == null ? name : '', bags, units, ml, memo: txForm.memo.value.trim() };
-    const before = L.ferritinStatus(p);
+    const lot = L.splitLots(txForm.lot.value).join('、');
     const id = txForm.id.value;
+    const old = id ? p.txs.find((x) => x.id === id) : null;
+    const addr = (old && old.addr) || (p.address || '').trim();
+    const lack = [!lot ? 'ロット番号' : '', !addr ? '住所（患者欄）' : ''].filter(Boolean);
+    if (lack.length && !confirm(lack.join('・') + 'が入っていません。\n血液製剤の管理簿には、投与日・氏名・住所・製品名・ロット番号が必要です。\n\n' +
+      'このまま保存して、あとで入れますか？（一覧と管理簿に「未記入」と表示します）')) { (!lot ? txForm.lot : $('[data-p="address"]')).focus(); return; }
+    const rec = { date, product: pr.code, cat: pr.cat, name: pr.units == null ? name : '', bags, units, ml, lot, addr, memo: txForm.memo.value.trim() };
+    const before = L.ferritinStatus(p);
     if (id) {
-      const t = p.txs.find((x) => x.id === id);
+      const t = old;
       if (t) Object.assign(t, rec, { updatedAt: new Date().toISOString() });
       msg($('#tx-msg'), L.fmtDate(date) + ' の投与を更新しました。');
     } else {
@@ -452,14 +483,18 @@
       return '<tr class="' + (txForm.id.value === t.id ? 'hl' : '') + '">' +
         '<td class="date-cell">' + esc(L.fmtDate(t.date)) + '</td>' +
         '<td><span class="cat-dot" style="background:' + COLORS[c] + '"></span>' + esc(L.productName(t)) + '</td>' +
+        '<td class="lot">' + (L.splitLots(t.lot).length ? L.splitLots(t.lot).map(esc).join('<br>') : '<span class="miss">未記入</span>') + '</td>' +
         '<td class="num">' + fmtN(t.bags) + '</td><td class="num"><b>' + (t.units != null ? fmtN(t.units) : '－') + '</b></td>' +
         '<td class="num">' + (t.ml != null ? fmtN(t.ml) : '－') + '</td>' +
         '<td class="num">' + (cv != null ? '<b' + (over ? ' class="over" title="ここで ' + Math.floor((cv - 0.0001) / st.step) * st.step + ' 単位を超えました"' : '') + '>' + fmt(cv, 0) + '</b>' : '<span class="muted">' + (c === 'rbc' ? '数え始め前' : '') + '</span>') + '</td>' +
         '<td class="pre">' + (l ? esc(L.fmtDate(l.date)) + (l.date === t.date ? '（同日）' : '') + '<br>' + labText(l) : '<span class="muted">なし</span>') + '</td>' +
         '<td>' + esc(t.memo || '') + '</td>' +
         '<td class="no-print"><div class="ops"><button type="button" class="small" data-tx-edit="' + esc(t.id) + '">編集</button><button type="button" class="small danger" data-tx-del="' + esc(t.id) + '">削除</button></div></td></tr>';
-    }).join('') || '<tr><td colspan="9" class="empty">まだ投与の記録がありません</td></tr>';
+    }).join('') || '<tr><td colspan="10" class="empty">まだ投与の記録がありません</td></tr>';
     $('#tx-total').textContent = p.txs.length ? p.txs.length + '件' : '';
+    const miss = L.ledgerRows([p], { onlyMissing: true });
+    const what = Array.from(new Set([].concat.apply([], miss.map((r) => r.missing))));
+    $('#tx-missing').textContent = miss.length ? '管理簿に必要な項目（' + what.join('・') + '）が入っていない投与が ' + miss.length + ' 件あります' : '';
   }
   $('#tx-table').addEventListener('click', (e) => {
     const p = cur(); if (!p) return;
@@ -476,6 +511,7 @@
       txForm.ml.value = t.ml != null ? t.ml : '';
       txForm.units.dataset.auto = txForm.ml.dataset.auto = '0';
       txForm.memo.value = t.memo || '';
+      txForm.lot.value = t.lot || '';
       autoAmount();
       txForm.classList.add('editing');
       $('#tx-submit').textContent = 'この内容で更新';
@@ -607,20 +643,101 @@
   $('#btn-print').addEventListener('click', () => window.print());
   window.addEventListener('beforeprint', () => {
     $('#print-date').textContent = '印刷日 ' + L.fmtDate(todayISO());
+    if (ledgerOpen) { renderLedger(); return; }
     const p = cur(); if (!p) return;
     printing = true;
     $('#chart-timeline').style.width = '1040px';   // 用紙の幅（A4横・余白10mm）で描き直す
     renderChart(p);
   });
   window.addEventListener('afterprint', () => {
+    if (!printing) return;
     printing = false;
     $('#chart-timeline').style.width = '';
     const p = cur(); if (p) renderChart(p);
   });
 
+  // ---------- 管理簿（全患者） ----------
+  let ledgerOpen = false;
+  const lg = { from: '', to: '', patientId: '', onlyMissing: false };
+  function ledgerFilter() {
+    return { from: lg.from, to: lg.to, patientId: lg.patientId, onlyMissing: lg.onlyMissing };
+  }
+  function renderLedger() {
+    const sel = $('#ledger-patient');
+    const pts = db.patients.filter((p) => p.txs.length).sort((a, b) => (a.kana || a.name).localeCompare(b.kana || b.name, 'ja'));
+    if (lg.patientId && !pts.some((p) => p.id === lg.patientId)) lg.patientId = '';
+    sel.innerHTML = '<option value="">すべての患者（' + pts.length + '名）</option>' +
+      pts.map((p) => '<option value="' + esc(p.id) + '">' + esc(p.name + (p.pid ? '（' + p.pid + '）' : '')) + '</option>').join('');
+    sel.value = lg.patientId;
+    $('#ledger-missing').checked = lg.onlyMissing;
+    const fac = $('#ledger-facility');
+    if (document.activeElement !== fac) fac.value = db.facility || '';
+    const rows = L.ledgerRows(db.patients, ledgerFilter());
+    const all = L.ledgerRows(db.patients, Object.assign(ledgerFilter(), { onlyMissing: false }));
+    const missN = all.filter((r) => r.missing.length).length;
+    $('#ledger-warn').textContent = missN ? '入っていない項目がある行が ' + missN + ' 件あります（表の赤い「未記入」）。行の「開く」で患者の画面に移り、その投与を直せます。' : '';
+    const p1 = lg.patientId ? db.patients.find((p) => p.id === lg.patientId) : null;
+    $('#ledger-fac').textContent = db.facility ? '医療機関名：' + db.facility : '';
+    $('#ledger-range').textContent = '期間：' + (lg.from || lg.to ? (lg.from ? L.fmtDate(lg.from) : '') + ' 〜 ' + (lg.to ? L.fmtDate(lg.to) : '') : 'すべて') +
+      (p1 ? '　患者：' + p1.name : '') + (lg.onlyMissing ? '　（未記入のある行だけ）' : '');
+    $('#ledger-count').textContent = rows.length + '件';
+    $('#ledger-date').textContent = '印刷日 ' + L.fmtDate(todayISO());
+    const miss = (s) => '<span class="miss">' + s + '</span>';
+    $('#ledger-table tbody').innerHTML = rows.map((r, i) =>
+      '<tr class="' + (r.missing.length ? 'lack' : '') + '">' +
+      '<td class="num">' + (i + 1) + '</td>' +
+      '<td class="date-cell">' + esc(L.fmtDate(r.date)) + '</td>' +
+      '<td>' + esc(r.pid) + '</td>' +
+      '<td class="nm">' + (r.name ? esc(r.name) : miss('未記入')) + '</td>' +
+      '<td class="addr">' + (r.address ? esc(r.address) : miss('未記入')) + '</td>' +
+      '<td>' + (r.product ? esc(r.product) : miss('未記入')) + '</td>' +
+      '<td class="lot">' + (r.lots.length ? r.lots.map(esc).join('<br>') : miss('未記入')) + '</td>' +
+      '<td class="num">' + fmtN(r.bags) + '</td>' +
+      '<td class="num">' + (r.units != null ? fmtN(r.units) : '') + '</td>' +
+      '<td class="num">' + (r.ml != null ? fmtN(r.ml) : '') + '</td>' +
+      '<td class="memo">' + esc(r.memo) + '</td>' +
+      '<td class="no-print"><button type="button" class="small" data-lg-open="' + esc(r.patient.id) + '" data-lg-tx="' + esc(r.tx.id) + '">開く</button></td></tr>'
+    ).join('') || '<tr><td colspan="12" class="empty">' + (db.patients.some((p) => p.txs.length) ? 'この条件の投与はありません' : 'まだ投与の記録がありません') + '</td></tr>';
+  }
+  $('#btn-ledger').addEventListener('click', () => { ledgerOpen = !ledgerOpen; render(); window.scrollTo(0, 0); });
+  $('#ledger-close').addEventListener('click', () => { ledgerOpen = false; render(); });
+  [['#ledger-from', 'from'], ['#ledger-to', 'to']].forEach(([sel, k]) => {
+    $(sel).addEventListener('change', () => {
+      const v = $(sel).value.trim();
+      const iso = v ? L.dateFromInput(v) : '';
+      if (v && !iso) { $(sel).classList.add('bad'); return; }
+      lg[k] = iso || '';
+      setDate($(sel), lg[k]);
+      renderLedger();
+    });
+  });
+  $$('[data-lq]').forEach((b) => b.addEventListener('click', () => {
+    const d = new Date(), y = d.getFullYear(), m = d.getMonth();
+    const iso = (yy, mm, dd) => L.toISO(new Date(yy, mm, dd).getTime());
+    const q = b.dataset.lq;
+    if (q === 'month') { lg.from = iso(y, m, 1); lg.to = iso(y, m + 1, 0); }
+    else if (q === 'last') { lg.from = iso(y, m - 1, 1); lg.to = iso(y, m, 0); }
+    else if (q === 'year') { lg.from = iso(y, 0, 1); lg.to = iso(y, 11, 31); }
+    else if (q === 'lastyear') { lg.from = iso(y - 1, 0, 1); lg.to = iso(y - 1, 11, 31); }
+    else { lg.from = lg.to = ''; }
+    setDate($('#ledger-from'), lg.from);
+    setDate($('#ledger-to'), lg.to);
+    renderLedger();
+  }));
+  $('#ledger-patient').addEventListener('change', (e) => { lg.patientId = e.target.value; renderLedger(); });
+  $('#ledger-missing').addEventListener('change', (e) => { lg.onlyMissing = e.target.checked; renderLedger(); });
+  $('#ledger-facility').addEventListener('input', (e) => { db.facility = e.target.value; save(); $('#ledger-fac').textContent = db.facility ? '医療機関名：' + db.facility : ''; });
+  $('#ledger-table').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-lg-open]'); if (!b) return;
+    select(b.dataset.lgOpen);
+    const ed = $('#tx-table [data-tx-edit="' + CSS.escape(b.dataset.lgTx) + '"]');
+    if (ed) ed.click();
+  });
+
   // ---------- 全体 ----------
   function renderData(p) {
     const st = L.ferritinStatus(p);
+    renderAddrHint(p);
     renderBanner(p, st);
     renderSummary(p, st);
     renderTxs(p);
@@ -633,6 +750,17 @@
     renderMaster();
     renderPatients();
     const p = cur();
+    $('#ledger-view').hidden = !ledgerOpen;
+    document.body.classList.toggle('ledger-mode', ledgerOpen);
+    $('#btn-ledger').classList.toggle('on', ledgerOpen);
+    $('#btn-print').textContent = ledgerOpen ? '管理簿を印刷' : 'この患者を印刷';
+    if (ledgerOpen) {
+      $('#empty-main').hidden = true;
+      $('#patient-view').hidden = true;
+      $('#btn-print').disabled = false;
+      renderLedger();
+      return;
+    }
     $('#empty-main').hidden = !!p;
     $('#patient-view').hidden = !p;
     $('#btn-print').disabled = !p;
