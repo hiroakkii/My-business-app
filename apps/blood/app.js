@@ -48,6 +48,7 @@
       selectedId: d.selectedId || '',
       range: d.range || 'all',
       facility: typeof d.facility === 'string' ? d.facility : '',   // 管理簿の印刷に出す医療機関名
+      favs: Array.isArray(d.favs) ? d.favs : [],   // よく使う製剤 [{id, product, name, bags, units, ml}]
     };
   }
   function normPatient(p) {
@@ -149,6 +150,8 @@
   function select(id) {
     ledgerOpen = false;
     db.selectedId = id;
+    calAdded = [];
+    calLabDate = '';
     save();
     resetLabForm();
     resetTxForm();
@@ -442,12 +445,253 @@
     save();
     resetTxForm();
     render();
+    ferritinAlert(before, after);
+  });
+  $('#tx-cancel').addEventListener('click', () => { resetTxForm(); msg($('#tx-msg'), ''); });
+
+  // 投与の登録（入力欄・カレンダー共通）。登録後に 40 単位を超えたら知らせる
+  function ferritinAlert(before, after) {
     if (after.warn && (!before.warn || after.level > before.level)) {
       alert('赤血球製剤の累積が ' + after.limit + ' 単位を超えました（累積 ' + fmt(after.total, 0) + ' 単位）。\nフェリチンを確認してください。\n\n' +
         L.fmtDate(after.crossDate) + ' 以降の採血でフェリチンを入れると、この知らせは消えます。');
     }
+  }
+
+  // ---------- よく使う製剤（お気に入り） ----------
+  function favLabel(f) {
+    const pr = L.product(f.product);
+    const name = pr && pr.units != null ? pr.name : (f.name || (pr ? pr.name : ''));
+    return name + ((L.num(f.bags) || 1) > 1 ? ' ×' + f.bags + '本' : '') + (pr && pr.units == null && f.units != null ? ' ' + fmtN(f.units) + '単位' : '');
+  }
+  function renderFavs() {
+    const html = '<span class="fav-label">★ よく使う製剤</span>' + (db.favs.length
+      ? db.favs.map((f) => '<span class="fav-chip"><button type="button" class="small" data-fav="' + esc(f.id) + '" title="押すと製剤・本数・単位数・投与量を入れます">' + esc(favLabel(f)) + '</button>' +
+        '<button type="button" class="small fav-x" data-fav-del="' + esc(f.id) + '" title="お気に入りから外す" aria-label="外す">×</button></span>').join('')
+      : '<span class="hint">まだありません（「② 血液製剤の投与」で製剤を選んで「☆ お気に入りに登録」）</span>');
+    $$('[data-fav-for]').forEach((box) => { box.innerHTML = html; });
+  }
+  function applyFav(form, f) {
+    form.product.value = f.product;
+    form.name.value = f.name || '';
+    form.bags.value = f.bags || 1;
+    form.units.value = f.units == null ? '' : f.units;
+    form.ml.value = f.ml == null ? '' : f.ml;
+    // 製剤の目安どおりの量なら、本数を変えたときに単位数・量も変わるようにする
+    const d = L.defaults(f.product, f.bags || 1);
+    form.units.dataset.auto = d.units != null && d.units === f.units ? '1' : '0';
+    form.ml.dataset.auto = d.ml != null && d.ml === f.ml ? '1' : '0';
+  }
+  document.addEventListener('click', (e) => {
+    const use = e.target.closest('[data-fav]'), del = e.target.closest('[data-fav-del]');
+    if (!use && !del) return;
+    const box = e.target.closest('[data-fav-for]');
+    if (use) {
+      const f = db.favs.find((x) => x.id === use.dataset.fav); if (!f) return;
+      if (box.dataset.favFor === 'cal') { applyFav(calForm, f); calAuto(); }
+      else { applyFav(txForm, f); autoAmount(); txForm.lot.focus(); }
+    } else {
+      const f = db.favs.find((x) => x.id === del.dataset.favDel); if (!f) return;
+      if (!confirm('「' + favLabel(f) + '」をよく使う製剤から外しますか？')) return;
+      db.favs = db.favs.filter((x) => x !== f);
+      save();
+      renderFavs();
+    }
   });
-  $('#tx-cancel').addEventListener('click', () => { resetTxForm(); msg($('#tx-msg'), ''); });
+  $('#tx-fav').addEventListener('click', () => {
+    const pr = L.product(txForm.product.value);
+    if (!pr) { msg($('#tx-msg'), '先に血液製剤を選んでください。', true); txForm.product.focus(); return; }
+    const name = pr.units == null ? txForm.name.value.trim() : '';
+    if (pr.units == null && !name) { msg($('#tx-msg'), '製剤名を入れてから登録してください。', true); txForm.name.focus(); return; }
+    const f = { id: uid(), product: pr.code, name, bags: L.num(txForm.bags.value) || 1, units: L.num(txForm.units.value), ml: L.num(txForm.ml.value) };
+    if (db.favs.some((x) => x.product === f.product && (x.name || '') === f.name && x.bags === f.bags && x.units === f.units && x.ml === f.ml)) {
+      msg($('#tx-msg'), '同じ内容がすでに「よく使う製剤」にあります。'); return;
+    }
+    db.favs.push(f);
+    save();
+    renderFavs();
+    msg($('#tx-msg'), '「' + favLabel(f) + '」をよく使う製剤に登録しました。');
+  });
+
+  // ---------- カレンダーでまとめて入力 ----------
+  let calMode = 'tx', calYM = null, calLabDate = '', calAdded = [];
+  const calForm = $('#cal-tx-form'), calLab = $('#cal-lab-form');
+  calForm.product.innerHTML = txForm.product.innerHTML;
+  calForm.units.dataset.auto = calForm.ml.dataset.auto = '1';
+  function calAuto() {
+    const pr = L.product(calForm.product.value);
+    $('#cal-name-f').hidden = !(pr && pr.units == null);
+    const d = L.defaults(calForm.product.value, calForm.bags.value);
+    if (calForm.units.dataset.auto === '1') calForm.units.value = d.units == null ? '' : d.units;
+    if (calForm.ml.dataset.auto === '1') calForm.ml.value = d.ml == null ? '' : d.ml;
+    calStep();
+  }
+  calForm.product.addEventListener('change', () => { calForm.units.dataset.auto = calForm.ml.dataset.auto = '1'; calAuto(); });
+  calForm.bags.addEventListener('input', calAuto);
+  calForm.name.addEventListener('input', calStep);
+  calForm.units.addEventListener('input', () => { calForm.units.dataset.auto = calForm.units.value.trim() === '' ? '1' : '0'; calStep(); });
+  calForm.ml.addEventListener('input', () => { calForm.ml.dataset.auto = calForm.ml.value.trim() === '' ? '1' : '0'; calStep(); });
+  calForm.addEventListener('submit', (e) => e.preventDefault());
+  function calRec() {
+    const pr = L.product(calForm.product.value);
+    if (!pr) return { err: '先に血液製剤を選んでください（★ よく使う製剤 からも選べます）。' };
+    const name = calForm.name.value.trim();
+    if (pr.units == null && !name) return { err: '製剤名を入れてください。' };
+    const bags = L.num(calForm.bags.value), units = L.num(calForm.units.value), ml = L.num(calForm.ml.value);
+    if (!(bags > 0)) return { err: '本数を数字で入れてください。' };
+    if (pr.cat === 'rbc' && units == null) return { err: '赤血球製剤は単位数を入れてください（累積の計算に使います）。' };
+    return { rec: { product: pr.code, cat: pr.cat, name: pr.units == null ? name : '', bags, units, ml } };
+  }
+  function calStep() {
+    const r = calRec();
+    const el = $('#cal-step');
+    el.classList.toggle('err', !!r.err);
+    el.innerHTML = r.err ? esc(r.err)
+      : 'カレンダーの日付を押すと、その日に「<b>' + esc(L.productName(r.rec)) + '</b>　' + fmtN(r.rec.bags) + '本' +
+        (r.rec.units != null ? '・' + fmtN(r.rec.units) + '単位' : '') + (r.rec.ml != null ? '・' + fmtN(r.rec.ml) + 'mL' : '') + '」を記録します。';
+  }
+  $$('[data-cal-mode]').forEach((b) => b.addEventListener('click', () => { calMode = b.dataset.calMode; const p = cur(); if (p) renderCal(p); }));
+  const ymOf = (iso) => iso.slice(0, 7);
+  function shiftYM(ym, n) { const d = new Date(+ym.slice(0, 4), +ym.slice(5, 7) - 1 + n, 1); return L.toISO(d.getTime()).slice(0, 7); }
+  $('#cal-prev').addEventListener('click', () => { calYM = shiftYM(calYM, -1); renderCal(cur()); });
+  $('#cal-next').addEventListener('click', () => { calYM = shiftYM(calYM, 1); renderCal(cur()); });
+  $('#cal-today').addEventListener('click', () => { calYM = ymOf(todayISO()); renderCal(cur()); });
+  function renderCal(p) {
+    if (!p) return;
+    if (!calYM) calYM = ymOf(todayISO());
+    $$('[data-cal-mode]').forEach((b) => b.classList.toggle('on', b.dataset.calMode === calMode));
+    $('#cal-side-tx').hidden = calMode !== 'tx';
+    $('#cal-side-lab').hidden = calMode !== 'lab';
+    $('#cal-panel').classList.toggle('lab-mode', calMode === 'lab');
+    $('#cal-mode-hint').textContent = calMode === 'tx' ? '製剤を選んで、投与した日付を順に押してください' : '日付を押すと、右に採血の入力欄が出ます';
+    const y = +calYM.slice(0, 4), m = +calYM.slice(5, 7) - 1;
+    $('#cal-title').textContent = y + '年' + (m + 1) + '月';
+    const first = new Date(y, m, 1), start = new Date(y, m, 1 - first.getDay());
+    const last = new Date(y, m + 1, 0);
+    const weeks = Math.ceil((first.getDay() + last.getDate()) / 7);
+    const today = todayISO();
+    const byDay = new Map();
+    p.txs.forEach((t) => { if (!byDay.has(t.date)) byDay.set(t.date, { tx: [], lab: null }); byDay.get(t.date).tx.push(t); });
+    p.labs.forEach((l) => { if (!byDay.has(l.date)) byDay.set(l.date, { tx: [], lab: null }); const d = byDay.get(l.date); d.lab = d.lab === 'F' || l.ferritin != null ? 'F' : 'o'; });
+    let html = ['日', '月', '火', '水', '木', '金', '土'].map((w, i) => '<div class="cal-w' + (i === 0 ? ' sun' : i === 6 ? ' sat' : '') + '">' + w + '</div>').join('');
+    for (let i = 0; i < weeks * 7; i++) {
+      const d = new Date(start.getFullYear(), start.getMonth(), start.getDate() + i);
+      const iso = L.toISO(d.getTime());
+      const info = byDay.get(iso);
+      const cats = new Map();
+      (info ? info.tx : []).forEach((t) => { const c = L.catOf(t); cats.set(c, (cats.get(c) || 0) + (L.num(t.units) || 0)); });
+      const marks = Array.from(cats, ([c, u]) => '<i class="m-tx" style="background:' + COLORS[c] + '">' + (u ? fmt(u, 0) : '') + '</i>').join('') +
+        (info && info.lab ? '<i class="m-lab' + (info.lab === 'F' ? ' f' : '') + '">' + (info.lab === 'F' ? 'F' : '') + '</i>' : '');
+      const cls = ['cal-day', d.getMonth() !== m ? 'out' : '', iso === today ? 'today' : '', d.getDay() === 0 ? 'sun' : d.getDay() === 6 ? 'sat' : '',
+        calMode === 'lab' && iso === calLabDate ? 'sel' : '', calAdded.some((id) => { const t = p.txs.find((x) => x.id === id); return t && t.date === iso; }) ? 'added' : ''].filter(Boolean).join(' ');
+      html += '<button type="button" class="' + cls + '" data-cal-date="' + iso + '" title="' + esc(L.fmtDate(iso)) + '"><span class="dn">' + d.getDate() + '</span><span class="mk">' + marks + '</span></button>';
+    }
+    $('#cal-grid').innerHTML = html;
+    calStep();
+    renderCalAdded(p);
+    renderCalLab(p);
+  }
+  $('#cal-grid').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-cal-date]'); if (!b) return;
+    const p = cur(); if (!p) return;
+    const date = b.dataset.calDate;
+    if (calMode === 'lab') {
+      calLabDate = date;
+      renderCal(p);
+      calLab.hb.focus();
+      return;
+    }
+    const r = calRec();
+    if (r.err) { calStep(); calForm.product.focus(); return; }
+    const same = p.txs.filter((t) => t.date === date && t.product === r.rec.product && (t.name || '') === r.rec.name);
+    if (same.length && !confirm(L.fmtDate(date) + ' には同じ製剤（' + L.productName(r.rec) + '）の投与がすでに ' + same.length + ' 件あります。もう1件追加しますか？')) return;
+    const before = L.ferritinStatus(p);
+    const t = Object.assign({ id: uid(), date, lot: '', addr: (p.address || '').trim(), memo: '', createdAt: new Date().toISOString() }, r.rec);
+    p.txs.push(t);
+    calAdded.push(t.id);
+    save();
+    renderData(p);
+    renderPatients();
+    ferritinAlert(before, L.ferritinStatus(p));
+    const inp = $('#cal-added [data-cal-lot="' + t.id + '"]');
+    if (inp) inp.focus();
+  });
+  function renderCalAdded(p) {
+    calAdded = calAdded.filter((id) => p.txs.some((t) => t.id === id));
+    const list = calAdded.map((id) => p.txs.find((t) => t.id === id)).sort((a, b) => a.date.localeCompare(b.date));
+    $('#cal-added tbody').innerHTML = list.map((t) =>
+      '<tr><td class="date-cell">' + esc(L.fmtDate(t.date)) + '</td><td><span class="cat-dot" style="background:' + COLORS[L.catOf(t)] + '"></span>' + esc(L.productName(t)) + '</td>' +
+      '<td class="num">' + (t.units != null ? fmtN(t.units) + '単位' : '') + '</td>' +
+      '<td><input class="cal-lot" data-cal-lot="' + esc(t.id) + '" value="' + esc(t.lot || '') + '" placeholder="ロット番号（複数は「、」）"></td>' +
+      '<td><button type="button" class="small danger" data-cal-del="' + esc(t.id) + '">削除</button></td></tr>').join('') ||
+      '<tr><td class="empty" colspan="5">まだありません。日付を押すと、ここに並びます。</td></tr>';
+  }
+  $('#cal-added').addEventListener('change', (e) => {
+    const inp = e.target.closest('[data-cal-lot]'); if (!inp) return;
+    const p = cur(); if (!p) return;
+    const t = p.txs.find((x) => x.id === inp.dataset.calLot); if (!t) return;
+    t.lot = L.splitLots(inp.value).join('、');
+    inp.value = t.lot;
+    save();
+    renderTxs(p);   // カレンダーは描き直さない（次の欄へ移れるように）
+  });
+  $('#cal-added').addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter' || !e.target.matches('[data-cal-lot]')) return;
+    e.preventDefault();
+    const all = $$('#cal-added [data-cal-lot]');
+    const next = all[all.indexOf(e.target) + 1];
+    e.target.dispatchEvent(new Event('change', { bubbles: true }));
+    if (next) next.focus(); else e.target.blur();
+  });
+  $('#cal-added').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-cal-del]'); if (!b) return;
+    const p = cur(); if (!p) return;
+    const t = p.txs.find((x) => x.id === b.dataset.calDel); if (!t) return;
+    if (!confirm(L.fmtDate(t.date) + ' の投与（' + L.productName(t) + '）を削除しますか？')) return;
+    p.txs = p.txs.filter((x) => x !== t);
+    save();
+    renderData(p);
+    renderPatients();
+  });
+  function renderCalLab(p) {
+    const has = !!calLabDate;
+    $('#cal-lab-date').textContent = has ? L.fmtDate(calLabDate) : 'カレンダーの日付を押してください';
+    $('#cal-lab-save').disabled = !has;
+    ['hb', 'plt', 'ferritin', 'memo'].forEach((k) => { calLab[k].disabled = !has; });
+    if (calLab.dataset.date === calLabDate) return;   // 同じ日を描き直すときは入力中の値を残す
+    calLab.dataset.date = calLabDate;
+    const l = has ? p.labs.filter((x) => x.date === calLabDate).sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')))[0] : null;
+    calLab.dataset.id = l ? l.id : '';
+    ['hb', 'plt', 'ferritin'].forEach((k) => { calLab[k].value = l && l[k] != null ? l[k] : ''; });
+    calLab.memo.value = l ? l.memo || '' : '';
+    $('#cal-lab-state').textContent = !has ? '' : l ? '（この日の採血があります。直して保存できます）' : '（新しく記録します）';
+    $('#cal-lab-save').textContent = l ? '更新' : '保存';
+    msg($('#cal-lab-msg'), '');
+  }
+  calLab.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const p = cur(); if (!p || !calLabDate) return;
+    const v = {};
+    for (const [k, name] of [['hb', 'Hb'], ['plt', 'Plt'], ['ferritin', 'フェリチン']]) {
+      const t = calLab[k].value.trim();
+      v[k] = L.num(t);
+      if (t && !(v[k] >= 0)) { msg($('#cal-lab-msg'), name + 'を数字で入力してください。', true); calLab[k].focus(); return; }
+    }
+    if (v.hb == null && v.plt == null && v.ferritin == null) { msg($('#cal-lab-msg'), 'Hb・Plt・フェリチンのどれかを入力してください。', true); calLab.hb.focus(); return; }
+    if (v.hb != null && (v.hb < 2 || v.hb > 25) && !confirm('Hb ' + v.hb + ' g/dL で登録しますか？（単位: g/dL）')) return;
+    if (v.plt != null && v.plt > 200 && !confirm('Plt ' + v.plt + ' ×10⁴/μL で登録しますか？\n（「万/μL」で入れます。例: 2.5万 → 2.5）')) return;
+    const rec = { date: calLabDate, hb: v.hb, plt: v.plt, ferritin: v.ferritin, memo: calLab.memo.value.trim() };
+    const before = L.ferritinStatus(p);
+    const old = calLab.dataset.id ? p.labs.find((x) => x.id === calLab.dataset.id) : null;
+    if (old) Object.assign(old, rec, { updatedAt: new Date().toISOString() });
+    else p.labs.push(Object.assign({ id: uid(), createdAt: new Date().toISOString() }, rec));
+    const after = L.ferritinStatus(p);
+    save();
+    const d = calLabDate;
+    calLab.dataset.date = '';   // 保存した値で表示し直す
+    renderData(p);
+    renderPatients();
+    msg($('#cal-lab-msg'), L.fmtDate(d) + ' の採血を' + (old ? '更新' : '保存') + 'しました。' + (before.warn && !after.warn ? 'フェリチンを確認したので、知らせを消しました。' : '') + '続けて次の日付を押せます。');
+  });
 
   // ---------- フェリチンの確認だけを記録 ----------
   function openAck() {
@@ -896,6 +1140,8 @@
     renderTxs(p);
     renderLabs(p);
     preLab();
+    renderFavs();
+    renderCal(p);
     $('#range').value = db.range;
     renderChart(p);
   }

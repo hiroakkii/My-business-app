@@ -90,6 +90,7 @@
           <form id="tx-form" class="rec-form" autocomplete="off">
             <input type="hidden" name="id">
             <label class="f date-f">投与日<span class="date-in"><input name="date" class="date-text" inputmode="numeric" placeholder="例: 2026/12/01" required><span class="cal-btn" title="カレンダーから選ぶ"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><rect x="1.5" y="2.5" width="13" height="12" rx="2" fill="none" stroke="currentColor"/><path d="M1.5 6h13M5 1v3M11 1v3" stroke="currentColor"/></svg><input type="date" class="cal-native" tabindex="-1" aria-label="カレンダーから選ぶ"></span></span></label>
+            <div class="fav-row" data-fav-for="tx"></div>
             <label class="f wide">血液製剤<select name="product" required></select></label>
             <label class="f wide" id="tx-name-f" hidden>製剤名<input name="name" placeholder="例: アルブミン 25%"></label>
             <label class="f">本数<span class="unit-in"><input name="bags" inputmode="numeric" value="1"><span>本</span></span></label>
@@ -100,6 +101,7 @@
             <div class="form-btns">
               <button type="submit" class="primary" id="tx-submit">投与を追加</button>
               <button type="button" id="tx-cancel" hidden>編集をやめる</button>
+              <button type="button" id="tx-fav" title="今の製剤・本数・単位数・投与量を「よく使う製剤」に登録します（ロット番号は登録しません）">☆ お気に入りに登録</button>
             </div>
           </form>
           <p class="hint" id="tx-pre"></p>
@@ -107,6 +109,59 @@
           <p class="rec-msg" id="tx-msg"></p>
         </section>
       </div>
+
+      <!-- カレンダーでまとめて入力 -->
+      <section class="panel no-print" id="cal-panel">
+        <div class="list-bar">
+          <h2>③ カレンダーでまとめて入力</h2>
+          <span class="seg" role="tablist">
+            <button type="button" data-cal-mode="tx" class="on">投与を記録</button><button type="button" data-cal-mode="lab">採血を記録</button>
+          </span>
+          <span class="spacer"></span>
+          <span class="hint" id="cal-mode-hint"></span>
+        </div>
+        <div class="cal-wrap">
+          <div class="cal-box">
+            <div class="cal-nav">
+              <button type="button" class="small" id="cal-prev" title="前の月">‹ 前の月</button>
+              <b id="cal-title"></b>
+              <button type="button" class="small" id="cal-next" title="次の月">次の月 ›</button>
+              <button type="button" class="small" id="cal-today">今月</button>
+            </div>
+            <div class="cal-grid" id="cal-grid"></div>
+            <p class="hint">■ は投与（数字は単位数）、○ は採血（F はフェリチンを測った日）。</p>
+          </div>
+          <!-- 投与: 製剤を選んで日付を押す -->
+          <div class="cal-side" id="cal-side-tx">
+            <div class="fav-row" data-fav-for="cal"></div>
+            <form id="cal-tx-form" class="rec-form" autocomplete="off">
+              <label class="f wide">血液製剤<select name="product"></select></label>
+              <label class="f wide" id="cal-name-f" hidden>製剤名<input name="name" placeholder="例: アルブミン 25%"></label>
+              <label class="f">本数<span class="unit-in"><input name="bags" inputmode="numeric" value="1"><span>本</span></span></label>
+              <label class="f">単位数<span class="unit-in"><input name="units" inputmode="decimal"><span>単位</span></span></label>
+              <label class="f">投与量<span class="unit-in"><input name="ml" inputmode="decimal"><span>mL</span></span></label>
+            </form>
+            <p class="cal-step" id="cal-step"></p>
+            <div class="cal-added">
+              <div class="list-bar"><b>この画面で追加した投与</b><span class="hint">ロット番号はここで入れられます</span></div>
+              <table class="list small" id="cal-added"><tbody></tbody></table>
+            </div>
+          </div>
+          <!-- 採血: 押した日付の横で入力 -->
+          <div class="cal-side" id="cal-side-lab" hidden>
+            <form id="cal-lab-form" class="rec-form cal-lab" autocomplete="off">
+              <div class="cal-lab-date"><span class="hint">採血日</span><b id="cal-lab-date">カレンダーの日付を押してください</b><span class="hint" id="cal-lab-state"></span></div>
+              <label class="f">Hb<span class="unit-in"><input name="hb" inputmode="decimal" placeholder="例: 7.2"><span>g/dL</span></span></label>
+              <label class="f">Plt<span class="unit-in"><input name="plt" inputmode="decimal" placeholder="例: 2.5"><span>×10⁴/μL</span></span></label>
+              <label class="f">フェリチン<span class="unit-in"><input name="ferritin" inputmode="decimal" placeholder="測ったときだけ"><span>ng/mL</span></span></label>
+              <label class="f wide">メモ<input name="memo"></label>
+              <div class="form-btns"><button type="submit" class="primary" id="cal-lab-save" disabled>保存</button></div>
+            </form>
+            <p class="rec-msg" id="cal-lab-msg"></p>
+            <p class="hint">保存したら、続けて次の日付を押せます（Enter でも保存できます）。その日の採血がすでにあれば、その値を表示して直せます。</p>
+          </div>
+        </div>
+      </section>
 
       <!-- グラフ -->
       <section class="panel charts">
