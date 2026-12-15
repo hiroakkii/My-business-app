@@ -734,6 +734,159 @@
     if (ed) ed.click();
   });
 
+  // ---------- 以前の帳簿（特定生物由来製品使用記録簿）の取込 ----------
+  const nameKey = (s) => String(s || '').normalize('NFKC').replace(/\s+/g, '');
+  let imp = null;   // { file, blocks: [{ ...block, target, rows:[{...row, on, dup}] }] }
+  function productOptions(sel) {
+    return Object.keys(L.CATS).map((c) => '<optgroup label="' + esc(L.CATS[c].label) + '">' + L.PRODUCTS.filter((p) => p.cat === c).map((p) =>
+      '<option value="' + esc(p.code) + '"' + (p.code === sel ? ' selected' : '') + '>' + esc(p.name) + '</option>').join('') + '</optgroup>').join('');
+  }
+  function impTargets(b) {
+    const k = nameKey(b.name);
+    const regs = db.patients.filter((p) => k && nameKey(p.name) === k);
+    const ms = master.list.filter((m) => k && nameKey(m.name) === k && !regs.some((p) => p.pid && p.pid === m.id));
+    return regs.map((p) => ({ v: 'reg:' + p.id, label: '登録済みの ' + p.name + (p.pid ? '（' + p.pid + '）' : '（IDなし）') }))
+      .concat(ms.map((m) => ({ v: 'm:' + master.list.indexOf(m), label: '患者マスタの ' + m.name + (m.id ? '（' + m.id + '）' : '') + 'として登録' })))
+      .concat([{ v: 'new', label: '新しい患者として登録（マスタにいない）' }, { v: 'skip', label: 'この患者は取り込まない' }]);
+  }
+  function impTargetPatient(v) {
+    return v && v.startsWith('reg:') ? db.patients.find((p) => p.id === v.slice(4)) : null;
+  }
+  function impDup(target, r) {
+    const p = impTargetPatient(target);
+    return !!(p && r.date && p.txs.some((t) => t.date === r.date && (L.splitLots(t.lot).join('、') === r.lot || (!r.lot && t.product === r.product))));
+  }
+  $('#ledger-file').addEventListener('change', async (e) => {
+    const file = e.target.files[0];
+    e.target.value = '';
+    if (!file) return;
+    try {
+      const wb = XLSX.read(await file.arrayBuffer(), { type: 'array' });
+      const blocks = [];
+      wb.SheetNames.forEach((sn) => {
+        const rows = XLSX.utils.sheet_to_json(wb.Sheets[sn], { header: 1, defval: '', raw: true });
+        L.parseLedgerSheet(rows, sn).forEach((b) => blocks.push(b));
+      });
+      if (!blocks.length) throw new Error('記録の行が見つかりませんでした。\n「使用年月日」「特定生物由来製品名称」「製造番号又は製造記号」の見出しの下に記録がある Excel を選んでください。');
+      blocks.forEach((b) => {
+        b.target = impTargets(b)[0].v;
+        if (!b.name) b.target = 'skip';
+        b.rows.forEach((r) => { r.dup = impDup(b.target, r); r.on = !!r.date && !!r.rawProduct && !r.dup; });
+      });
+      imp = { file: file.name, blocks };
+      renderImp();
+      $('#imp-dialog').showModal();
+    } catch (err) {
+      alert('帳簿を読み込めませんでした。\n' + err.message);
+    }
+  });
+  function renderImp() {
+    const n = imp.blocks.reduce((a, b) => a + b.rows.length, 0);
+    $('#imp-sum').textContent = '「' + imp.file + '」から ' + imp.blocks.length + ' 名・' + n + ' 行を読みました。';
+    $('#imp-body').innerHTML = imp.blocks.map((b, bi) => {
+      const opts = impTargets(b).map((o) => '<option value="' + esc(o.v) + '"' + (o.v === b.target ? ' selected' : '') + '>' + esc(o.label) + '</option>').join('');
+      const off = b.target === 'skip';
+      return '<section class="imp-block' + (off ? ' off' : '') + '" data-b="' + bi + '">' +
+        '<div class="imp-head"><b>' + (b.name ? esc(b.name) : '<span class="miss">氏名なし</span>') + '</b>' +
+        '<span class="hint">シート「' + esc(b.sheet) + '」' + (b.address ? '　住所：' + esc(b.address) : '　<span class="miss">住所なし</span>') + (b.other ? '　その他：' + esc(b.other) : '') + '</span>' +
+        '<select data-imp-target>' + opts + '</select></div>' +
+        (off ? '' : '<table class="list imp-table"><thead><tr><th><input type="checkbox" data-imp-all' + (b.rows.every((r) => r.on) ? ' checked' : '') + ' title="すべて"></th>' +
+          '<th>帳簿の使用年月日</th><th>取り込む日付</th><th>帳簿の製品名称</th><th>製剤</th><th class="num">単位数</th><th>ロット番号</th><th>備考</th><th>注意</th></tr></thead><tbody>' +
+          b.rows.map((r, ri) => {
+            const pr = L.product(r.product);
+            const warn = [].concat(r.errs, r.dateNote ? [r.dateNote] : [], r.dup ? ['同じ記録が登録済み'] : [],
+              r.rawProduct && !r.sure ? ['製剤は推定できませんでした（その他として登録）'] : [],
+              pr && pr.cat === 'rbc' && L.num(r.units) == null ? ['単位数を入れてください'] : [], !r.lot ? ['ロット番号なし'] : []);
+            return '<tr data-r="' + ri + '" class="' + (r.on ? '' : 'skip') + '">' +
+              '<td><input type="checkbox" data-imp-on' + (r.on ? ' checked' : '') + '></td>' +
+              '<td class="raw">' + esc(r.rawDate) + '</td>' +
+              '<td><input class="imp-date' + (r.date ? '' : ' bad') + '" data-imp-date value="' + esc(r.date ? L.fmtDate(r.date) : '') + '" placeholder="例: 2021/05/08"></td>' +
+              '<td class="raw">' + esc(r.rawProduct) + '</td>' +
+              '<td><select data-imp-prod>' + productOptions(r.product) + '</select>' + (pr && pr.units == null ? '<input data-imp-name value="' + esc(r.name) + '" placeholder="製剤名">' : '') + '</td>' +
+              '<td class="num"><input class="imp-units" data-imp-units inputmode="decimal" value="' + esc(r.units == null ? '' : r.units) + '"></td>' +
+              '<td class="lot">' + (r.lot ? esc(r.lot).replace(/、/g, '<br>') : '<span class="miss">なし</span>') + '</td>' +
+              '<td>' + esc(r.memo) + '</td>' +
+              '<td class="imp-warn">' + warn.map(esc).join('<br>') + '</td></tr>';
+          }).join('') + '</tbody></table>') + '</section>';
+    }).join('');
+    const on = imp.blocks.filter((b) => b.target !== 'skip').reduce((a, b) => a + b.rows.filter((r) => r.on).length, 0);
+    $('#imp-ok').textContent = 'チェックした ' + on + ' 行を取り込む';
+    $('#imp-ok').disabled = !on;
+  }
+  $('#imp-body').addEventListener('change', (e) => {
+    const sec = e.target.closest('[data-b]'); if (!sec) return;
+    const b = imp.blocks[+sec.dataset.b];
+    const tr = e.target.closest('tr[data-r]');
+    const r = tr ? b.rows[+tr.dataset.r] : null;
+    if (e.target.matches('[data-imp-target]')) {
+      b.target = e.target.value;
+      b.rows.forEach((x) => { const was = x.dup; x.dup = impDup(b.target, x); if (x.dup !== was) x.on = !!x.date && !x.dup; });
+    } else if (e.target.matches('[data-imp-all]')) {
+      b.rows.forEach((x) => { x.on = e.target.checked && !!x.date; });
+    } else if (r && e.target.matches('[data-imp-on]')) {
+      r.on = e.target.checked && !!r.date;
+    } else if (r && e.target.matches('[data-imp-date]')) {
+      const v = e.target.value.trim();
+      r.date = L.ledgerDate(v, null).date;
+      r.errs = r.errs.filter((x) => !/日付|年月日|年が/.test(x));
+      if (!r.date) r.errs.push('使用年月日を読めません');
+      r.dateNote = '';
+      r.dup = impDup(b.target, r);
+      r.on = !!r.date && !r.dup;
+    } else if (r && e.target.matches('[data-imp-prod]')) {
+      r.product = e.target.value;
+      const pr = L.product(r.product);
+      r.sure = true;
+      if (pr && pr.units != null) { r.units = pr.units * Math.max(1, L.splitLots(r.lot).length); r.ml = pr.ml * Math.max(1, L.splitLots(r.lot).length); r.name = ''; }
+      else { r.ml = null; if (!r.name) r.name = r.rawProduct; }
+    } else if (r && e.target.matches('[data-imp-units]')) {
+      r.units = L.num(e.target.value);
+    } else if (r && e.target.matches('[data-imp-name]')) {
+      r.name = e.target.value.trim();
+    } else return;
+    renderImp();
+  });
+  $('#imp-cancel').addEventListener('click', () => { $('#imp-dialog').close(); imp = null; });
+  $('#imp-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    if (!imp) return;
+    let nTx = 0, nNew = 0, firstId = '';
+    const now = new Date().toISOString();
+    imp.blocks.forEach((b) => {
+      if (b.target === 'skip') return;
+      const rows = b.rows.filter((r) => r.on && r.date);
+      if (!rows.length) return;
+      let p = impTargetPatient(b.target);
+      if (!p) {
+        const m = b.target.startsWith('m:') ? master.list[+b.target.slice(2)] : null;
+        p = normPatient(m ? { id: uid(), name: m.name, pid: m.id, kana: m.kana, birth: m.birth, sex: m.sex, address: m.address || b.address, createdAt: now }
+          : { id: uid(), name: b.name, address: b.address, createdAt: now });
+        db.patients.push(p);
+        nNew++;
+      }
+      if (!p.address && b.address) p.address = b.address;
+      if (b.other && !String(p.note || '').includes(b.other)) p.note = [p.note, 'その他（帳簿）：' + b.other].filter(Boolean).join('　');
+      rows.forEach((r) => {
+        const pr = L.product(r.product) || L.product('other');
+        const lots = L.splitLots(r.lot);
+        const bags = Math.max(1, lots.length);
+        let units = L.num(r.units), ml = r.ml;
+        if (pr.units != null) { const d = L.defaults(pr.code, bags); if (units == null) units = d.units; if (ml == null) ml = d.ml; }
+        p.txs.push({ id: uid(), date: r.date, product: pr.code, cat: pr.cat, name: pr.units == null ? (r.name || r.rawProduct) : '', bags, units: units == null ? null : units,
+          ml: ml == null ? null : ml, lot: lots.join('、'), addr: b.address || p.address || '', memo: r.memo, createdAt: now, importedFrom: imp.file });
+        nTx++;
+      });
+      if (!firstId) firstId = p.id;
+    });
+    save();
+    $('#imp-dialog').close();
+    imp = null;
+    if (firstId && !db.selectedId) db.selectedId = firstId;
+    render();
+    alert('帳簿から投与 ' + nTx + ' 件を取り込みました。' + (nNew ? '\n新しく登録した患者：' + nNew + ' 名' : '') +
+      '\n\n「管理簿（全患者）」で、取り込んだ記録を確認できます。');
+  });
+
   // ---------- 全体 ----------
   function renderData(p) {
     const st = L.ferritinStatus(p);

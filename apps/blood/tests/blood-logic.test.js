@@ -122,3 +122,69 @@ test('管理簿: ロット番号の区切り・住所の扱い・足りない項
   assert.strictEqual(L.ledgerRows([p1, p2], { to: '2026-01-10', patientId: 'a' }).length, 1);
   assert.strictEqual(L.ledgerRows([p1, p2], { onlyMissing: true }).length, 2);
 });
+
+test('帳簿の使用年月日（和暦・年なし・〃）を YYYY-MM-DD に', () => {
+  const D = (v, p) => L.ledgerDate(v, p).date;
+  assert.strictEqual(D('R3　5/8'), '2021-05-08');
+  assert.strictEqual(D('R3 5/8'), '2021-05-08');
+  assert.strictEqual(D('Ｒ３　５／８'), '2021-05-08');
+  assert.strictEqual(D('R3.5.8'), '2021-05-08');
+  assert.strictEqual(D('R3/5/8'), '2021-05-08');
+  assert.strictEqual(D('令和3年5月8日'), '2021-05-08');
+  assert.strictEqual(D('R元 5/8'), '2019-05-08');
+  assert.strictEqual(D('H31 4/30'), '2019-04-30');
+  assert.strictEqual(D('2021/5/8'), '2021-05-08');
+  assert.strictEqual(D(44324), '2021-05-08');   // Excel の日付の数値
+  assert.strictEqual(D('5/20', '2021-05-08'), '2021-05-20');
+  assert.strictEqual(D('1/5', '2021-12-20'), '2022-01-05');   // 年をまたぐ
+  assert.strictEqual(L.ledgerDate('5/20', '2021-05-08').note, '年は前の行から');
+  assert.strictEqual(D('5/20'), null);
+  assert.strictEqual(D('〃', '2021-05-08'), '2021-05-08');
+  assert.strictEqual(D('R3 13/8'), null);
+});
+
+test('帳簿の製品名称から製剤を推定', () => {
+  assert.strictEqual(L.guessProduct('照射赤血球液-LR「日赤」 2単位').code, 'Ir-RBC-LR-2');
+  assert.strictEqual(L.guessProduct('Ir-RBC-LR-2').code, 'Ir-RBC-LR-2');
+  assert.strictEqual(L.guessProduct('赤血球液-LR 1単位').code, 'RBC-LR-1');
+  assert.strictEqual(L.guessProduct('照射濃厚血小板-LR 10単位').code, 'Ir-PC-LR-10');
+  assert.strictEqual(L.guessProduct('新鮮凍結血漿-LR240').code, 'FFP-LR240');
+  const a = L.guessProduct('献血アルブミン25%');
+  assert.strictEqual(a.code, 'other');
+  assert.strictEqual(a.name, '献血アルブミン25%');
+  const r = L.guessProduct('照射赤血球液');   // 単位が分からない
+  assert.strictEqual(r.code, 'other-rbc');
+  assert.strictEqual(r.sure, false);
+});
+
+test('帳簿のシート（様式第2の2）を読む', () => {
+  const rows = [
+    ['（様式第2の2）'], ['特定生物由来製品使用記録簿'], [],
+    ['患者氏名', '試験 太郎', '', ''], ['患者住所', '架空県架空市1-2-3'], ['その他項目\n（連絡先等）', '000-0000-0000'], [],
+    ['使用年月日', '特定生物由来製品名称', '製造番号又は製造記号', '備考'],
+    ['R3　5/8', '照射赤血球液-LR 2単位', 'AB123', ''],
+    ['5/20', '〃', 'AB456\nAB789', '2本'],
+    ['', '', '', ''],
+    ['R3 13/1', '献血アルブミン', 'X1', ''],
+  ];
+  const b = L.parseLedgerSheet(rows, 'Sheet1');
+  assert.strictEqual(b.length, 1);
+  assert.strictEqual(b[0].name, '試験 太郎');
+  assert.strictEqual(b[0].address, '架空県架空市1-2-3');
+  assert.strictEqual(b[0].rows.length, 3);
+  assert.strictEqual(b[0].rows[0].date, '2021-05-08');
+  assert.strictEqual(b[0].rows[1].date, '2021-05-20');
+  assert.strictEqual(b[0].rows[1].product, 'Ir-RBC-LR-2');
+  assert.strictEqual(b[0].rows[1].lot, 'AB456、AB789');
+  assert.strictEqual(b[0].rows[2].date, null);
+  assert.ok(b[0].rows[2].errs.length);
+  // 原本（データなし）は読まない
+  assert.strictEqual(L.parseLedgerSheet(rows.slice(0, 8), '原本').length, 0);
+});
+
+test('帳簿の取込: ロット番号が2つなら2本分の単位数', () => {
+  const b = L.parseLedgerSheet([['患者氏名', '試験 太郎'], ['使用年月日', '製品名称', '製造番号又は製造記号', '備考'], ['R3 5/8', '照射赤血球液-LR 2単位', 'A1、A2', '']], 'x');
+  assert.strictEqual(b[0].rows[0].bags, 2);
+  assert.strictEqual(b[0].rows[0].units, 4);
+  assert.strictEqual(b[0].rows[0].ml, 560);
+});
