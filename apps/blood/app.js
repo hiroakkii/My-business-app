@@ -309,7 +309,7 @@
         (p.cumSince ? esc(L.fmtDate(p.cumSince)) + ' から' : 'すべての投与') + '　' + st.count + '回' + (st.level ? '<br>' + st.limit + ' 単位超え：' + ferState : '<br>次の確認の目安：' + st.next + ' 単位（あと ' + fmt(st.toNext, 0) + '）'),
         st.warn ? 'warn' : st.soon && st.total ? 'soon' : '') +
       card('最新の Hb', hb ? fmt(hb.hb, 1) + ' <small>g/dL</small>' : '－', hb ? esc(L.fmtDate(hb.date)) : '') +
-      card('最新の Plt', plt ? fmtN(plt.plt) + ' <small>×10⁴/μL</small>' : '－', plt ? esc(L.fmtDate(plt.date)) : '') +
+      card('最新の Plt', plt ? esc(L.pltText(plt)) + ' <small>×10⁴/μL</small>' : '－', plt ? esc(L.fmtDate(plt.date)) : '') +
       card('最新のフェリチン', fer ? fmtN(fer.ferritin) + ' <small>ng/mL</small>' : '－', fer ? esc(L.fmtDate(fer.date)) : '測った記録なし') +
       card('最後の投与', last ? esc(L.fmtDate(last.date)) : '－', last ? esc(L.productName(last)) + (last.units != null ? '　' + fmtN(last.units) + '単位' : '') : '') +
       '</div><p class="hint">これまでの合計：' + Object.keys(L.CATS).filter((c) => sum[c].count).map((c) =>
@@ -324,6 +324,7 @@
     setDate(labForm.date, todayISO());
     labForm.classList.remove('editing');
     $('#lab-submit').textContent = '採血を追加';
+    syncLt();
     $('#lab-cancel').hidden = true;
   }
   labForm.addEventListener('submit', (e) => {
@@ -334,13 +335,15 @@
     const v = {};
     for (const [k, name] of [['hb', 'Hb'], ['plt', 'Plt'], ['ferritin', 'フェリチン']]) {
       const t = labForm[k].value.trim();
-      v[k] = L.num(t);
+      const pv = k === 'plt' ? L.parseLt(t) : { v: L.num(t), lt: false };
+      v[k] = pv.v;
+      if (k === 'plt') v.pltLt = pv.lt && pv.v != null;
       if (t && !(v[k] >= 0)) { msg($('#lab-msg'), name + 'を数字で入力してください。', true); labForm[k].focus(); return; }
     }
     if (v.hb == null && v.plt == null && v.ferritin == null) { msg($('#lab-msg'), 'Hb・Plt・フェリチンのどれかを入力してください。', true); return; }
     if (v.hb != null && (v.hb < 2 || v.hb > 25) && !confirm('Hb ' + v.hb + ' g/dL で登録しますか？（単位: g/dL）')) return;
     if (v.plt != null && v.plt > 200 && !confirm('Plt ' + v.plt + ' ×10⁴/μL で登録しますか？\n（「万/μL」で入れます。例: 2.5万 → 2.5）')) return;
-    const rec = { date, hb: v.hb, plt: v.plt, ferritin: v.ferritin, memo: labForm.memo.value.trim() };
+    const rec = { date, hb: v.hb, plt: v.plt, pltLt: !!v.pltLt, ferritin: v.ferritin, memo: labForm.memo.value.trim() };
     const before = L.ferritinStatus(p);
     const id = labForm.id.value;
     if (id) {
@@ -362,6 +365,23 @@
     render();
   });
   $('#lab-cancel').addEventListener('click', () => { resetLabForm(); msg($('#lab-msg'), ''); });
+
+  // Plt の「1.0未満」ボタン（押すと欄に「1.0未満」、もう一度押すと消す）
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest('.lt-btn'); if (!b) return;
+    const inp = b.parentElement.querySelector('input'); if (!inp || inp.disabled) return;
+    inp.value = L.parseLt(inp.value).lt ? '' : '1.0未満';
+    inp.dispatchEvent(new Event('input', { bubbles: true }));
+    inp.focus();
+  });
+  function syncLt() {
+    $$('.lt-btn').forEach((b) => { const i = b.parentElement.querySelector('input'); b.classList.toggle('on', !!i && L.parseLt(i.value).lt); b.disabled = !!i && i.disabled; });
+  }
+  document.addEventListener('input', (e) => {
+    if (e.target.name !== 'plt') return;
+    const b = e.target.parentElement.querySelector('.lt-btn');
+    if (b) b.classList.toggle('on', L.parseLt(e.target.value).lt);
+  });
 
   // ---------- 投与の入力 ----------
   const txForm = $('#tx-form');
@@ -401,7 +421,7 @@
       : '<span class="warn-text">' + (date ? esc(L.fmtDate(date)) + ' まで7日以内の採血の記録がありません（先に「① 採血」に入れられます）。' : '') + '</span>';
   }
   function labText(l) {
-    return [l.hb != null ? 'Hb ' + fmt(l.hb, 1) : '', l.plt != null ? 'Plt ' + fmtN(l.plt) : '', l.ferritin != null ? 'フェリチン ' + fmtN(l.ferritin) : ''].filter(Boolean).map(esc).join('　');
+    return [l.hb != null ? 'Hb ' + fmt(l.hb, 1) : '', l.plt != null ? 'Plt ' + L.pltText(l) : '', l.ferritin != null ? 'フェリチン ' + fmtN(l.ferritin) : ''].filter(Boolean).map(esc).join('　');
   }
   txForm.product.addEventListener('change', () => { txForm.units.dataset.auto = txForm.ml.dataset.auto = '1'; autoAmount(); });
   txForm.bags.addEventListener('input', autoAmount);
@@ -661,10 +681,11 @@
     calLab.dataset.date = calLabDate;
     const l = has ? p.labs.filter((x) => x.date === calLabDate).sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')))[0] : null;
     calLab.dataset.id = l ? l.id : '';
-    ['hb', 'plt', 'ferritin'].forEach((k) => { calLab[k].value = l && l[k] != null ? l[k] : ''; });
+    ['hb', 'plt', 'ferritin'].forEach((k) => { calLab[k].value = l && l[k] != null ? (k === 'plt' ? L.pltText(l) : l[k]) : ''; });
     calLab.memo.value = l ? l.memo || '' : '';
     $('#cal-lab-state').textContent = !has ? '' : l ? '（この日の採血があります。直して保存できます）' : '（新しく記録します）';
     $('#cal-lab-save').textContent = l ? '更新' : '保存';
+    syncLt();
     msg($('#cal-lab-msg'), '');
   }
   calLab.addEventListener('submit', (e) => {
@@ -673,13 +694,15 @@
     const v = {};
     for (const [k, name] of [['hb', 'Hb'], ['plt', 'Plt'], ['ferritin', 'フェリチン']]) {
       const t = calLab[k].value.trim();
-      v[k] = L.num(t);
+      const pv = k === 'plt' ? L.parseLt(t) : { v: L.num(t), lt: false };
+      v[k] = pv.v;
+      if (k === 'plt') v.pltLt = pv.lt && pv.v != null;
       if (t && !(v[k] >= 0)) { msg($('#cal-lab-msg'), name + 'を数字で入力してください。', true); calLab[k].focus(); return; }
     }
     if (v.hb == null && v.plt == null && v.ferritin == null) { msg($('#cal-lab-msg'), 'Hb・Plt・フェリチンのどれかを入力してください。', true); calLab.hb.focus(); return; }
     if (v.hb != null && (v.hb < 2 || v.hb > 25) && !confirm('Hb ' + v.hb + ' g/dL で登録しますか？（単位: g/dL）')) return;
     if (v.plt != null && v.plt > 200 && !confirm('Plt ' + v.plt + ' ×10⁴/μL で登録しますか？\n（「万/μL」で入れます。例: 2.5万 → 2.5）')) return;
-    const rec = { date: calLabDate, hb: v.hb, plt: v.plt, ferritin: v.ferritin, memo: calLab.memo.value.trim() };
+    const rec = { date: calLabDate, hb: v.hb, plt: v.plt, pltLt: !!v.pltLt, ferritin: v.ferritin, memo: calLab.memo.value.trim() };
     const before = L.ferritinStatus(p);
     const old = calLab.dataset.id ? p.labs.find((x) => x.id === calLab.dataset.id) : null;
     if (old) Object.assign(old, rec, { updatedAt: new Date().toISOString() });
@@ -786,7 +809,7 @@
       return '<tr class="' + (kind === 'ack' ? 'ack' : '') + (labForm.id.value === r.id ? ' hl' : '') + '">' +
         '<td class="date-cell">' + esc(L.fmtDate(r.date)) + '</td>' +
         (kind === 'lab'
-          ? '<td class="num">' + (r.hb != null ? fmt(r.hb, 1) : '－') + '</td><td class="num">' + (r.plt != null ? fmtN(r.plt) : '－') + '</td>' +
+          ? '<td class="num">' + (r.hb != null ? fmt(r.hb, 1) : '－') + '</td><td class="num">' + (r.plt != null ? esc(L.pltText(r)) : '－') + '</td>' +
             '<td class="num">' + (r.ferritin != null ? '<b>' + fmtN(r.ferritin) + '</b>' : '－') + (isConf ? ' <span class="tag ok-tag">' + st.limit + '単位超えの確認</span>' : '') + '</td>'
           : '<td class="num muted">－</td><td class="num muted">－</td><td class="num"><span class="tag ok-tag">確認済み（値なし）</span>' + (isConf ? ' <span class="tag ok-tag">' + st.limit + '単位超えの確認</span>' : '') + '</td>') +
         '<td>' + esc(r.memo || '') + '</td>' +
@@ -800,8 +823,9 @@
       const r = p.labs.find((x) => x.id === ed.dataset.labEdit); if (!r) return;
       labForm.id.value = r.id;
       setDate(labForm.date, r.date);
-      ['hb', 'plt', 'ferritin'].forEach((k) => { labForm[k].value = r[k] != null ? r[k] : ''; });
+      ['hb', 'plt', 'ferritin'].forEach((k) => { labForm[k].value = r[k] != null ? (k === 'plt' ? L.pltText(r) : r[k]) : ''; });
       labForm.memo.value = r.memo || '';
+      syncLt();
       labForm.classList.add('editing');
       $('#lab-submit').textContent = 'この内容で更新';
       $('#lab-cancel').hidden = false;
@@ -1142,6 +1166,7 @@
     preLab();
     renderFavs();
     renderCal(p);
+    syncLt();
     $('#range').value = db.range;
     renderChart(p);
   }

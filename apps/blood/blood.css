@@ -162,3 +162,8 @@ p.miss-note { margin: 6px 0 0; }
 .cal-lab-date { width: 100%; display: flex; align-items: baseline; gap: 8px; }
 .cal-lab-date b { font-size: 18px; }
 #cal-panel.lab-mode .cal-day:not(.out):hover { background: var(--accent-weak); }
+
+/* Plt の「1.0未満」ボタン */
+.rec-form label.f.plt-f { width: 15em; }
+.lt-btn { white-space: nowrap; }
+.lt-btn.on { background: var(--accent); border-color: var(--accent); color: #fff; }

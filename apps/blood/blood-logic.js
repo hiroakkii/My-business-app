@@ -478,12 +478,26 @@
     });
   }
 
+  // 検査値の「未満」（Plt は 1万/μL 未満だと「1.0未満」としか出ない）: '1.0未満'・'<1.0'・'＜1' → { v: 1, lt: true }
+  function parseLt(text) {
+    const t = String(text == null ? '' : text).normalize('NFKC').replace(/\s+/g, '').replace(/,/g, '');
+    if (!t) return { v: null, lt: false };
+    const m = t.match(/^(<|≦|以下)?(\d+(?:\.\d+)?)(未満|以下)?$/);
+    if (!m) return { v: NaN, lt: false };
+    return { v: Number(m[2]), lt: !!(m[1] || m[3]) };
+  }
+  // Plt の表示（未満なら「1.0未満」）
+  function pltText(l) {
+    if (!l || l.plt == null) return '';
+    return l.pltLt ? Number(l.plt).toFixed(1) + '未満' : String(Math.round(Number(l.plt) * 100) / 100);
+  }
+
   const api = {
     DAY, parseISO, toISO, fmtDate, dateFromInput, parseBirth, ageAt, normSex, num,
     CATS, PRODUCTS, product, catOf, productName, defaults, rbcCumulative, FERRITIN_STEP, SOON_UNITS, ferritinStatus, ferritinChecks,
     labBefore, latestLab, summary,
     niceTicks, timeTicks, rangeStart, rangeFrom, isExcludedPatient, parseMasterRows, findInMaster, matches, searchNorm,
-    splitLots, txAddress, ledgerMissing, ledgerRows, ledgerDate, guessProduct, parseLedgerSheet,
+    splitLots, txAddress, ledgerMissing, ledgerRows, ledgerDate, guessProduct, parseLedgerSheet, parseLt, pltText,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.BloodLogic = api;
