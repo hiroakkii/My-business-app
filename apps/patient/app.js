@@ -50,6 +50,8 @@
       stock: readJSON('abx-stock-control-v1') || {},
       renal: readJSON('renalKanri.v1') || {},
       renalMaster: (readJSON('renalKanri.master') || {}).list || [],
+      blood: readJSON('bloodKanri.v1') || {},
+      bloodMaster: (readJSON('bloodKanri.master') || {}).list || [],
       pd: readJSON('pdKanri.v1') || {},
       pdMaster: (readJSON('pdKanri.master') || {}).list || [],
       vaccine: readJSON('vaccineKanri.v1') || {},
@@ -63,6 +65,7 @@
     if (!Array.isArray(d.shoho.log)) d.shoho.log = [];
     ['patients', 'stocks', 'usages'].forEach((k) => { if (!Array.isArray(d.stock[k])) d.stock[k] = []; });
     if (!Array.isArray(d.renal.patients)) d.renal.patients = [];
+    if (!Array.isArray(d.blood.patients)) d.blood.patients = [];
     if (!Array.isArray(d.pd.patients)) d.pd.patients = [];
     if (!Array.isArray(d.orderHistory)) d.orderHistory = [];
     const vm = d.vaccine.master && Array.isArray(d.vaccine.master.list) ? d.vaccine.master.list : [];
@@ -76,12 +79,14 @@
     d.orderMaster.forEach((p) => add('order', p.id, p.name, { kana: p.kana, birth: p.birth, sex: p.sex, addr: p.address }));
     d.renalMaster.forEach((p) => add('renal', p.id, p.name, { kana: p.kana, birth: p.birth, sex: p.sex }));
     d.pdMaster.forEach((p) => add('pd', p.id, p.name, { kana: p.kana }));
+    d.bloodMaster.forEach((p) => add('blood', p.id, p.name, { kana: p.kana, birth: p.birth, sex: p.sex }));
     d.shohoMaster.forEach((p) => add('shoho', p.id, p.name, { kana: p.kana, birth: p.birth, addr: p.addr, gh: p.gh }));
     d.shoho.patients.forEach((p) => add('shoho', p.id, p.name, { kana: p.kana, gh: p.gh }));
     d.stock.patients.forEach((p) => add('stock', p.id, p.name, { kana: p.kana }));
     d.jisan.master.forEach((p) => add('jisan', p.pid, p.name, { kana: p.kana }));
     d.renal.patients.forEach((p) => add('renal', p.pid, p.name, { kana: p.kana, birth: p.birth, sex: p.sex }));
     d.pd.patients.forEach((p) => add('pd', p.pid, p.name, { kana: p.kana }));
+    d.blood.patients.forEach((p) => add('blood', p.pid, p.name, { kana: p.kana, birth: p.birth, sex: p.sex }));
     d.stock.stocks.forEach((s) => add('stock', s.patientId, s.patientName));
     d.jisan.records.forEach((r) => add('jisan', r.pid, r.name));
     d.orderHistory.forEach((h) => h && h.doc && add('order', h.doc.pt_id, h.doc.pt_name, { kana: h.doc.pt_kana }));
@@ -101,6 +106,7 @@
       usages: by(d.stock.usages, (x) => [x.patientId, x.patientName]),
       jisan: by(d.jisan.records, (x) => [x.pid, x.name]),
       pd: by(d.pd.patients, (x) => [x.pid, x.name]),
+      blood: by(d.blood.patients, (x) => [x.pid, x.name]),
       vaccine: VACCINES.map((v) => ({ v, list: p.id ? (d.vaccineEntries[v.id] || []).filter((e) => P.normId(e.pid) === P.normId(p.id)) : [] })),
       order: by(d.orderHistory.filter((h) => h && h.doc), (h) => [h.doc.pt_id, h.doc.pt_name]),
       shoho: by(d.shoho.patients, (x) => [x.id, x.name]),
@@ -115,6 +121,7 @@
     if (g.stocks.some((o) => o.x.state === '在庫')) out.push('お守り');
     if (g.jisan.length) out.push('持参');
     if (g.pd.length) out.push('PD');
+    if (g.blood.some((o) => (o.x.txs || []).length || (o.x.labs || []).length)) out.push('血液');
     if (g.vaccine.some((v) => v.list.length)) out.push('ワクチン');
     if (g.order.length) out.push('指示書');
     return out;
@@ -124,7 +131,7 @@
     { id: 'flu', label: 'インフルエンザ' }, { id: 'covid', label: 'コロナ' },
     { id: 'zoster', label: '帯状疱疹' }, { id: 'pneumo', label: '肺炎球菌' },
   ];
-  const APP_LABEL = { shoho: '処方管理', renal: '腎機能管理', stock: '薬剤在庫管理', jisan: '持参薬管理', pd: '腹膜透析管理', vaccine: 'ワクチン接種管理', order: '指示書' };
+  const APP_LABEL = { shoho: '処方管理', renal: '腎機能管理', stock: '薬剤在庫管理', jisan: '持参薬管理', pd: '腹膜透析管理', blood: '血液製剤管理', vaccine: 'ワクチン接種管理', order: '指示書' };
 
   // ---------- 患者リスト ----------
   function renderList() {
@@ -263,6 +270,28 @@
         : none('薬の登録なし')) +
       '<p class="sub"' + pk('jisan.count') + '>薬 ' + rows.length + '種類' + (recs.length > 1 ? '　（持参薬の記録 ' + recs.length + '件のうち最新）' : '') + '</p>';
     return section('jisan', '持参薬', body, { byName: byName(g.jisan) });
+  }
+
+  // 血液製剤: 赤血球製剤の累積とフェリチンの確認、最新の採血、最近の投与
+  function renderBlood(p, g) {
+    const pts = g.blood.map((o) => o.x).filter((x) => (x.txs || []).length || (x.labs || []).length);
+    if (!pts.length || !window.BloodLogic) return section('blood', '血液製剤', none(), { empty: true });
+    const B = window.BloodLogic, x = pts[0];
+    const st = B.ferritinStatus(x);
+    const one = (k, d) => { const l = B.latestLab(x.labs, k); return l ? '<b>' + esc(Number(l[k]).toFixed(d)) + '</b>（' + esc(P.fmtDate(l.date)) + '）' : '－'; };
+    const txs = (x.txs || []).filter((t) => t && t.date).slice().sort((a, b) => b.date.localeCompare(a.date));
+    const fer = st.level === 0 ? '' : st.warn
+      ? '<span class="alert">赤血球製剤の累積が ' + st.limit + ' 単位を超えました（' + esc(P.fmtDate(st.crossDate)) + '）。フェリチン未確認</span>'
+      : '<span class="pki">' + st.limit + ' 単位超え：フェリチン確認済み（' + esc(P.fmtDate(st.confirmDate)) + '）</span>';
+    const body =
+      '<p class="sub fit">' + sp('blood.cum', '赤血球製剤の累積 <b>' + esc(st.total) + ' 単位</b>' + (x.cumSince ? '（' + esc(P.fmtDate(x.cumSince)) + 'から）' : '')) +
+      (st.soon && !st.warn && st.total ? sp('blood.soon', '<span class="caution">あと ' + esc(st.toNext) + ' 単位で ' + esc(st.next) + ' 単位</span>') : '') + '</p>' +
+      (fer ? '<p class="sub"' + pk('blood.fer') + '>' + fer + '</p>' : '') +
+      '<p class="sub fit"' + pk('blood.lab') + '>最新の採血　Hb ' + one('hb', 1) + ' g/dL　Plt ' + one('plt', 1) + ' ×10⁴/μL　フェリチン ' + one('ferritin', 0) + ' ng/mL</p>' +
+      (txs.length ? '<table class="list"><thead><tr>' + th('blood.date', '投与日') + th('blood.product', '血液製剤') + th('blood.lot', 'ロット番号') + th('blood.units', '単位数') + th('blood.ml', '投与量') + '</tr></thead><tbody>' +
+        txs.slice(0, 5).map((t) => '<tr><td>' + esc(P.fmtDate(t.date)) + '</td><td>' + esc(B.productName(t)) + '</td><td>' + esc(B.splitLots(t.lot).join('、')) + '</td><td>' + (t.units != null ? esc(t.units) + ' 単位' : '－') + '</td><td>' + (t.ml != null ? esc(t.ml) + ' mL' : '－') + '</td></tr>').join('') +
+        '</tbody></table>' + (txs.length > 5 ? '<p class="hint"' + pk('blood.more') + '>ほか ' + (txs.length - 5) + '件（最近の5件を表示）</p>' : '') : none('投与の記録なし'));
+    return section('blood', '血液製剤', body, { byName: byName(g.blood) });
   }
 
   function renderPd(p, g) {
@@ -522,7 +551,7 @@
       return;
     }
     const g = gather(p);
-    $('#detail').innerHTML = renderBasic(p) + renderShoho(p, g) + renderRenal(p, g) + renderStock(p, g) + renderJisan(p, g) + renderPd(p, g) + renderVaccine(p, g) + renderOrder(p, g);
+    $('#detail').innerHTML = renderBasic(p) + renderShoho(p, g) + renderRenal(p, g) + renderStock(p, g) + renderJisan(p, g) + renderPd(p, g) + renderBlood(p, g) + renderVaccine(p, g) + renderOrder(p, g);
     applyPk();
   }
 

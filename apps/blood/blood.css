@@ -1,0 +1,97 @@
+/* 血液製剤管理だけの見た目（共通の部分は style.css。腎機能管理と同じもの） */
+:root { --lane-1: #f7f8fa; --lane-2: #eef1f4; }
+
+/* フェリチンの確認の知らせ（赤＝要対応、黄＝もうすぐ） */
+.fer-banner { display: flex; align-items: center; gap: 12px; margin: -2px 0 12px; padding: 10px 14px; border-radius: 8px;
+  background: #fde4e1; border: 1px solid #e8a49b; border-left: 6px solid var(--danger); color: #7a1d12; }
+.fer-banner .mark { flex: none; width: 26px; height: 26px; border-radius: 50%; background: var(--danger); color: #fff; font-weight: bold;
+  display: flex; align-items: center; justify-content: center; }
+.fer-banner > div { flex: 1; min-width: 0; }
+.fer-banner b { display: block; font-size: 15px; }
+.fer-banner span { font-size: 13px; }
+.fer-banner .fer-btns { flex: none; display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.fer-banner.soon { background: #fff6d5; border-color: #e6cf85; border-left-color: #e0b400; color: #5a4200; }
+.fer-banner.soon .mark { background: #e0b400; color: #3a2c00; }
+
+.lt-card.warn { background: #fde4e1; border-color: #e8a49b; }
+.lt-card.soon { background: #fff6d5; border-color: #e6cf85; }
+.lt-card .s { font-size: 12px; color: var(--muted); margin-top: 2px; }
+.lt-card .ok { color: #1b6b32; font-weight: bold; }
+.lt-card .bad { color: var(--danger); font-weight: bold; }
+.tag { display: inline-block; padding: 0 6px; border-radius: 9px; font-size: 11px; border: 1px solid transparent; white-space: nowrap; }
+.patient-head { grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(0, 1.2fr) 7.5em minmax(0, 1.2fr) minmax(0, 1.5fr) auto; }
+@media (max-width: 1200px) { .patient-head { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+
+.tag.fer-tag { background: var(--danger); color: #fff; border-color: var(--danger); }
+.tag.soon-tag { background: #fff6d5; color: #5a4200; border-color: #e0b400; }
+.tag.ok-tag { background: #eef8f0; color: #1b6b32; border-color: #9fd2ad; font-weight: normal; }
+
+.cat-dot { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: 0; }
+#tx-table td.pre { font-size: 12px; line-height: 1.35; white-space: nowrap; }
+#tx-table b.over { color: var(--danger); }
+#tx-table b.over::after { content: ' ▲'; font-size: 10px; }
+#lab-table tr.ack td { background: #f6f8fa; }
+.warn-text { color: #8a5d00; }
+
+#chart-timeline svg { display: block; width: 100%; height: auto; }
+#chart-timeline svg text { font-size: 11px; fill: var(--muted); }
+#chart-timeline .lane-label { font-weight: bold; font-size: 12px; }
+#chart-timeline .lane-num { font-size: 10.5px; font-weight: bold; }
+#chart-timeline .lane-mark { font-size: 9px; font-weight: bold; fill: #fff; }
+#chart-timeline .panel-label { font-weight: bold; font-size: 12px; }
+#chart-timeline .panel-empty { fill: var(--muted); }
+#chart-timeline .ref-label { font-size: 11px; font-weight: bold; }
+.tip .muted { color: #c8ced6; }
+
+@media print {
+  .fer-banner, .fer-banner .mark, .lt-card.warn, .lt-card.soon, .tag, .cat-dot { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .patient-head { grid-template-columns: repeat(7, minmax(0, 1fr)); }
+  .patient-head select { border: none; padding: 0; font-weight: bold; color: #000; appearance: none; }
+  #tx-table, #lab-table { font-size: 9.5pt; }
+  #tx-table th, #tx-table td, #lab-table th, #lab-table td { padding: 3px 5px; }
+  /* 印刷は まとめ → 投与・採血の表 → グラフ（別のページ）の順 */
+  #patient-view:not([hidden]) { display: flex; flex-direction: column; }
+  #patient-view > .charts { order: 9; break-before: page; break-inside: avoid; }
+  #chart-timeline svg { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}
+
+/* ---------- 管理簿（投与日・氏名・住所・製品名・ロット番号） ---------- */
+.patient-head .addr-f { grid-column: 1 / span 4; }
+.patient-head .addr-hint { grid-column: span 4; margin: 0; align-self: center; }
+.miss { color: var(--danger); font-weight: bold; }
+.miss-note { color: var(--danger); font-size: 13px; margin-left: 8px; }
+p.miss-note { margin: 6px 0 0; }
+#tx-table td.lot { font-size: 12px; white-space: nowrap; }
+.rec-form label.f.lot-f { width: 100%; }
+#btn-ledger.on { background: var(--accent); color: #fff; border-color: var(--accent); }
+.ledger-filters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 12px; margin-top: 8px; }
+.ledger-filters label.f.date-f { width: 12.5em; }
+.ledger-filters .tilde { padding-bottom: 6px; }
+.ledger-filters .quick { display: flex; gap: 4px; padding-bottom: 2px; }
+.ledger-filters label.chk input { width: auto; margin: 0; }
+.ledger-filters label.chk { display: flex; align-items: center; gap: 4px; font-size: 13px; padding-bottom: 6px; }
+.ledger-filters .fac-f { width: 16em; }
+.ledger-head { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 4px 16px; border-bottom: 2px solid var(--ink); padding-bottom: 4px; margin-bottom: 8px; }
+.ledger-head h1 { font-size: 18px; margin: 0; }
+.ledger-head .meta { display: flex; gap: 16px; flex-wrap: wrap; font-size: 13px; }
+#ledger-table td { vertical-align: top; }
+#ledger-table td.addr { min-width: 14em; }
+#ledger-table td.lot { white-space: nowrap; font-family: ui-monospace, Consolas, monospace; font-size: 12.5px; }
+#ledger-table td.nm, #ledger-table td.date-cell { white-space: nowrap; }
+#ledger-table tr.lack td { background: #fff4f2; }
+
+@media print {
+  .patient-head .addr-f { grid-column: 1 / span 4; }
+  body.ledger-mode .ledger-sheet { padding: 0; }
+  body.ledger-mode .ledger-head h1 { font-size: 15pt; }
+  body.ledger-mode .ledger-head .meta { font-size: 10pt; }
+  #ledger-table { font-size: 9pt; }
+  #ledger-table th, #ledger-table td { padding: 3px 4px; border: 1px solid #666; }
+  #ledger-table thead { display: table-header-group; }   /* ページごとに見出しを繰り返す */
+  #ledger-table tr { break-inside: avoid; }
+  #ledger-table tr.lack td { background: none; }
+  #ledger-table td.lot { font-size: 9pt; }
+  .miss { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  /* ページ番号（余白に自分の内容があると、ブラウザの自動の見出し（日時・ファイルの場所）は印刷されません） */
+  @page { @bottom-center { content: counter(page) " / " counter(pages); font-size: 9pt; } }
+}

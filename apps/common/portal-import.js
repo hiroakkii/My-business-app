@@ -22,6 +22,7 @@
     jisan: { input: '#masterIn', success: /患者名簿を取り込みました/ },
     pd: { input: '#master-file', success: /名を読み込みました/ },
     renal: { input: '#master-file', success: /名を読み込みました/ },
+    blood: { input: '#master-file', success: /名を読み込みました/ },
     shoho: { input: '#master-file', success: /名を読み込みました/ },
     order: {
       input: '#file-input', dialog: '#import-dialog', ok: '#btn-import-ok',
@@ -47,6 +48,7 @@
   //  tab: 先に押すボタン / search: 検索欄 / by: 'id'（ID があれば ID で探す）か 'name'（氏名で探す）/ item: 一覧の行（1人だけなら押す。first なら一番上を押す）
   var SELECT = {
     renal: { search: '#patient-search', by: 'id', item: '#patient-list li[data-id]' },
+    blood: { search: '#patient-search', by: 'id', item: '#patient-list li[data-id]' },
     pd: { search: '#patient-search', by: 'id', item: '#patient-list li[data-id]' },
     jisan: { search: '#pSearch', by: 'id', item: '#pList .pi[data-id]', first: true },   // 記録が複数あれば一番上（最近更新した記録）
     stock: { tab: '#tabs button[data-tab="stock"]', search: '#stock-search', by: 'name' },
