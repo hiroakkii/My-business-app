@@ -20,6 +20,7 @@
     'jisan':      { label: '持参薬管理', ls: ['jisan-yaku-'], idb: ['jisan-yaku-db'] },
     'pd':         { label: '腹膜透析管理', ls: ['pdKanri.'], idb: [] },
     'renal':      { label: '腎機能管理', ls: ['renalKanri.'], idb: [] },
+    'blood':      { label: '血液製剤管理', ls: ['bloodKanri.'], idb: [] },
     'shoho':      { label: '処方管理', ls: ['shohoKanri.'], idb: [] },
     'patient':    { label: '患者情報閲覧', ls: ['patientView.'], idb: [] }   // 薬局用印刷の設定
   };
@@ -27,7 +28,7 @@
   var IDB_NO_BACKUP = ['homeTransitionOrder', 'vaccineKanri.fs', 'image-edit'];
   var BACKUP_FORMAT = 'business-app-backup';
   // バックアップの知らせの対象（患者のデータを持つアプリ）と、知らせる日数
-  var REMIND_APPS = ['stock', 'order', 'visit-list', 'vaccine', 'jisan', 'pd', 'renal', 'shoho'];
+  var REMIND_APPS = ['stock', 'order', 'visit-list', 'vaccine', 'jisan', 'pd', 'renal', 'shoho', 'blood'];
   var REMIND_DAYS = 7;
   var LOG_KEY = 'businessApp.backupLog';
 

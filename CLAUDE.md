@@ -24,11 +24,11 @@
     タブが多くて画面外に隠れているときは右下（`#bkfloat`）にも出す。記録は localStorage `businessApp.backupLog`（{アプリID: 日時}）。
     一括バックアップ・単独アプリでのバックアップ・各アプリ自身の「バックアップ」（在庫・持参薬・ワクチン）で記録する（`BackupCore.mark`）
   - **マスタにいなくなった患者（退院・死亡など）のまとめて処理**（一括取込の画面の「マスタにいなくなった患者を確認」→ `#dis`）:
-    処方管理・在庫・ワクチン・腹膜透析・腎機能の `window.PortalDischarge`（{action, list(), apply(keys)}。portal-import.js の `dischargeList`/`dischargeApply`）に一覧を頼み、
+    処方管理・在庫・ワクチン・腹膜透析・腎機能・血液製剤の `window.PortalDischarge`（{action, list(), apply(keys)}。portal-import.js の `dischargeList`/`dischargeApply`）に一覧を頼み、
     患者ごとにまとめて表示 → 患者ごとに **退院／死亡** を選ぶ（利用者の指定。カルテは退院でマスタから消えるが、再入院でデータが戻ることがある）→ チェック →
     **確認画面**（利用者の指定）→ 実行（既定で処理前に対象アプリのバックアップを保存）。apply(keys, kind) の kind は 'death' / 'leave'。
     死亡: 処方管理＝「終了」、在庫＝お守り薬を削除（使用記録に「死亡による削除」）、ワクチン＝未接種の予定を「キャンセル」（患者家族マスタの方は除く）、
-    腹膜透析・腎機能＝患者を削除（最初はチェックを外す）。
+    腹膜透析・腎機能・血液製剤＝患者を削除（最初はチェックを外す）。
     退院: データを消さない。処方管理＝「休止」＋`p.discharged`（一覧に「退院 日付」。マスタ取込で再び載ったら自動で「在籍」に戻す）、
     ワクチン＝キャンセルを選べる（`leave.off` で最初は外す）、ほかは「そのまま残す」。退院として処理した患者は localStorage `businessApp.discharge`
     （{患者キー: {kind,date,name,pid}}）に記録し、次からは「退院として記録済み」にまとめる（死亡に変えて処理できる。どのアプリにも出なくなったら記録を消す）。
@@ -46,6 +46,7 @@
 | 持参薬管理 | `apps/jisan` | hiroakkii/Medication-Reconciliation（`main`） |
 | 腹膜透析管理 | `apps/pd` | **なし（このリポジトリが原本）** |
 | 腎機能管理 | `apps/renal` | **なし（このリポジトリが原本）** |
+| 血液製剤管理 | `apps/blood` | **なし（このリポジトリが原本）** |
 | 処方管理 | `apps/shoho` | **なし（このリポジトリが原本）** |
 | 患者情報閲覧 | `apps/patient` | **なし（このリポジトリが原本）** |
 | 相互作用チェック | `apps/kegg` | **なし（このリポジトリが原本）** |
@@ -55,7 +56,7 @@
   患者情報閲覧の「○○で開く」もここ（`SELECT`: 検索欄に ID か氏名を入れ、1人に絞れたら押す。持参薬は一番上の記録。まとめ画面の `portalOpen` メッセージ → `selectPatient`）。
 - `apps/common/backup-reminder.js` … **単独で開いたとき**（タブの中では何もしない）だけ右下に「最後のバックアップ」を表示（利用者の指定）。
   押すとそのアプリだけのバックアップ・復元（一括バックアップと同じ形式。一括バックアップのファイルからそのアプリ分だけ戻せる。単独のファイルもまとめ画面で復元できる）。
-  8アプリが portal-import.js の次で読み込む（コメント「まとめ版の「バックアップの知らせ」…」の後の `../common/*.js` の行。`sync_app.py`・`apply_keep_eol.py` は元のリポジトリへ反映するときこの行も除く）。
+  9アプリが portal-import.js の次で読み込む（コメント「まとめ版の「バックアップの知らせ」…」の後の `../common/*.js` の行。`sync_app.py`・`apply_keep_eol.py` は元のリポジトリへ反映するときこの行も除く）。
 - `apps/common/undo.js` … 「元に戻す」。アプリの `confirm` を包み、文言に「削除・消去・空にします・外しますか」があって OK のとき、
   直前のそのアプリの localStorage（持参薬は IndexedDB の一覧も。`window.JisanHooks`）を覚え、データが変わったら15秒間「元に戻す」を出す。
   押すと覚えた内容に戻して読み込み直す（そのあとの入力も戻る）。タブの中でも単独でも動く。8アプリが backup-reminder.js の次で読み込む。
@@ -84,6 +85,7 @@
   - 腹膜透析: localStorage `pdKanri.v1`（患者・記録）、`pdKanri.master`（患者マスタ。追加時の候補）
   - 処方管理: localStorage `shohoKanri.v1`（患者・処方履歴・施設・休日・設定）、`shohoKanri.master`（患者マスタ）
   - 腎機能: localStorage `renalKanri.v1`（患者・血液検査・身長体重）、`renalKanri.master`（患者マスタ。検索して登録）
+  - 血液製剤: localStorage `bloodKanri.v1`（患者・投与 `txs`・採血 `labs`・フェリチン確認 `acks`）、`bloodKanri.master`（患者マスタ）
   - 患者情報閲覧: localStorage `patientView.*`（薬局用印刷の設定）
   - 画像編集: localStorage `mosaic-*`（設定・吹き出しの登録）、IndexedDB `image-edit`（フォルダの記録。バックアップ対象外）
 - 一括復元・削除は IndexedDB を**削除せず中身だけ入れ替える**（アプリが開いたままでも待たされないように）。
@@ -160,6 +162,16 @@
   ヘッダーの「差がある結果（全患者）」: 全患者から差がある採血を一覧（`RenalLogic.diffList`。条件 区分差／|差|≥15／どちらか、
   採血日の期間、同じ患者に複数あるとき すべて／最新のみ／最も古いのみ／採血日を指定、見出しで並べ替え、行を押すとその患者・その採血のコピー文）。一覧・最新の結果に eGFRcre と eGFRcys の差（見出しは「差」のみ・値は大きさだけで ± なし。15 以上は赤。`DIFF_ALERT`）。一覧の Cr・シスタチンC の単位は見出しの下の行。
   グラフは pd の charts.js を `RenalCharts` として複製（縦軸の目盛りは値の幅に合わせて刻み・桁を変える。`niceTicks` の minStep＝グラフの decimals の桁より細かくしない。pd も同じ）。テスト `node --test apps/renal/tests/renal-logic.test.js`。
+- 血液製剤管理（新規。利用者の指定で作成）: 腎機能管理と同じ作り（患者リスト・患者マスタ取込・検索して登録。`style.css` は腎機能管理の複製、固有の見た目は `blood.css`）。
+  患者ごとに血液製剤の投与（投与日・製剤・本数・単位数・投与量 mL・メモ）と採血（Hb g/dL・Plt ×10⁴/μL・フェリチン ng/mL）を記録。
+  製剤の一覧は `blood-logic.js` の `PRODUCTS`（赤血球液・照射赤血球液・洗浄赤血球液・濃厚血小板（HLA含む）・新鮮凍結血漿・その他。本数から単位数・量の目安 `defaults`。量は目安で手で直せる）。
+  赤血球製剤の単位数を累積（`rbcCumulative`。患者の「累積の数え始め」`cumSince` 以降）。`ferritinStatus`: 累積が 40 単位（`FERRITIN_STEP`）を**超えたら**（40 ちょうどは超えていない）
+  フェリチンの確認を促す（赤の知らせ・患者リストの「フェリチン確認」・投与の登録時の alert）。超えた投与日以降にフェリチンの値のある採血か「確認した」の記録（`acks`。値なし）があれば消える。
+  80・120… 単位を超えるたびにまた促す。あと4単位以内（`SOON_UNITS`）は黄の「もうすぐ」。
+  投与の一覧に「投与前の採血」（投与日を含めて7日以内の最新。`labBefore`）と赤血球の累積。グラフ（`charts.js` の `BloodCharts.timeline`）は
+  上の帯に製剤の種類ごとの投与（■＋単位数）と採血（○、フェリチンは Ⓕ）、下に Hb・Plt・赤血球の累積（40 単位ごとの線）・フェリチンの折れ線。横軸は共通で、投与日・採血日の縦線を全段に通す。
+  A4横印刷（まとめ → 表 → グラフは別ページ。印刷時は `panelH` で段を低くする）。患者情報閲覧に「血液製剤」の欄（累積・フェリチンの確認・最新の採血・最近5件の投与）。
+  テスト `node --test apps/blood/tests/blood-logic.test.js`。
 - 処方管理（新規。利用者が Excel「処方管理台帳 .xlsm」（以前 Claude のチャットで作成）で行っていた管理をアプリにしたもの）:
   計算は `shoho-logic.js`（Excel の式・VBA と同じ。`calc`＝往診間隔・次回往診予定日 M・現時点残薬 N・次回処方時の残薬 O、`flags`＝条件付き書式、
   `rollForward`＝「処方日を更新」（初診の扱い・手動の往診日 J←K←L の繰り上げ・処方履歴）、`recordToday`＝「本日処方を記録」、`bumpYear`＝入力日を翌年へ補正、
