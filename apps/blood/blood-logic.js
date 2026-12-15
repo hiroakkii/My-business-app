@@ -374,12 +374,116 @@
       String(a.tx.createdAt || '').localeCompare(String(b.tx.createdAt || '')));
   }
 
+  // ---------- 以前の帳簿（Excel「特定生物由来製品使用記録簿」様式第2の2）の取込 ----------
+  // 使用年月日: Excel の日付、2021/5/8、R3 5/8・R3　5/8・R3.5.8・R3/5/8・令和3年5月8日・R元 5/8、
+  // 年の無い 5/8（前の行の年を使い、前の行より前になるときは翌年）、〃・同上（前の行と同じ）
+  // 戻り値: { date: 'YYYY-MM-DD' | null, note: '' | '年は前の行から' | '前の行と同じ' }
+  const DITTO = /^(〃|″|”|"|''|同上|同|〃〃)$/;
+  function ledgerDate(v, prev) {
+    if (v == null || v === '') return { date: null, note: '' };
+    if (v instanceof Date || typeof v === 'number') return { date: parseBirth(v), note: '' };
+    const s = String(v).normalize('NFKC').trim().replace(/\s+/g, ' ');
+    if (DITTO.test(s)) return { date: prev || null, note: '前の行と同じ' };
+    const t = s.replace(/\s*([\/.\-年月])\s*/g, '$1').replace(/日$/, '');
+    let m;
+    // 和暦: R3 5/8・R3.5.8・R3/5/8・R3年5月8日・令和3年5月8日・R元 5/8
+    if ((m = t.match(/^(明治|大正|昭和|平成|令和|[MTSHR])\s*(\d{1,2}|元)\s*[\/.\-年 ]\s*(\d{1,2})\s*[\/.\-月]\s*(\d{1,2})$/i))) {
+      return { date: eraDate(m[1].toUpperCase(), m[2] === '元' ? 1 : +m[2], +m[3], +m[4]), note: '' };
+    }
+    if ((m = t.match(/^(\d{1,2})[\/.\-月](\d{1,2})$/))) {   // 年なし
+      if (!prev) return { date: null, note: '年が分かりません' };
+      const py = +prev.slice(0, 4);
+      let d = validYMD(py, +m[1], +m[2]);
+      if (d && d < prev) d = validYMD(py + 1, +m[1], +m[2]);
+      return { date: d, note: d ? '年は前の行から' : '' };
+    }
+    return { date: dateFromInput(t.replace(/ /g, ''), Date.now()), note: '' };
+  }
+
+  // 帳簿の製品名称 → この画面の製剤（分からなければ「その他」＋名前）
+  function guessProduct(text) {
+    const raw = String(text == null ? '' : text).trim();
+    const s = raw.normalize('NFKC').toUpperCase().replace(/\s+/g, '');
+    if (!s) return { code: '', name: '', units: null, ml: null, sure: false };
+    const exact = PRODUCTS.find((p) => p.units != null && (s === p.code.toUpperCase() || s === p.name.normalize('NFKC').toUpperCase().replace(/\s+/g, '')));
+    if (exact) return { code: exact.code, name: '', units: exact.units, ml: exact.ml, sure: true };
+    const cat = /赤血球|RBC|RCC|MAP|WRC/.test(s) ? 'rbc' : /血小板|PC(?![A-Z])|PC-/.test(s) ? 'pc' : /血漿|FFP/.test(s) && !/分画/.test(s) ? 'ffp' : 'other';
+    const ir = /照射|IR-?/.test(s), washed = /洗浄|WRC/.test(s), hla = /HLA/.test(s);
+    let u = null, mm;
+    if ((mm = s.match(/(\d+)単位/))) u = +mm[1];
+    if (cat === 'ffp' && (mm = s.match(/(120|240|480)/))) u = { 120: 1, 240: 2, 480: 4 }[mm[1]];
+    if (u == null && (mm = s.match(/-(\d{1,2})(?:$|[^\d])/))) u = +mm[1];
+    if (cat !== 'other' && u != null) {
+      const hit = PRODUCTS.find((p) => p.cat === cat && p.units === u &&
+        (cat === 'ffp' || (/^Ir-/.test(p.code) === ir && /WRC/.test(p.code) === washed && /HLA/.test(p.code) === hla)));
+      if (hit) return { code: hit.code, name: '', units: hit.units, ml: hit.ml, sure: true };
+    }
+    return { code: cat === 'other' ? 'other' : 'other-' + cat, name: raw, units: u, ml: null, sure: false };
+  }
+
+  // 1枚のシート（rows = 2次元配列）を読む。患者氏名・患者住所・その他項目（連絡先等）と、使用年月日の見出しの下の行
+  // 1枚に複数の患者がいる（「患者氏名」が何回も出る）ときは、それぞれに分ける
+  function parseLedgerSheet(rows, sheetName) {
+    const norm = (v) => String(v == null ? '' : v).normalize('NFKC').replace(/\s+/g, '');
+    const right = (r, c) => { const row = rows[r] || []; for (let i = c + 1; i < row.length; i++) if (norm(row[i])) return String(row[i]).trim(); return ''; };
+    const blocks = [];
+    let cur = null;
+    for (let r = 0; r < rows.length; r++) {
+      const row = rows[r] || [];
+      for (let c = 0; c < row.length; c++) {
+        const k = norm(row[c]);
+        if (!k) continue;
+        if (/^(患者)?氏名$/.test(k)) { cur = { name: right(r, c).replace(/\s+/g, ' '), address: '', other: '', head: null, rows: [] }; blocks.push(cur); break; }
+        if (cur && /^(患者)?住所$/.test(k)) { cur.address = right(r, c).replace(/\s+/g, ' '); break; }
+        if (cur && /^その他項目/.test(k)) { cur.other = right(r, c).replace(/\s+/g, ' '); break; }
+        if (/使用年月日|使用日|投与日/.test(k)) {
+          if (!cur) { cur = { name: '', address: '', other: '', head: null, rows: [] }; blocks.push(cur); }
+          const h = { date: c };
+          row.forEach((x, i) => {
+            const n = norm(x);
+            if (/名称|製品名|製剤名/.test(n)) h.product = i;
+            else if (/製造番号|製造記号|ロット|LOT/i.test(n)) h.lot = i;
+            else if (/備考|メモ/.test(n)) h.memo = i;
+          });
+          cur.head = h;
+          break;
+        }
+      }
+      if (cur && cur.head && !(rows[r] || []).some((x) => /使用年月日|使用日|投与日|氏名|住所|その他項目/.test(norm(x)))) {
+        const h = cur.head, cell = (i) => (i == null ? '' : (rows[r] || [])[i]);
+        const d = cell(h.date), pr = cell(h.product), lot = cell(h.lot), memo = cell(h.memo);
+        if (![d, pr, lot, memo].some((x) => norm(x))) continue;
+        cur.rows.push({ row: r + 1, date: d, product: pr, lot, memo });
+      }
+    }
+    return blocks.filter((b) => b.rows.length).map((b) => {
+      if (!b.name && sheetName && !/原本|様式|ひな形|雛形|テンプレ/.test(sheetName)) b.name = String(sheetName).trim();
+      let prevDate = null, prevProd = '';
+      b.rows = b.rows.map((x) => {
+        const dd = ledgerDate(x.date, prevDate);
+        const ptext = DITTO.test(String(x.product == null ? '' : x.product).normalize('NFKC').trim()) ? prevProd : String(x.product == null ? '' : x.product).trim();
+        const g = guessProduct(ptext);
+        const errs = [];
+        if (!dd.date) errs.push(dd.note || '使用年月日を読めません');
+        if (!ptext) errs.push('製品名がありません');
+        if (dd.date) prevDate = dd.date;
+        if (ptext) prevProd = ptext;
+        const bags = Math.max(1, splitLots(x.lot).length);   // ロット番号の数＝本数（1本ごとにロットがある）
+        if (g.sure) { g.units = g.units * bags; g.ml = g.ml == null ? null : g.ml * bags; }
+        return { row: x.row, bags, rawDate: x.date instanceof Date || typeof x.date === 'number' ? (dd.date ? fmtDate(dd.date) : String(x.date)) : String(x.date == null ? '' : x.date).trim(),
+          date: dd.date, dateNote: dd.date ? dd.note : '', rawProduct: ptext, product: g.code, name: g.name, units: g.units, ml: g.ml, sure: g.sure,
+          lot: splitLots(x.lot).join('、'), memo: String(x.memo == null ? '' : x.memo).trim(), errs };
+      });
+      return { sheet: sheetName || '', name: b.name, address: b.address, other: b.other, rows: b.rows };
+    });
+  }
+
   const api = {
     DAY, parseISO, toISO, fmtDate, dateFromInput, parseBirth, ageAt, normSex, num,
     CATS, PRODUCTS, product, catOf, productName, defaults, rbcCumulative, FERRITIN_STEP, SOON_UNITS, ferritinStatus, ferritinChecks,
     labBefore, latestLab, summary,
     niceTicks, timeTicks, rangeStart, rangeFrom, isExcludedPatient, parseMasterRows, findInMaster, matches, searchNorm,
-    splitLots, txAddress, ledgerMissing, ledgerRows,
+    splitLots, txAddress, ledgerMissing, ledgerRows, ledgerDate, guessProduct, parseLedgerSheet,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.BloodLogic = api;

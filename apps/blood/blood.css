@@ -95,3 +95,27 @@ p.miss-note { margin: 6px 0 0; }
   /* ページ番号（余白に自分の内容があると、ブラウザの自動の見出し（日時・ファイルの場所）は印刷されません） */
   @page { @bottom-center { content: counter(page) " / " counter(pages); font-size: 9pt; } }
 }
+
+/* ---------- 以前の帳簿の取込 ---------- */
+.ledger-imp { margin-top: 6px; }
+.imp-dialog { width: min(1200px, 96vw); max-height: 92vh; }
+.imp-dialog form { display: flex; flex-direction: column; gap: 8px; }
+#imp-body { overflow: auto; max-height: 62vh; border: 1px solid var(--line); border-radius: 6px; padding: 8px; }
+.imp-block { margin-bottom: 14px; }
+.imp-block.off .imp-head b { color: var(--muted); text-decoration: line-through; }
+.imp-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin-bottom: 4px; }
+.imp-head b { font-size: 15px; }
+.imp-head select { margin-left: auto; }
+.imp-table { font-size: 12.5px; }
+.imp-table td { vertical-align: top; padding: 4px 6px; }
+.imp-table td.raw { color: var(--muted); white-space: nowrap; }
+.imp-table tr.skip td { opacity: .55; }
+.imp-table input.imp-date { width: 8.5em; }
+.imp-table input.imp-date.bad { border-color: var(--danger); background: #fdf0ee; }
+.imp-table input.imp-units { width: 4em; text-align: right; }
+.imp-table select { max-width: 15em; }
+.imp-table input[data-imp-name] { display: block; margin-top: 2px; width: 15em; }
+.imp-table td.imp-warn { color: #8a5d00; font-size: 11.5px; white-space: nowrap; }
+.imp-table input[type=checkbox] { width: auto; }
+.imp-dialog { border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 10px 40px rgba(0,0,0,.25); padding: 16px 18px; }
+.imp-head select { width: auto; max-width: 100%; }

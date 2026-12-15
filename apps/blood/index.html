@@ -29,6 +29,7 @@
       <label class="file-btn">患者マスタ取込（Excel）<input type="file" id="master-file" accept=".xlsx,.xlsm,.xls,.csv" hidden></label>
       <span class="hint" id="master-status">患者マスタ未取込</span>
     </div>
+    <label class="file-btn ledger-imp" title="以前に使っていた「特定生物由来製品使用記録簿」（様式第2の2）の Excel から、投与の記録を取り込みます">以前の帳簿（Excel）を取込<input type="file" id="ledger-file" accept=".xlsx,.xlsm,.xls" hidden></label>
     <input type="search" id="patient-search" placeholder="氏名・ID・ふりがなで検索" autocomplete="off">
     <p class="hint" id="search-hint">登録済みの患者を表示しています。検索すると患者マスタの患者も出るので、押すと登録できます。</p>
     <ul id="patient-list" class="patient-list"></ul>
@@ -200,6 +201,21 @@
   </main>
 </div>
 <div id="tip" class="tip" hidden></div>
+
+<!-- 以前の帳簿の取込（確認） -->
+<dialog id="imp-dialog" class="imp-dialog no-print">
+  <form id="imp-form" method="dialog" autocomplete="off">
+    <h2>以前の帳簿の取込</h2>
+    <p class="hint" id="imp-sum"></p>
+    <p class="hint">取り込む行にチェックを付けてください。使用年月日は「2021/05/08」の形にしてあります（R3 5/8 などの和暦も読み替え済み）。
+      読めなかった日付・推定した製剤は、この画面で直せます。赤血球製剤は単位数を入れると累積に入ります。すでに同じ記録（同じ日・同じロット番号）があれば、最初はチェックを外しています。</p>
+    <div id="imp-body"></div>
+    <div class="dialog-btns">
+      <button type="button" id="imp-cancel">やめる</button>
+      <button type="submit" class="primary" id="imp-ok">チェックした行を取り込む</button>
+    </div>
+  </form>
+</dialog>
 
 <!-- マスタにない患者の登録 -->
 <dialog id="add-dialog" class="add-dialog no-print">
