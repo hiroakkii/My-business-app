@@ -278,7 +278,7 @@
     if (!pts.length || !window.BloodLogic) return section('blood', '血液製剤', none(), { empty: true });
     const B = window.BloodLogic, x = pts[0];
     const st = B.ferritinStatus(x);
-    const one = (k, d) => { const l = B.latestLab(x.labs, k); return l ? '<b>' + esc(Number(l[k]).toFixed(d)) + '</b>（' + esc(P.fmtDate(l.date)) + '）' : '－'; };
+    const one = (k, d) => { const l = B.latestLab(x.labs, k); return l ? '<b>' + esc(k === 'plt' && l.pltLt ? B.pltText(l) : Number(l[k]).toFixed(d)) + '</b>（' + esc(P.fmtDate(l.date)) + '）' : '－'; };
     const txs = (x.txs || []).filter((t) => t && t.date).slice().sort((a, b) => b.date.localeCompare(a.date));
     const fer = st.level === 0 ? '' : st.warn
       ? '<span class="alert">赤血球製剤の累積が ' + st.limit + ' 単位を超えました（' + esc(P.fmtDate(st.crossDate)) + '）。フェリチン未確認</span>'

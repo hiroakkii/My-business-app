@@ -188,3 +188,14 @@ test('帳簿の取込: ロット番号が2つなら2本分の単位数', () => {
   assert.strictEqual(b[0].rows[0].units, 4);
   assert.strictEqual(b[0].rows[0].ml, 560);
 });
+
+test('Plt の「1.0未満」', () => {
+  assert.deepStrictEqual(L.parseLt('1.0未満'), { v: 1, lt: true });
+  assert.deepStrictEqual(L.parseLt('<1.0'), { v: 1, lt: true });
+  assert.deepStrictEqual(L.parseLt('＜１'), { v: 1, lt: true });
+  assert.deepStrictEqual(L.parseLt('2.5'), { v: 2.5, lt: false });
+  assert.deepStrictEqual(L.parseLt(''), { v: null, lt: false });
+  assert.ok(Number.isNaN(L.parseLt('abc').v));
+  assert.strictEqual(L.pltText({ plt: 1, pltLt: true }), '1.0未満');
+  assert.strictEqual(L.pltText({ plt: 2.5 }), '2.5');
+});

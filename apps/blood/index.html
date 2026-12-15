@@ -72,7 +72,7 @@
             <input type="hidden" name="id">
             <label class="f date-f">採血日<span class="date-in"><input name="date" class="date-text" inputmode="numeric" placeholder="例: 2026/12/01" required><span class="cal-btn" title="カレンダーから選ぶ"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><rect x="1.5" y="2.5" width="13" height="12" rx="2" fill="none" stroke="currentColor"/><path d="M1.5 6h13M5 1v3M11 1v3" stroke="currentColor"/></svg><input type="date" class="cal-native" tabindex="-1" aria-label="カレンダーから選ぶ"></span></span></label>
             <label class="f">Hb<span class="unit-in"><input name="hb" inputmode="decimal" placeholder="例: 7.2"><span>g/dL</span></span></label>
-            <label class="f">Plt<span class="unit-in"><input name="plt" inputmode="decimal" placeholder="例: 2.5"><span>×10⁴/μL</span></span></label>
+            <label class="f plt-f">Plt<span class="unit-in"><input name="plt" placeholder="例: 2.5"><span>×10⁴/μL</span><button type="button" class="small lt-btn" title="検査結果が「1.0未満」（1万/μL 未満）のときに押します。もう一度押すと消します">1.0未満</button></span></label>
             <label class="f">フェリチン<span class="unit-in"><input name="ferritin" inputmode="decimal" placeholder="測ったときだけ"><span>ng/mL</span></span></label>
             <label class="f wide">メモ<input name="memo"></label>
             <div class="form-btns">
@@ -80,7 +80,7 @@
               <button type="button" id="lab-cancel" hidden>編集をやめる</button>
             </div>
           </form>
-          <p class="hint">Hb・Plt・フェリチンのうち、測ったものだけ入れてください。Plt は「万/μL」（例: 2.5万 → 2.5）で入れます。</p>
+          <p class="hint">Hb・Plt・フェリチンのうち、測ったものだけ入れてください。Plt は「万/μL」（例: 2.5万 → 2.5）で入れます。「1.0未満」のときは横のボタンを押してください（「&lt;1.0」と入れても同じです）。</p>
           <p class="rec-msg" id="lab-msg"></p>
         </section>
 
@@ -152,7 +152,7 @@
             <form id="cal-lab-form" class="rec-form cal-lab" autocomplete="off">
               <div class="cal-lab-date"><span class="hint">採血日</span><b id="cal-lab-date">カレンダーの日付を押してください</b><span class="hint" id="cal-lab-state"></span></div>
               <label class="f">Hb<span class="unit-in"><input name="hb" inputmode="decimal" placeholder="例: 7.2"><span>g/dL</span></span></label>
-              <label class="f">Plt<span class="unit-in"><input name="plt" inputmode="decimal" placeholder="例: 2.5"><span>×10⁴/μL</span></span></label>
+              <label class="f plt-f">Plt<span class="unit-in"><input name="plt" placeholder="例: 2.5"><span>×10⁴/μL</span><button type="button" class="small lt-btn" title="検査結果が「1.0未満」（1万/μL 未満）のときに押します。もう一度押すと消します">1.0未満</button></span></label>
               <label class="f">フェリチン<span class="unit-in"><input name="ferritin" inputmode="decimal" placeholder="測ったときだけ"><span>ng/mL</span></span></label>
               <label class="f wide">メモ<input name="memo"></label>
               <div class="form-btns"><button type="submit" class="primary" id="cal-lab-save" disabled>保存</button></div>
