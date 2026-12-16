@@ -131,3 +131,4 @@ html.printlike body.pharm .pk-off, html.printlike body.pharm .pk-coloff { opacit
   .no-print { display: none !important; }
   table.list th, tr.ru td, tr.yellow td, tr.red td, tr.vs-over td, .chip, .g, .alert, .tags i { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }
+.rx-om { font-size: 0.85em; color: #24508f; margin-left: 2px; white-space: nowrap; }

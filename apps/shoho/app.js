@@ -303,7 +303,9 @@
   const DATE_FIELDS = { last: '#e-last', zanEnd: '#e-zanend', m1: '#e-m1', m2: '#e-m2', m3: '#e-m3' };
   function rxBadge(p) {
     const a = L.activeTempEnd(p, today());
-    return a ? ' <span class="rx-badge" title="続いている臨時処方があります">臨時' + (a.end ? ' ' + DS(a.end) + 'まで' : '') + '</span>' : '';
+    if (!a) return '';
+    return (a.temp ? ' <span class="rx-badge" title="続いている臨時処方があります">臨時' + (a.end ? ' ' + DS(a.end) + 'まで' : '') + '</span>' : '') +
+      (a.omamori ? ' <span class="rx-badge omamori" title="お守りとして出している薬があります">お守り</span>' : '');
   }
   function cumInfo(p) {
     if (!L.cumStarted(p)) return '前回処方時点 残薬を入れると数え始めます（前回処方日に出した日数を含めます）。わかる場合は直接入れてください。';
@@ -511,9 +513,12 @@
         const end = start ? L.rxEnd(start, it) : '';
         const left = end ? L.diffDays(end, t) + 1 : null;
         const cls = end ? (left <= 0 ? 'ended' : left <= 3 ? 'soon' : '') : '';
-        return '<tr class="' + cls + '"><td>' + esc(it.name) + '</td><td class="nowrap">' + esc(it.qty) + '</td><td class="nowrap">' + esc(it.usage) + '</td><td>' + esc(it.timing) + '</td>' +
+        const st = it.start && it.start !== start ? it.start : '';
+        const wait = st && st > t;
+        return '<tr class="' + cls + '"><td>' + esc(it.name) + (it.omamori ? ' <span class="rx-badge omamori">お守り</span>' : '') +
+          (st ? ' <span class="rx-from' + (wait ? ' wait' : '') + '">' + DS(st) + 'から使用' + (wait ? '（まだ）' : '') + '</span>' : '') + '</td><td class="nowrap">' + esc(it.qty) + '</td><td class="nowrap">' + esc(it.usage) + '</td><td>' + esc(it.timing) + '</td>' +
           '<td class="num nowrap">' + (it.days ? esc(it.days) + '日間' : it.times ? esc(it.times) + '回分' : '') + '</td>' +
-          (start ? '<td class="nowrap">' + (end ? DS(end) + (left <= 0 ? ' 終了' : '　あと' + left + '日') : '') + '</td>' : '') + '</tr>';
+          (start ? '<td class="nowrap">' + (it.omamori ? '使うときに' : end ? DS(end) + (left <= 0 ? ' 終了' : '　あと' + left + '日') : '') + '</td>' : '') + '</tr>';
       }).join('') + '</tbody></table>';
   }
   function renderRx() {
@@ -543,10 +548,10 @@
     const list = rx.temp.map((x) => ({ x, s: L.tempState(x, t) })).sort((a, b) => String(b.x.start).localeCompare(String(a.x.start)));
     const shown = list.filter((o) => showEnded || o.s.state !== 'ended');
     const nEnded = list.length - list.filter((o) => o.s.state !== 'ended').length;
-    const lab = { ended: '終了', open: '日数なし' };
+    const lab = { ended: '終了', open: '日数なし', omamori: 'お守り（使い切るか「終了にする」まで表示）' };
     $('#rx-temp').innerHTML = shown.map(({ x, s }) => '<div class="rx-temp st-' + s.state + '">' +
       '<div class="rx-h"><b>' + D(x.start) + ' から</b>' + (s.end ? '<span>' + DS(s.end) + ' まで</span>' : '') +
-      '<span class="rx-st">' + (s.state === 'active' || s.state === 'soon' ? 'あと' + s.left + '日' : lab[s.state]) + (x.done ? '（終了にした）' : '') + '</span>' +
+      '<span class="rx-st">' + (s.state === 'active' || s.state === 'soon' ? 'あと' + s.left + '日' + (s.omamori ? '・お守りあり' : '') : lab[s.state]) + (x.done ? '（終了にした）' : '') + '</span>' +
       (x.memo ? '<span class="hint">' + esc(x.memo) + '</span>' : '') + '<span class="spacer"></span>' +
       '<button type="button" class="small" data-tfix="' + esc(x.id) + '">直す</button>' +
       '<button type="button" class="small" data-tdone="' + esc(x.id) + '">' + (x.done ? '終了を取り消す' : '終了にする') + '</button>' +
@@ -614,6 +619,8 @@
     const f = (k, cls) => '<td><input data-k="' + k + '" class="' + (cls || '') + '" value="' + esc(it[k]) + '" autocomplete="off"' +
       (k === 'name' ? ' data-drug-ac placeholder="文字を入れると候補が出ます"' : '') + '></td>';
     return '<tr>' + f('name', 'w-name') + f('qty', 'w-xs') + f('usage', 'w-xs') + f('timing') + f('days', 'w-xs num') + f('times', 'w-xs num') +
+      '<td><input data-k="start" class="w-date" value="' + esc(it.start ? L.fmtDate(it.start, false) : '') + '" autocomplete="off" placeholder="処方日から" title="処方日と違う日から使う薬だけ入れてください（例: 2026/12/20、12/20）"></td>' +
+      '<td class="ctr"><input type="checkbox" data-k="omamori"' + (it.omamori ? ' checked' : '') + ' title="お守り（使うときだけ。終わりの日を計算しません）"></td>' +
       '<td class="rx-end nowrap"></td><td><button type="button" class="small danger" data-rowdel title="この行を消す">×</button></td></tr>';
   }
   function rxRowsRead() {
@@ -621,15 +628,23 @@
     let bad = '';
     $$('#rx-rows tr').forEach((tr) => {
       const it = {};
-      $$('input', tr).forEach((inp) => { it[inp.dataset.k] = inp.value.normalize('NFKC').trim(); });
+      $$('input', tr).forEach((inp) => { it[inp.dataset.k] = inp.type === 'checkbox' ? inp.checked : inp.value.normalize('NFKC').trim(); });
       if (!it.name) return;
+      let st = '';
+      if (it.start) {
+        st = L.dateFromInput(it.start, today());
+        if (!st) bad = it.name + ' の使用開始日は 年/月/日 の形で入れてください。';
+      }
       ['days', 'times'].forEach((k) => {
         if (it[k] === '') return;
         const n = L.posInt(it[k]);
         if (!n) bad = it.name + ' の' + (k === 'days' ? '日数' : '回分') + 'は数字で入れてください。';
         it[k] = n || '';
       });
-      items.push({ name: it.name, qty: it.qty, usage: it.usage, timing: it.timing, days: it.days, times: it.times });
+      const o = { name: it.name, qty: it.qty, usage: it.usage, timing: it.timing, days: it.days, times: it.times };
+      if (st) o.start = st;
+      if (it.omamori) o.omamori = true;
+      items.push(o);
     });
     return bad ? { error: bad } : { items };
   }
@@ -647,9 +662,10 @@
       $('#rx-diff').hidden = true;
       const start = getDate($('#rx-start'));
       $$('#rx-rows tr').forEach((tr) => {
-        const d = L.posInt($('input[data-k="days"]', tr).value.normalize('NFKC'));
-        const end = start && d ? L.addDays(start, d - 1) : '';
-        $('.rx-end', tr).textContent = end ? DS(end) + ' まで' : '';
+        const it = { days: $('input[data-k="days"]', tr).value.normalize('NFKC'), omamori: $('input[data-k="omamori"]', tr).checked,
+          start: L.dateFromInput($('input[data-k="start"]', tr).value, today()) || '' };
+        const end = L.rxEnd(start, it);
+        $('.rx-end', tr).textContent = it.omamori ? '使うときに' : end ? DS(end) + ' まで' : '';
       });
     }
   }

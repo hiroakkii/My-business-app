@@ -333,3 +333,12 @@ table.rx-otc tr.editing td { background: var(--soon); }
 .drug-ac .tag { font-size: 10px; font-weight: normal; border-radius: 3px; padding: 0 4px; margin-left: 6px; }
 .drug-ac .tag.sen { background: #e3ecfa; color: #24508f; }
 .drug-ac .tag.kou { background: #e6f4ea; color: #2b6a3a; }
+/* 薬ごとの使用開始日・お守り */
+.rx-badge.omamori { background: #e8f1fb; border-color: #8fb6e0; color: #24508f; }
+.rx-from { font-size: 11px; color: var(--muted); margin-left: 4px; white-space: nowrap; }
+.rx-from.wait { color: #9a6b00; font-weight: bold; }
+.rx-temp.st-omamori { border-color: #8fb6e0; }
+.rx-temp.st-omamori .rx-st { color: #24508f; }
+table.rx-ed .w-date { width: 7.5em; }
+table.rx-ed td.ctr { text-align: center; }
+table.rx-ed input[type=checkbox] { width: auto; }
