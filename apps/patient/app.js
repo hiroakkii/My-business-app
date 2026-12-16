@@ -323,23 +323,25 @@
     const thc = (k, t, c) => th(k, t).replace('<th', '<th class="' + c + '"');
     const head = '<thead><tr>' + thc('shoho.rxName', '薬剤名', 'c-name') + thc('shoho.rxQty', '用量', 'c-qty') +
       thc('shoho.rxUsage', '用法', 'c-usage') + thc('shoho.rxDays', '日数', 'c-days') + '</tr></thead>';
-    const line = (it) => '<tr><td>' + esc(it.name) + '</td><td>' + esc(it.qty || '') + '</td><td>' + esc([it.usage, it.timing].filter(Boolean).join(' ')) + '</td><td>' +
+    const line = (it, start) => '<tr><td>' + esc(it.name) + (it.omamori ? '<span class="rx-om">（お守り）</span>' : '') +
+      (it.start && it.start !== start ? '<span class="rx-om">（' + esc(S.fmtDate(it.start, false)) + 'から使用）</span>' : '') + '</td><td>' + esc(it.qty || '') + '</td><td>' + esc([it.usage, it.timing].filter(Boolean).join(' ')) + '</td><td>' +
       (it.days ? esc(it.days) + '日間' : it.times ? esc(it.times) + '回分' : '') + '</td></tr>';
     let h = '';
     if (rx.regular) {
       h += '<div' + pk('shoho.regular') + '><p class="sub pk-host"><b>定期処方</b>（' + esc(S.fmtDate(rx.regular.since)) + ' に登録）</p><table class="list rx-t" data-fitgroup="rx">' + head + '<tbody>' +
-        rx.regular.items.map(line).join('') + '</tbody></table></div>';
+        rx.regular.items.map((it) => line(it, '')).join('') + '</tbody></table></div>';
     }
     const temps = rx.temp.map((y) => ({ y, s: S.tempState(y, t) })).filter((o) => o.s.state !== 'ended')
       .sort((a, b) => String(b.y.start).localeCompare(String(a.y.start)));
     temps.forEach(({ y, s }) => {
-      h += '<div' + pk('shoho.temp.' + y.id) + '><p class="sub pk-host"><b>臨時処方</b> ' + esc(S.fmtDate(y.start)) + ' から' + (s.end ? ' ' + esc(S.fmtDate(s.end)) + ' まで（あと' + s.left + '日）' : '') +
-        (y.memo ? '　' + esc(y.memo) : '') + '</p><table class="list rx-t" data-fitgroup="rx">' + head + '<tbody>' + y.items.map(line).join('') + '</tbody></table></div>';
+      h += '<div' + pk('shoho.temp.' + y.id) + '><p class="sub pk-host"><b>臨時処方</b> ' + esc(S.fmtDate(y.start)) + ' から' +
+        (s.state === 'omamori' ? '（お守り）' : s.end ? ' ' + esc(S.fmtDate(s.end)) + ' まで（あと' + s.left + '日）' : '') +
+        (y.memo ? '　' + esc(y.memo) : '') + '</p><table class="list rx-t" data-fitgroup="rx">' + head + '<tbody>' + y.items.map((it) => line(it, y.start)).join('') + '</tbody></table></div>';
     });
     // 他院処方
     (rx.other || []).forEach((y) => {
       h += '<div' + pk('shoho.other.' + y.id) + '><p class="sub pk-host"><b>他院処方</b> ' + esc(y.clinic || '医療機関 未入力') + (y.memo ? '　' + esc(y.memo) : '') +
-        '</p><table class="list rx-t" data-fitgroup="rx">' + head + '<tbody>' + y.items.map(line).join('') + '</tbody></table></div>';
+        '</p><table class="list rx-t" data-fitgroup="rx">' + head + '<tbody>' + y.items.map((it) => line(it, '')).join('') + '</tbody></table></div>';
     });
     // OTC・健康食品（リンクは画面だけ。印刷には品名・メモ）
     if (rx.otc && rx.otc.length) {

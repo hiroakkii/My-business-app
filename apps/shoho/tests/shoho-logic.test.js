@@ -449,16 +449,16 @@ test('処方内容: 臨時処方のいつまで・状態、定期処方の日数
   assert.strictEqual(L.rxEnd('2026-12-10', { days: 7 }), '2026-12-16');   // 開始日を1日目
   assert.strictEqual(L.rxEnd('2026-12-10', { days: '' }), '');
   const t = { start: '2026-12-10', items: [{ days: 7 }, { days: 3 }, { days: '' }] };
-  assert.deepStrictEqual(L.tempState(t, '2026-12-11'), { end: '2026-12-16', state: 'active', left: 6 });
-  assert.deepStrictEqual(L.tempState(t, '2026-12-14'), { end: '2026-12-16', state: 'soon', left: 3 });
-  assert.deepStrictEqual(L.tempState(t, '2026-12-16'), { end: '2026-12-16', state: 'soon', left: 1 });
-  assert.deepStrictEqual(L.tempState(t, '2026-12-17'), { end: '2026-12-16', state: 'ended', left: 0 });
+  assert.deepStrictEqual(L.tempState(t, '2026-12-11'), { end: '2026-12-16', state: 'active', left: 6, omamori: false });
+  assert.deepStrictEqual(L.tempState(t, '2026-12-14'), { end: '2026-12-16', state: 'soon', left: 3, omamori: false });
+  assert.deepStrictEqual(L.tempState(t, '2026-12-16'), { end: '2026-12-16', state: 'soon', left: 1, omamori: false });
+  assert.deepStrictEqual(L.tempState(t, '2026-12-17'), { end: '2026-12-16', state: 'ended', left: 0, omamori: false });
   assert.strictEqual(L.tempState(Object.assign({}, t, { done: true }), '2026-12-11').state, 'ended');
   assert.strictEqual(L.tempState({ start: '2026-12-10', items: [{ times: 10 }] }, '2026-12-11').state, 'open');
   assert.deepStrictEqual(L.regularDaysDiff([{ days: 30 }, { days: 28 }, { days: '' }], 28), [30]);
   assert.deepStrictEqual(L.regularDaysDiff([{ days: 28 }], 28), []);
   const p = { rx: { temp: [t, { start: '2026-12-01', items: [{ days: 3 }] }] } };
-  assert.deepStrictEqual(L.activeTempEnd(p, '2026-12-11'), { end: '2026-12-16' });
+  assert.deepStrictEqual(L.activeTempEnd(p, '2026-12-11'), { end: '2026-12-16', temp: true, omamori: false });
   assert.strictEqual(L.activeTempEnd(p, '2026-12-20'), null);
   assert.deepStrictEqual(L.rxOf({}), { regular: null, regHistory: [], temp: [], other: [], otc: [] });
 });
@@ -475,4 +475,28 @@ test('他院処方・OTC: rxOf の既定と safeUrl', () => {
   assert.equal(L.safeUrl('ｈｔｔｐｓ：／／example.com'), 'https://example.com');
   assert.equal(L.safeUrl('javascript:alert(1)'), null);
   assert.equal(L.safeUrl('example.com'), null);
+});
+
+test('薬ごとの使用開始日・お守り', () => {
+  // 使用開始日があれば、その日を1日目に数える
+  assert.equal(L.rxEnd('2026-12-01', { days: 7 }), '2026-12-07');
+  assert.equal(L.rxEnd('2026-12-01', { days: 7, start: '2026-12-10' }), '2026-12-16');
+  assert.equal(L.rxEnd('2026-12-01', { days: 7, omamori: true }), '');
+  // お守りを含む臨時処方は、ほかの薬が終わっても終わった処方にしない
+  const t = { start: '2026-12-01', items: [{ name: '試験錠', days: 5 }, { name: '試験頓用', times: 5, omamori: true }] };
+  assert.equal(L.tempState(t, '2026-12-03').state, 'soon');
+  assert.equal(L.tempState(t, '2026-12-03').omamori, true);
+  assert.equal(L.tempState(t, '2026-12-20').state, 'omamori');
+  assert.equal(L.tempState(Object.assign({}, t, { done: true }), '2026-12-20').state, 'ended');
+  // お守りだけの処方
+  const o = { start: '2026-12-01', items: [{ name: '試験頓用', days: 3, omamori: true }] };
+  assert.equal(L.tempState(o, '2027-01-01').state, 'omamori');
+  assert.deepEqual(L.activeTempEnd({ rx: { temp: [o] } }, '2027-01-01'), { end: '', temp: false, omamori: true });
+  assert.deepEqual(L.activeTempEnd({ rx: { temp: [t] } }, '2026-12-03'), { end: '2026-12-05', temp: true, omamori: true });
+  // 使用開始日が後なら、終わりも後ろへ
+  const w = { start: '2026-12-01', items: [{ name: '試験錠', days: 5, start: '2026-12-20' }] };
+  assert.equal(L.tempState(w, '2026-12-10').state, 'active');
+  assert.equal(L.tempState(w, '2026-12-10').end, '2026-12-24');
+  // 定期処方の日数の違いにお守りは含めない
+  assert.deepEqual(L.regularDaysDiff([{ days: 14 }, { days: 30, omamori: true }], 14), []);
 });

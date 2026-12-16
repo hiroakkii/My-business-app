@@ -666,21 +666,31 @@
     return [it.qty, it.usage, it.timing, it.days ? it.days + '日間' : '', it.times ? it.times + '回分' : ''].filter(Boolean).join(' ');
   }
   // 臨時処方の薬がいつまであるか（開始日を1日目として数える。日数の無い薬は ''）
-  function rxEnd(start, it) { return isISO(start) && posInt(it.days) ? addDays(start, posInt(it.days) - 1) : ''; }
+  // 薬ごとの使用開始日（it.start。無ければ処方の開始日）。お守り（it.omamori）は使うときだけなので「いつまで」を出さない
+  function itemStart(start, it) { return it && isISO(it.start) ? it.start : start; }
+  function rxEnd(start, it) {
+    if (!it || it.omamori) return '';
+    const s0 = itemStart(start, it);
+    return isISO(s0) && posInt(it.days) ? addDays(s0, posInt(it.days) - 1) : '';
+  }
   // 臨時処方1回分の状態: { end（いちばん遅い日）, state: 'active'|'soon'|'ended'|'open'（日数の無い薬だけ）, left（あと何日） }
   //   done（終了にした）なら ended。soon は残り3日以内
+  //   お守りの薬を含む処方は、ほかの薬が終わっても終わった処方にしない（state 'omamori'。「終了にする」を押せば ended）
   function tempState(t, today) {
-    const ends = (t.items || []).map((it) => rxEnd(t.start, it)).filter(Boolean).sort();
+    const items = t.items || [];
+    const omamori = items.some((it) => it && it.omamori);
+    const ends = items.map((it) => rxEnd(t.start, it)).filter(Boolean).sort();
     const end = ends.length ? ends[ends.length - 1] : '';
-    if (t.done) return { end, state: 'ended', left: 0 };
-    if (!end) return { end, state: 'open', left: '' };
-    const left = diffDays(end, today) + 1;
-    return { end, state: left <= 0 ? 'ended' : left <= 3 ? 'soon' : 'active', left: Math.max(0, left) };
+    if (t.done) return { end, state: 'ended', left: 0, omamori };
+    const left = end ? diffDays(end, today) + 1 : '';
+    if (omamori && (!end || left <= 0)) return { end, state: 'omamori', left: end ? 0 : '', omamori };
+    if (!end) return { end, state: 'open', left: '', omamori };
+    return { end, state: left <= 0 ? 'ended' : left <= 3 ? 'soon' : 'active', left: Math.max(0, left), omamori };
   }
   // 定期処方の日数が処方管理の「処方日数（基本）」と違うか（日数の無い薬は比べない）。違う日数の一覧
   function regularDaysDiff(items, days) {
     const base = posInt(days);
-    const ds = Array.from(new Set((items || []).map((it) => posInt(it.days)).filter(Boolean)));
+    const ds = Array.from(new Set((items || []).filter((it) => !it.omamori).map((it) => posInt(it.days)).filter(Boolean)));
     return base ? ds.filter((d) => d !== base) : [];
   }
   // URL として開いてよいか（http/https のみ。前後の空白・全角は直す。空は ''、使えないものは null）
@@ -701,15 +711,20 @@
     };
   }
   // 続いている臨時処方（終わっていないもの）のうち、いちばん遅い「いつまで」
+  //   { end, temp（お守り以外で続いている臨時処方がある）, omamori（お守りがある） }
   function activeTempEnd(p, today) {
-    let end = '', any = false;
+    let end = '', any = false, temp = false, omamori = false;
     rxOf(p).temp.forEach((t) => {
       const s = tempState(t, today);
       if (s.state === 'ended') return;
       any = true;
-      if (s.end > end) end = s.end;
+      if (s.omamori) omamori = true;
+      if (s.state !== 'omamori' && (t.items || []).some((it) => it && !it.omamori)) {
+        temp = true;
+        if (s.end > end) end = s.end;
+      }
     });
-    return any ? { end } : null;
+    return any ? { end, temp, omamori } : null;
   }
 
   // ---------- 印刷用 ----------
@@ -907,7 +922,7 @@
     majorityDate, prevWorkday, facilityKey, facilityCalc,
     normId, normName, isExcludedPatient, ghFromAddress, resolveGh, parseMasterRows, syncWithMaster, newPatient, masterCheck,
     searchNorm, matches, kanaKey, parseWorkbook, newFacility,
-    parseRx, rxLine, rxEnd, tempState, regularDaysDiff, rxOf, activeTempEnd, safeUrl, OTC_KINDS,
+    parseRx, rxLine, rxEnd, tempState, regularDaysDiff, rxOf, activeTempEnd, itemStart, safeUrl, OTC_KINDS,
     projectVisits, facilityIndex, visitsByDay, withNote, NO_PHARM, monthStart, monthEnd, calendarData, dayRows, faxSheets, facilityZanList, visitSchedule,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
