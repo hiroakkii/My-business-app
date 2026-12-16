@@ -199,12 +199,70 @@
     return abbrUnit(d.unit) || unitFromSpec(d.spec) || unitFromName(d.name);
   }
 
+  // ---- 処方の書き方（処方管理の定期・臨時処方と同じ: 量・用法・服用時点・使い方・日数・回分） ----
+  // 量「3C」「1.5g」「1本」→ {n, unit}。数字で始まらなければ null
+  function parseQty(v) {
+    var m = String(v == null ? '' : v).normalize('NFKC').trim().match(/^(\d+(?:\.\d+)?)\s*(.*)$/);
+    return m ? { n: Number(m[1]), unit: m[2].trim() } : null;
+  }
+  function posInt(v) {
+    var m = String(v == null ? '' : v).normalize('NFKC').trim().match(/^(\d+)/);
+    return m && Number(m[1]) > 0 ? Number(m[1]) : 0;
+  }
+  // 在庫の数量: 日数があれば 量（1日量）×日数、回分があれば 量（1回量）×回分。計算できなければ null
+  function calcQuantity(it) {
+    var q = parseQty(it && it.qty);
+    if (!q) return null;
+    var k = posInt(it.days) || posInt(it.times);
+    if (!k) return null;
+    return { n: Math.round(q.n * k * 1000) / 1000, unit: q.unit };
+  }
+  // 入っている数量が計算と合うか: 'ok' / 'diff'（合わない）/ ''（計算できない・数量なし）
+  function quantityCheck(it) {
+    var c = calcQuantity(it);
+    if (!c || it.quantity === '' || it.quantity == null || isNaN(Number(it.quantity))) return '';
+    var unit = abbrUnit(it.unit) || String(it.unit || '');
+    var cu = abbrUnit(c.unit) || c.unit;
+    return Number(it.quantity) === c.n && (!cu || !unit || cu === unit) ? 'ok' : 'diff';
+  }
+  // 処方の書き方が入っているか（量・用法・服用時点・日数・回分のどれか）
+  function hasRx(s) {
+    return !!(s && ['qty', 'timing', 'days', 'times'].some(function (k) { return String(s[k] == null ? '' : s[k]).trim(); }));
+  }
+  // 1行の処方「アモキシシリンカプセル<TAB>3C<TAB>3×1<TAB>毎食前<TAB>5日間」を読む（タブか2つ以上の空白、無ければ空白で区切る。薬剤名は省略可）
+  //   → { name, qty, usage, timing, days, times }
+  function parseRxLine(text) {
+    var t = String(text == null ? '' : text).normalize('NFKC').replace(/^\s*(?:\(\d+\)|\d+[).．:])\s*/, '');
+    var sep = /\t| {2,}/.test(t.trim()) ? /\t| {2,}/ : /\s+/;   // タブや広い空白が無ければ1つの空白で区切る
+    var parts = t.split(sep).map(function (x) { return x.trim(); }).filter(Boolean);
+    var o = { name: '', qty: '', usage: '', timing: '', days: '', times: '' };
+    var rest = [];
+    parts.forEach(function (x, i) {
+      var m;
+      if ((m = x.match(/^(\d+)\s*(?:日間|日分|日)$/))) o.days = m[1];
+      else if ((m = x.match(/^(\d+)\s*回分$/))) o.times = m[1];
+      else if (/^\d+(?:\.\d+)?\s*[A-Za-zμµ%ぁ-んァ-ヶ一-龥]{0,4}$/.test(x) && !o.qty && (i > 0 || parts.length < 5)) o.qty = x;
+      else if (/^(?:\d+\s*[×xX*]\s*\d+|分\s*\d+|1日\s*\d+\s*回|1回)$/.test(x) && !o.usage) o.usage = x;
+      else rest.push({ x: x, i: i });
+    });
+    if (rest.length && rest[0].i === 0) o.name = rest.shift().x;
+    o.timing = rest.map(function (r) { return r.x; }).join(' ');
+    return o;
+  }
+  // 1行で見せる処方（例: 3C　3×1　毎食前　5日間）
+  function rxText(s) {
+    if (!s) return '';
+    return [s.qty, s.usage, s.timing, posInt(s.days) ? posInt(s.days) + '日間' : '', posInt(s.times) ? posInt(s.times) + '回分' : '']
+      .map(function (x) { return String(x == null ? '' : x).trim(); }).filter(Boolean).join('　');
+  }
+
   // ---- お気に入りセット ----
   // セットの中身の表示（例: 「アモキシシリンカプセル250mg 12C」）
   function favSetDetail(s) {
     if (!s) return '';
     const q = String(s.quantity == null ? '' : s.quantity).trim();
-    return String(s.drugName || '').trim() + (q ? ' ' + q + String(s.unit || '').trim() : '');
+    const rx = hasRx(s) ? rxText(s) : '';
+    return String(s.drugName || '').trim() + (rx ? ' ' + rx : q ? ' ' + q + String(s.unit || '').trim() : '');
   }
 
   // ボタンに出す名前（名前が無ければ中身）
@@ -267,6 +325,12 @@
     unitFromSpec: unitFromSpec,
     unitOfDrug: unitOfDrug,
     favSetDetail: favSetDetail,
+    parseQty: parseQty,
+    calcQuantity: calcQuantity,
+    quantityCheck: quantityCheck,
+    hasRx: hasRx,
+    parseRxLine: parseRxLine,
+    rxText: rxText,
     favSetLabel: favSetLabel,
     doctorKey: doctorKey,
     waitingDays: waitingDays,

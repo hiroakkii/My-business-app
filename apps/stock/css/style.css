@@ -283,3 +283,22 @@ body.memo-open #memo-overlay, body.waiting-open #waiting-overlay {
 
 .warn:not(:empty) { margin-top: 4px; padding: 6px 8px; background: #fff4d6; border: 1px solid var(--yellow-strong); border-radius: 4px; font-weight: normal; font-size: 13px; color: #5c4300; }
 .warn a { color: var(--primary); font-weight: bold; }
+/* 処方の書き方（量・用法・服用時点・使い方・日数・回分。処方管理の定期・臨時処方と同じ並び） */
+.rx-line { display: flex; flex-direction: column; gap: 4px; }
+table.rx-in { border-collapse: collapse; width: 100%; font-size: 13px; }
+table.rx-in th { text-align: left; font-weight: normal; color: #667; font-size: 12px; padding: 2px 4px; }
+table.rx-in td { padding: 2px 4px; }
+table.rx-in input { width: 100%; box-sizing: border-box; background: #fffbea; }
+table.rx-in input.w-xs { width: 6.5em; }
+table.rx-in input.num { text-align: right; }
+.rx-line .rx-paste { font-size: 12px; color: #555; }
+.warn-text { color: #b42318; font-weight: bold; }
+dialog.rxbulk-dialog { width: min(1040px, 96vw); max-width: 96vw; }
+#rxbulk-table td, #rxbulk-table th { white-space: nowrap; }
+#rxbulk-table td:nth-child(7) { white-space: normal; min-width: 8em; }
+.rxbulk-input { display: flex; flex-direction: column; gap: 4px; background: #f4f8fd; border: 1px solid var(--border); border-radius: 6px; padding: 8px; }
+.rxbulk-tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.rxbulk-tools input[type=search] { min-width: 16em; }
+.rxbulk-wrap { max-height: 46vh; overflow: auto; }
+.ok-text { color: #1b7a3a; }
+.buttons .spacer { flex: 1; }

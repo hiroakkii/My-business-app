@@ -15,7 +15,7 @@
   var C = window.BackupCore;
   if (!C || !APP || !C.DATA_APPS[APP]) return;
   var SHOW_MS = 15000;
-  var DELETE_WORDS = /削除|消去|空にします|外しますか/;
+  var DELETE_WORDS = /削除|消去|空にします|外しますか|まとめて変更します/;
 
   // アプリごとの決まりごと
   /* global state */
@@ -105,7 +105,7 @@
     bar.setAttribute('role', 'status');
     var m = document.createElement('span');
     m.className = 'undo-msg';
-    m.textContent = /消去|空にします/.test(text) ? '消去しました' : /外しますか/.test(text) ? '外しました' : '削除しました';
+    m.textContent = /消去|空にします/.test(text) ? '消去しました' : /外しますか/.test(text) ? '外しました' : /まとめて変更します/.test(text) ? 'まとめて変更しました' : '削除しました';
     var b = document.createElement('button');
     b.type = 'button'; b.textContent = '元に戻す';
     b.title = '削除する前の状態に戻して、画面を読み込み直します（そのあとに入力した内容も元に戻ります）';

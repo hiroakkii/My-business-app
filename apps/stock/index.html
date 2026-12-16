@@ -41,6 +41,7 @@
           <option value="green">期限内</option>
         </select>
         <label class="check"><input type="checkbox" id="stock-show-closed"> 使用済・廃棄も表示</label>
+        <button type="button" id="rxbulk-open" title="量・用法・服用時点・日数・回分が入っていないお守り薬を一覧にし、選んだものにまとめて入れます">処方の書き方をまとめて入力</button>
       </div>
       <div class="legend">
         <span class="chip yellow">黄色</span> 処方日から有効期限の半分が経過
@@ -211,8 +212,11 @@
         <input type="hidden" name="id">
         <label>ボタンの名前<input name="name" placeholder="空欄なら「薬剤名 数量」"></label>
         <label>薬剤名 <span class="req">*</span><input name="drugName" list="dl-drugs" required></label>
-        <label>数量<span class="inline"><input name="quantity" type="number" min="0" step="any"><input name="unit" class="unit" placeholder="T"></span></label>
-        <label>用法<input name="usage" placeholder="例: 発熱時 1回1錠"></label>
+        <label>量<input name="qty" placeholder="例: 3C（日数のときは1日量、回分のときは1回量）"></label>
+        <label>用法<input name="usage" placeholder="例: 3×1、1回"></label>
+        <label>服用時点・使い方<input name="timing" placeholder="例: 毎食前、発熱時"></label>
+        <label>日数・回分<span class="inline"><input name="days" placeholder="日数"> 日間 <input name="times" placeholder="回分"> 回分</span></label>
+        <label>数量（在庫の数）<span class="inline"><input name="quantity" type="number" min="0" step="any"><input name="unit" class="unit" placeholder="T"></span><small class="hint">空欄なら 量×日数（回分）で入れます。</small></label>
         <label>備考<input name="note"></label>
         <div class="buttons wide">
           <button type="submit" class="primary" id="fav-save">セットを追加</button>
@@ -239,6 +243,41 @@
       </div>
     </section>
   </main>
+
+  <!-- 処方の書き方（量・用法・服用時点・日数・回分）をまとめて入力 -->
+  <dialog id="rxbulk-dialog" class="no-print rxbulk-dialog">
+    <div class="form">
+      <h2>処方の書き方をまとめて入力</h2>
+      <p class="wide hint">数量（15C など）だけで登録したお守り薬に、処方管理の定期・臨時処方と同じ書き方（量・用法・服用時点・使い方・日数・回分）をまとめて入れます。
+        下の一覧で選んで「選んだお守り薬に入れる」を押してください。<b>数量（在庫の数）は変えません。</b></p>
+      <div class="wide rxbulk-input">
+        <input id="rxbulk-paste" placeholder="1行の処方を貼り付け（例: アモキシシリンカプセル［Tab］3C［Tab］3×1［Tab］毎食前［Tab］5日間）">
+        <table class="rx-in"><thead><tr><th>量</th><th>用法</th><th>服用時点・使い方</th><th>日数</th><th>回分</th></tr></thead><tbody><tr>
+          <td><input id="rxbulk-qty" class="w-xs" placeholder="例: 3C"></td><td><input id="rxbulk-usage" class="w-xs" placeholder="3×1"></td>
+          <td><input id="rxbulk-timing" placeholder="毎食前・発熱時 など"></td><td><input id="rxbulk-days" class="w-xs num" placeholder="日"></td>
+          <td><input id="rxbulk-times" class="w-xs num" placeholder="回"></td></tr></tbody></table>
+      </div>
+      <div class="wide rxbulk-tools">
+        <input type="search" id="rxbulk-q" placeholder="薬剤名・患者名で絞り込み">
+        <label class="check"><input type="checkbox" id="rxbulk-done"> 入力済みも表示</label>
+        <label class="check"><input type="checkbox" id="rxbulk-closed"> 使用済・廃棄も表示</label>
+        <button type="button" id="rxbulk-all">表示中をすべて選ぶ</button>
+        <button type="button" id="rxbulk-none">選択を解除</button>
+        <span class="hint" id="rxbulk-count"></span>
+      </div>
+      <div class="wide table-wrap rxbulk-wrap">
+        <table class="list" id="rxbulk-table">
+          <thead><tr><th class="chk"></th><th>患者名</th><th>薬剤名</th><th>数量</th><th>処方日</th><th>状態</th><th>今の内容</th><th>入れたときの確認</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+      <div class="buttons wide">
+        <button type="button" class="primary" id="rxbulk-apply">選んだお守り薬に入れる</button>
+        <span class="spacer"></span>
+        <button type="button" id="rxbulk-close">閉じる</button>
+      </div>
+    </div>
+  </dialog>
 
   <!-- 患者マスタにない患者のお守り薬（死亡・退院などでマスタから外れた患者） -->
   <dialog id="orphan-dialog" class="no-print orphan-dialog">
