@@ -1,6 +1,6 @@
 /* 患者情報閲覧（腎機能管理・腹膜透析管理と同じ見た目） */
 :root {
-  --bg: #f3f5f7; --panel: #fff; --ink: #1d2731; --muted: #66727f; --line: #d8dde3; --line2: #eceff2;
+  --bg: #f3f5f7; --panel: #fff; --ink: #1d2731; --muted: #59646f; --line: #d8dde3; --line2: #eceff2;
   --accent: #1f6fb5; --accent-weak: #e7f0f9; --danger: #c0392b;
   --yellow-bg: #fff6d5; --red-bg: #fde4e1; --orange: #c2410c;
 }
@@ -42,7 +42,7 @@ input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
 .patient-list li.empty { color: var(--muted); cursor: default; }
 .patient-list small { color: var(--muted); font-size: 11px; }
 .tags { display: flex; flex-wrap: wrap; gap: 3px; margin-top: 2px; }
-.tags i { font-style: normal; font-size: 10px; padding: 0 5px; border-radius: 8px; background: #e8eef5; color: #2f4f73; }
+.tags i { font-style: normal; font-size: 11px; padding: 0 5px; border-radius: 8px; background: #e8eef5; color: #2f4f73; }
 
 .placeholder { color: var(--muted); padding: 40px; text-align: center; }
 .card-head { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
@@ -95,7 +95,7 @@ ul.otc-l { margin: 2px 0 6px; padding-left: 1.4em; font-size: 13px; }
 .renal-pick { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; font-size: 12px; background: #f6f8fa; border: 1px solid var(--line2); border-radius: 6px; padding: 6px 10px; margin: 4px 0 8px; }
 .renal-pick label { display: inline-flex; align-items: center; gap: 3px; cursor: pointer; }
 .renal-pick .ru-opt { flex-basis: 100%; }
-.ru-mark { font-size: 10px; padding: 0 4px; border-radius: 6px; background: #ffe9d1; color: #8a4500; }
+.ru-mark { font-size: 11px; padding: 0 4px; border-radius: 6px; background: #ffe9d1; color: #8a4500; }
 table.renal-t th small { font-weight: normal; }
 tr.ru td { background: #fbf7ef; color: #6b4a1a; font-size: .95em; }
 
@@ -132,3 +132,6 @@ html.printlike body.pharm .pk-off, html.printlike body.pharm .pk-coloff { opacit
   table.list th, tr.ru td, tr.yellow td, tr.red td, tr.vs-over td, .chip, .g, .alert, .tags i { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }
 .rx-om { font-size: 0.85em; color: #24508f; margin-left: 2px; white-space: nowrap; }
+
+/* 小さすぎる文字を防ぐ（ブラウザの既定では small が 10px 前後になるため。Apple Design のレビューで指摘） */
+@media screen { small { font-size: max(11px, 0.83em); } }

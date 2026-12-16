@@ -310,3 +310,11 @@ body.printing-map .map-print {
   body.printing-map .map-print { position: static; }
   .map-print-list thead { display: table-header-group; }
 }
+
+/* 「保存データ消去」は取込・履歴のボタンから離す（Apple Design のレビューで指摘） */
+.header-actions .danger-outline { margin-left: 20px; }
+
+/* 長い説明は「使い方」を押したときだけ開く（Apple Design のレビューで指摘） */
+details.howto { margin: 4px 0 6px; font-size: 13px; }
+details.howto > summary { cursor: pointer; color: #1f6fb5; width: max-content; max-width: 100%; }
+details.howto > .hint { margin: 4px 0 0; }

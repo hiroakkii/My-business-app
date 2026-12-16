@@ -240,6 +240,13 @@
       return r || a.k.localeCompare(b.k, 'ja');
     }).map((x) => x.p);
   }
+  // 色だけで伝えないよう、残薬の注意を文字でも出す（Apple Design のレビューで指摘）
+  function zanNote(f, c, t) {
+    if (f.zanPast) return '<small class="flag">切れています</small>';
+    if (!f.zanSoon) return '';
+    const n = L.diffDays(c.zanNow, t);
+    return '<small class="flag">' + (n <= 0 ? '今日まで' : 'あと' + n + '日') + '</small>';
+  }
   function renderList() {
     const t = today();
     const mids = masterIds(), cnt = idCounts();
@@ -259,11 +266,12 @@
         '<td class="num' + (f.needBasic && !L.posInt(p.days) ? ' need' : '') + '">' + esc(p.days) + '<small>' + (c.interval ? c.interval + '日ごと' + (c.intervalManual ? '（手入力）' : '') : '') + '</small></td>' +
         '<td class="d' + (f.needBasic && !p.last ? ' need' : '') + '">' + DS(p.last) + '</td>' +
         '<td class="d' + (f.adjusted ? ' adj' : '') + '">' + DS(p.zanEnd) + '</td>' +
-        '<td class="d c-sm' + (f.manualOrder || shortAny ? ' red' : '') + '"' + (shortAny ? ' title="' + VISIT[f.short.indexOf(true)] + 'の処方日より前に残薬が切れます"' : f.manualOrder ? ' title="手動の処方日の順番を確認してください"' : '') + '>' + man + (shortAny && !man ? VISIT[f.short.indexOf(true)] + ' 残薬不足' : '') + '</td>' +
+        '<td class="d c-sm' + (f.manualOrder || shortAny ? ' red' : '') + '"' + (shortAny ? ' title="' + VISIT[f.short.indexOf(true)] + 'の処方日より前に残薬が切れます"' : f.manualOrder ? ' title="手動の処方日の順番を確認してください"' : '') + '>' + man + (shortAny && !man ? VISIT[f.short.indexOf(true)] + ' 残薬不足' : '') +
+          (man && shortAny ? '<small class="flag">' + VISIT[f.short.indexOf(true)] + ' 残薬不足</small>' : man && f.manualOrder ? '<small class="flag">順番を確認</small>' : '') + '</td>' +
         // 次回処方日数（特殊）は次回の日数を手入力したときだけ。次々回・3回先は患者の入力欄で確認する（利用者の指定）
         '<td class="num' + (pl[0] && pl[0].special ? ' adj' : '') + '">' + (pl[0] && pl[0].special ? esc(pl[0].days) : '') + '</td>' +
-        '<td class="d auto' + (f.overdue ? ' red' : '') + '">' + DS(c.next) + '</td>' +
-        '<td class="d auto' + (f.zanPast ? ' red' : f.zanSoon ? ' soon' : '') + '">' + DS(c.zanNow) + '</td>' +
+        '<td class="d auto' + (f.overdue ? ' red' : '') + '">' + DS(c.next) + (f.overdue ? '<small class="flag">過ぎています</small>' : '') + '</td>' +
+        '<td class="d auto' + (f.zanPast ? ' red' : f.zanSoon ? ' soon' : '') + '">' + DS(c.zanNow) + zanNote(f, c, t) + '</td>' +
         '<td class="d auto">' + DS(c.zanNext) + '</td>' +
         '<td class="st-' + esc(p.status || '在籍') + '">' + esc(p.status || '在籍') + '</td>' +
         '<td class="wrap">' + esc(p.memo) + (p.note ? '<small>付記: ' + esc(p.note) + '</small>' : '') + '</td></tr>';
@@ -319,7 +327,7 @@
       ((a && a.omamori) || st ? ' <span class="rx-badge omamori" title="お守りとして出している薬があります' + (st ? '（薬剤在庫管理に ' + st + '件）' : '') + '">お守り</span>' : '');
   }
   function cumInfo(p) {
-    if (!L.cumStarted(p)) return '前回処方時点 残薬を入れると数え始めます（前回処方日に出した日数を含めます）。わかる場合は直接入れてください。';
+    if (!L.cumStarted(p)) return '前回処方時点 残薬を入れると数え始めます（前回処方日に出した日数を含めます）。';
     return p.cumEdited ? D(p.cumEdited) + ' に手入力した値に、そのあとの処方の日数を足しています。' : D(p.cumSince) + ' から数えています。';
   }
   // ---- 腎機能管理の最新の結果（同じ患者IDの採血。腎機能管理が無い・記録が無いときは出さない） ----
@@ -652,7 +660,7 @@
       (k === 'name' ? ' data-drug-ac placeholder="文字を入れると候補が出ます"' : '') + '></td>';
     return '<tr>' + f('name', 'w-name') + f('qty', 'w-xs') + f('usage', 'w-xs') + f('timing') + f('days', 'w-xs num') + f('times', 'w-xs num') +
       '<td><input data-k="start" class="w-date" value="' + esc(it.start ? L.fmtDate(it.start, false) : '') + '" autocomplete="off" placeholder="処方日から" title="処方日と違う日から使う薬だけ入れてください（例: 2026/12/20、12/20）"></td>' +
-      '<td class="ctr"><input type="checkbox" data-k="omamori"' + (it.omamori ? ' checked' : '') + ' title="お守り（使うときだけ。終わりの日を計算しません）"></td>' +
+      '<td class="ctr om-td"><label class="om-cell" title="お守り（使うときだけ。終わりの日を計算しません）"><input type="checkbox" data-k="omamori"' + (it.omamori ? ' checked' : '') + ' aria-label="お守り"></label></td>' +
       '<td class="rx-end nowrap"></td><td><button type="button" class="small danger" data-rowdel title="この行を消す">×</button></td></tr>';
   }
   function rxRowsRead() {
@@ -1157,7 +1165,6 @@
         '<td class="num">' + c.count + '</td>' +
         '<td class="d auto">' + DS(c.zan) + '</td><td class="d auto">' + DS(c.zanNext) + '</td>' +
         '<td><input type="checkbox" data-i="' + i + '" data-k="fax"' + (f.fax ? ' checked' : '') + ' title="FAX用紙を作る施設"></td>' +
-        '<td>' + inp('atena', 'w-m') + '</td><td>' + inp('tel', 'w-s') + '</td><td>' + inp('faxNo', 'w-s') + '</td>' +
         '<td class="d auto">' + DS(c.visit) + (f.visitManual ? '<small>手動</small>' : '') + '</td>' +
         '<td class="d auto' + (c.shime === t ? ' today' : '') + '">' + DS(c.shime) + '</td>' +
         '<td class="d auto' + (c.faxDay === t ? ' today' : '') + '">' + DS(c.faxDay) + '</td>' +
@@ -1166,7 +1173,7 @@
         '<td><input data-i="' + i + '" data-k="visitManual" class="w-s" placeholder="年/月/日" value="' + esc(f.visitManual ? L.fmtDate(f.visitManual, false) : '') + '"></td>' +
         '</tr>';
     });
-    $('#fac-body').innerHTML = rows.join('') || '<tr><td colspan="15" class="empty">施設がありません（「設定」で追加するか、Excel から取り込んでください）</td></tr>';
+    $('#fac-body').innerHTML = rows.join('') || '<tr><td colspan="12" class="empty">施設がありません（「設定」で追加するか、Excel から取り込んでください）</td></tr>';
   }
   $('#fac-body').addEventListener('change', (e) => {
     const el = e.target, f = db.facilities[+el.dataset.i];
@@ -1225,6 +1232,12 @@
       '<button type="button" class="small" data-down="' + i + '"' + (i < db.facilities.length - 1 ? '' : ' disabled') + '>↓</button> ' +
       '<button type="button" class="small danger" data-fdel="' + i + '">削除</button></td></tr>').join('') ||
       '<tr><td colspan="5" class="empty">まだありません</td></tr>';
+    const fin = (i, k, cls) => '<input data-fx="' + i + '" data-k="' + k + '" class="' + cls + '" value="' + esc(db.facilities[i][k]) + '">';
+    $('#set-faxto').innerHTML = db.facilities.map((f, i) => '<tr>' +
+      '<td>' + esc(f.abbr || f.gh) + '</td>' +
+      '<td><input type="checkbox" data-fx="' + i + '" data-k="fax"' + (f.fax ? ' checked' : '') + ' aria-label="' + esc(f.gh) + ' の FAX用紙を作る"></td>' +
+      '<td>' + fin(i, 'atena', 'w-m') + '</td><td>' + fin(i, 'tel', 'w-s') + '</td><td>' + fin(i, 'faxNo', 'w-s') + '</td></tr>').join('') ||
+      '<tr><td colspan="5" class="empty">まだありません</td></tr>';
     const hol = db.holidays.map((h, i) => ({ h, i })).sort((a, b) => a.h.date.localeCompare(b.h.date));
     $('#set-hol').innerHTML = hol.map(({ h, i }) => '<tr' + (h.date < today() ? ' class="past"' : '') + '><td>' + D(h.date) + '</td><td>' + esc(h.label) + '</td>' +
       '<td><button type="button" class="small danger" data-hdel="' + i + '">削除</button></td></tr>').join('') ||
@@ -1282,6 +1295,10 @@
   $('#tab-set').addEventListener('change', (e) => {
     const el = e.target;
     if (el.dataset.fi != null) db.facilities[+el.dataset.fi].abbr = el.value.trim();
+    else if (el.dataset.fx != null) {
+      const f = db.facilities[+el.dataset.fx];
+      if (el.dataset.k === 'fax') f.fax = el.checked; else f[el.dataset.k] = el.value.trim();
+    }
     else if (el.id === 'snd-name') db.sender.name = el.value.trim();
     else if (el.id === 'snd-tel') db.sender.tel = el.value.trim();
     else if (el.id === 'snd-fax') db.sender.fax = el.value.trim();

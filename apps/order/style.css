@@ -319,3 +319,9 @@ label.inline { display: inline-flex; align-items: center; gap: 4px; font-size: 1
 .zip-hint:empty { display: none; }
 .zip-hint.warn-text { color: #9a5b00; }
 .period input:disabled, .quick .btn:disabled { opacity: .45; }
+
+/* 「保存データ消去」は取込・履歴のボタンから離す（Apple Design のレビューで指摘） */
+.header-actions .danger-outline { margin-left: 20px; }
+
+/* 小さすぎる文字を防ぐ（ブラウザの既定では small が 10px 前後になるため。Apple Design のレビューで指摘） */
+@media screen { small { font-size: max(11px, 0.83em); } }

@@ -85,7 +85,9 @@
           </select>
         </label>
       </div>
-      <p class="hint">列の見出しをクリックすると並べ替えます（もう一度で逆順）。グループホームの患者は居宅と分け、ホームごとにまとめて並べ替えます。「訪問ルート順」では下の地図で計算した順番になり、グループホームの患者の直前にホーム名の行が入ります。↑↓で個別に順番を変更できます。年齢は訪問日時点で計算します。住所の下の「時間の条件」で訪問できる／できない時間を登録すると、訪問順の計算で考慮します。「メモ」は自由に書けて、地図の印刷に載ります（どちらも患者ごとに保存し、次回も残ります）。</p>
+      <details class="howto"><summary>使い方（並べ替え・順番・時間の条件・メモ）</summary>
+        <p class="hint">列の見出しをクリックすると並べ替えます（もう一度で逆順）。グループホームの患者は居宅と分け、ホームごとにまとめて並べ替えます。「訪問ルート順」では下の地図で計算した順番になり、グループホームの患者の直前にホーム名の行が入ります。↑↓で個別に順番を変更できます。年齢は訪問日時点で計算します。住所の下の「時間の条件」で訪問できる／できない時間を登録すると、訪問順の計算で考慮します。「メモ」は自由に書けて、地図の印刷に載ります（どちらも患者ごとに保存し、次回も残ります）。</p>
+      </details>
       <div class="table-wrap">
         <table class="data-table" id="today-table">
           <thead>
@@ -268,6 +270,7 @@
 <script src="../common/backup-core.js"></script>
 <script src="../common/backup-reminder.js" data-app="visit-list"></script>
 <script src="../common/undo.js" data-app="visit-list"></script>
+<script src="../common/keyboard.js"></script>
 <script src="../common/date-input.js"></script>
 </body>
 </html>

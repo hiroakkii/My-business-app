@@ -9,7 +9,7 @@
 <style>
 :root{
   --bar:#24364b; --bar-ink:#e6edf5; --tab-hover:#33495f;
-  --active-bg:#f4f6f8; --active-ink:#1f2933; --accent:#3d8bd9;
+  --active-bg:#f4f6f8; --active-ink:#1f2933; --accent:#1f6fb5;
 }
 *{box-sizing:border-box}
 html,body{margin:0;height:100%;overflow:hidden;background:#f4f6f8}
@@ -58,7 +58,9 @@ nav .appmenu-ico{margin-right:5px}
 .appmenu-pin{display:flex;align-items:center;gap:4px;font-size:12px;color:#44505c;white-space:nowrap;cursor:pointer}
 .appmenu-win{font-size:12px;color:#1f6fb5;text-decoration:none;white-space:nowrap;padding:3px 6px;border-radius:4px}
 .appmenu-win:hover{background:#e3edf8}
-nav .tools{margin-left:auto;align-self:center;display:flex;gap:8px;margin-bottom:6px;padding-left:12px}
+/* 右のボタン（バックアップ・一括取込）は、タブが多くて横にずらすときも右端に残す */
+nav .tools{margin-left:auto;align-self:stretch;align-items:center;display:flex;gap:8px;padding:0 0 6px 12px;
+  position:sticky;right:-8px;margin-right:-8px;padding-right:8px;background:var(--bar);box-shadow:-10px 0 10px -6px rgba(0,0,0,.45);z-index:3}
 nav .tools button{border-radius:4px;font-size:12px;padding:4px 12px;white-space:nowrap}
 nav .import{background:var(--accent);color:#fff;font-weight:600}
 nav .import:hover{background:#2f78c2}
@@ -98,8 +100,8 @@ nav .reset[hidden]{display:none}
 #bulk li .res{flex:1;font-size:12.5px;color:#4a5662;white-space:pre-wrap;word-break:break-word}
 #bulk li .res.ok{color:#1d7a3e}
 #bulk li .res.ng{color:#b3261e}
-#bulk .foot{display:flex;gap:8px;justify-content:flex-end;padding:12px 20px 16px;border-top:1px solid #eef1f4}
-#bulk .foot button{font:inherit;padding:7px 16px;border-radius:6px;border:1px solid #c6ced6;background:#fff;cursor:pointer}
+#bulk .foot{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end;padding:12px 20px 16px;border-top:1px solid #eef1f4}
+#bulk .foot button{flex:none;white-space:nowrap;font:inherit;padding:7px 16px;border-radius:6px;border:1px solid #c6ced6;background:#fff;cursor:pointer}
 #bulk .foot button.primary{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
 #bulk .foot button:disabled{opacity:.5;cursor:default}
 #bulk .file{font-size:13px;margin:0 0 8px}
@@ -114,7 +116,7 @@ nav .reset[hidden]{display:none}
 #dis .tools{display:flex;gap:8px;align-items:center;margin:0 0 8px;font-size:13px}
 #dis .tools button,#dis .foot button{font:inherit;padding:6px 14px;border-radius:6px;border:1px solid #c6ced6;background:#fff;cursor:pointer}
 #dis .tools button{padding:3px 10px;font-size:12px}
-#dis .foot{display:flex;gap:8px;justify-content:flex-end;padding:12px 20px 16px;border-top:1px solid #eef1f4}
+#dis .foot{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end;padding:12px 20px 16px;border-top:1px solid #eef1f4}
 #dis .foot button.primary{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
 #dis .foot button.danger{background:#c0392b;border-color:#c0392b;color:#fff;font-weight:600}
 #dis .foot button:disabled{opacity:.5;cursor:default}
