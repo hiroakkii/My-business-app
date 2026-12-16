@@ -216,7 +216,8 @@
   お守りを含む臨時処方は、ほかの薬が終わっても「終わった処方」にしない（`tempState` の state 'omamori'。「終了にする」で終わる）。`activeTempEnd` は {end,temp,omamori}（一覧の「臨時」「お守り」印）。
   `regularDaysDiff` はお守りを比べない。使用開始日がまだ先の薬は「○から使用（まだ）」。
   他院処方（`rx.other` [{id,clinic,memo,items,created,updated}]。利用者の指定）: 定期・臨時と同じく貼り付けて「読み取る」→ 表で直す。処方日は持たず、処方医療機関（全患者で使った名前を候補 `#rx-clinics`）とメモ。
-  OTC・健康食品（`rx.otc` [{id,kind:'otc'|'food'|'other',name,url,memo,created}]）: 種類・品名・リンク（URL。`safeUrl` で http/https だけ。全角は半角に）・メモを入力欄で追加・直す・削除。リンクは新しいタブで開く。
+  OTC・健康食品（`rx.otc` [{id,kind:'otc'|'food'|'other',name,url,memo,created}]）: 種類・品名・リンク（URL。`safeUrl` で http/https だけ。全角は半角に）・メモを入力欄で追加・直す・削除。リンクは新しいタブで開く（入力欄は見出しの「＋ 追加」か「直す」で開き、保存・「やめる」で閉じる）。
+  処方内容の画面で登録の無い欄は「登録なし」の1行だけ（`.rx-none`。空の欄で下の内容が押し出されないように。Apple Design のレビューで指摘）。
   薬剤名の入力補助（`drug-ac.js`。利用者の指定）: 処方内容の入力表の薬剤名欄（`data-drug-ac`）に文字を入れると、持参薬管理と同じように薬価データの候補を出す
   （検索は `../kegg/kegg-logic.js` の `KeggLogic.search`。薬価データ `../kegg/drug-data.js` は約1.5MB なので欄を初めて使うときに読み込む。候補の箱はモーダルの中に置く。
   ↑↓・Enter・クリックで選ぶと名前だけ入れて量の欄へ。Esc は候補だけ閉じる。コードは保存しない）。

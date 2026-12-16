@@ -342,3 +342,5 @@ table.rx-otc tr.editing td { background: var(--soon); }
 table.rx-ed .w-date { width: 7.5em; }
 table.rx-ed td.ctr { text-align: center; }
 table.rx-ed input[type=checkbox] { width: auto; }
+/* 処方内容: 登録の無い欄は1行だけ（空の欄で下の内容が押し出されないように） */
+.rx-none { color: var(--muted); font-size: 13px; margin: 0 0 2px; padding: 2px 0; }
