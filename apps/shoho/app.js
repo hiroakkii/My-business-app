@@ -734,7 +734,7 @@
   function styleRxEnd() { $$('#rx-rows .rx-end').forEach((e) => { e.style.display = rxMode && rxMode.kind === 'temp' ? '' : 'none'; }); }
   $('#rx-parse').addEventListener('click', () => {
     const r = L.parseRx($('#rx-text').value);
-    if (!r.items.length) { alert('薬剤を読み取れませんでした。カルテの処方の部分をそのまま貼り付けてください。'); return; }
+    if (!r.items.length) { alert('薬剤を読み取れませんでした。カルテの処方の部分をそのまま貼り付けるか、「薬剤名 1錠 1×1 就寝前 91日分」のように薬剤名・量・用法・時点・日数を空白で区切って貼り付けてください。'); return; }
     if ($$('#rx-rows tr').length && !confirm('下の表を、読み取った内容に置き換えます。よろしいですか?')) return;
     $('#rx-rows').innerHTML = r.items.map(rxRow).join('');
     styleRxEnd();

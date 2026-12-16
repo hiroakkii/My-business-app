@@ -445,6 +445,17 @@ test('処方内容: カルテから貼り付けた処方を読む（日数の行
   assert.deepStrictEqual(t.skipped, ['処方医: 架空']);
 });
 
+test('処方内容: 空白1つで区切った1行の処方（カルテ以外の形式）', () => {
+  const r = L.parseRx('・レボセチリジン塩酸塩錠5mg「試験」 1錠 1×1 就寝前 91日分\nアムロジピン錠 5mg 1錠 1×1 朝食後 30日分\n- 試験軟膏 2本 1日2回 塗布\n(3) 試験錠60mg 1T 頓用 10回分');
+  assert.deepStrictEqual(r.skipped, []);
+  assert.deepStrictEqual(r.items.map((it) => [it.name, it.qty, it.usage, it.timing, it.days, it.times]), [
+    ['レボセチリジン塩酸塩錠5mg「試験」', '1錠', '1×1', '就寝前', 91, ''],
+    ['アムロジピン錠 5mg', '1錠', '1×1', '朝食後', 30, ''],   // 名前の中の 5mg は量にしない
+    ['試験軟膏', '2本', '', '1日2回 塗布', '', ''],
+    ['試験錠60mg', '1T', '', '頓用', '', 10],
+  ]);
+});
+
 test('処方内容: 臨時処方のいつまで・状態、定期処方の日数の違い', () => {
   assert.strictEqual(L.rxEnd('2026-12-10', { days: 7 }), '2026-12-16');   // 開始日を1日目
   assert.strictEqual(L.rxEnd('2026-12-10', { days: '' }), '');
