@@ -318,15 +318,16 @@
       <div id="rx-other"></div>
     </section>
     <section class="rx-sec">
-      <div class="rx-h"><h3>OTC・健康食品</h3><span class="hint">市販薬・サプリメントなど</span></div>
+      <div class="rx-h"><h3>OTC・健康食品</h3><span class="hint">市販薬・サプリメントなど</span><span class="spacer"></span>
+        <button type="button" id="otc-new">＋ 追加</button></div>
       <div id="rx-otc"></div>
-      <div class="rx-otc-form" id="rx-otc-form">
+      <div class="rx-otc-form" id="rx-otc-form" hidden>
         <label class="f">種類<select id="otc-kind"><option value="otc">OTC医薬品</option><option value="food">健康食品・サプリ</option><option value="other">その他</option></select></label>
         <label class="f wide">品名<input id="otc-name" autocomplete="off" placeholder="例: 試験かぜ薬"></label>
         <label class="f wide">リンク（URL）<input id="otc-url" autocomplete="off" placeholder="https:// で始まるアドレスを貼り付け"></label>
         <label class="f wide">メモ<input id="otc-memo" autocomplete="off" placeholder="例: 毎朝1粒"></label>
         <button type="button" class="primary" id="otc-save">追加</button>
-        <button type="button" id="otc-cancel" hidden>やめる</button>
+        <button type="button" id="otc-cancel">やめる</button>
       </div>
     </section>
     <div class="dlg-btns"><button type="button" id="rx-kegg" hidden title="定期処方・続いている臨時処方・お守り薬（薬剤在庫管理）・他院処方の薬剤名を「相互作用チェック」に送ります">相互作用チェックへ送る</button><span class="spacer"></span><button type="button" id="rx-close">閉じる</button></div>
