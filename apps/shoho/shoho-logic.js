@@ -693,6 +693,40 @@
     const ds = Array.from(new Set((items || []).filter((it) => !it.omamori).map((it) => posInt(it.days)).filter(Boolean)));
     return base ? ds.filter((d) => d !== base) : [];
   }
+  // ---------- 薬剤在庫管理のお守り薬（abx-stock-control-v1 を読むだけ。記録は薬剤在庫管理にだけある） ----------
+  const keyNorm = (v) => String(v == null ? '' : v).normalize('NFKC').replace(/\s+/g, '');
+  const drugKey = (v) => keyNorm(v).toLowerCase();
+  function isoOf(v) {
+    const m = String(v == null ? '' : v).normalize('NFKC').match(/^(\d{4})[\/\-.](\d{1,2})[\/\-.](\d{1,2})/);
+    return m ? m[1] + '-' + pad(+m[2]) + '-' + pad(+m[3]) : '';
+  }
+  // 患者の在庫中のお守り薬: [{ s（在庫の記録）, byName（ID が無く氏名で照合）, used（使用開始日の一覧。新しい順） }]
+  //   ID のある記録は ID だけで照合、ID の無い記録は氏名で照合。使用済・廃棄・削除したものは出さない
+  function stockOmamori(stockDb, p) {
+    if (!stockDb || !Array.isArray(stockDb.stocks) || !p) return [];
+    const pid = keyNorm(p.id), pname = keyNorm(p.name);
+    const usages = Array.isArray(stockDb.usages) ? stockDb.usages : [];
+    return stockDb.stocks.filter((s) => s && s.state === '在庫' && (s.patientId ? keyNorm(s.patientId) === pid : pname && keyNorm(s.patientName) === pname))
+      .map((s) => ({
+        s, byName: !s.patientId,
+        used: usages.filter((u) => u && u.stockId === s.id && u.kind !== 'removed' && u.startDate).map((u) => isoOf(u.startDate)).filter(Boolean).sort().reverse(),
+      }))
+      .sort((a, b) => String(isoOf(b.s.prescribedDate)).localeCompare(String(isoOf(a.s.prescribedDate))));
+  }
+  // 処方内容に入れようとしている薬のうち、薬剤在庫管理に同じ日・同じ薬剤名のお守り薬があるもの [{ name, date, stock }]
+  //   date は処方の日（臨時処方の開始日・定期処方を登録する日）。薬ごとの使用開始日ではなく処方の日で比べる
+  function stockDupes(list, items, date) {
+    const d = isoOf(date);
+    if (!d) return [];
+    const out = [];
+    (items || []).forEach((it) => {
+      const k = drugKey(it && it.name);
+      if (!k) return;
+      const hit = (list || []).find((o) => isoOf(o.s.prescribedDate) === d && drugKey(o.s.drugName) === k);
+      if (hit) out.push({ name: it.name, date: d, stock: hit.s });
+    });
+    return out;
+  }
   // URL として開いてよいか（http/https のみ。前後の空白・全角は直す。空は ''、使えないものは null）
   function safeUrl(u) {
     const t = String(u == null ? '' : u).normalize('NFKC').trim();
@@ -922,7 +956,7 @@
     majorityDate, prevWorkday, facilityKey, facilityCalc,
     normId, normName, isExcludedPatient, ghFromAddress, resolveGh, parseMasterRows, syncWithMaster, newPatient, masterCheck,
     searchNorm, matches, kanaKey, parseWorkbook, newFacility,
-    parseRx, rxLine, rxEnd, tempState, regularDaysDiff, rxOf, activeTempEnd, itemStart, safeUrl, OTC_KINDS,
+    parseRx, rxLine, rxEnd, tempState, regularDaysDiff, rxOf, activeTempEnd, itemStart, stockOmamori, stockDupes, safeUrl, OTC_KINDS,
     projectVisits, facilityIndex, visitsByDay, withNote, NO_PHARM, monthStart, monthEnd, calendarData, dayRows, faxSheets, facilityZanList, visitSchedule,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

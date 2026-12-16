@@ -500,3 +500,22 @@ test('薬ごとの使用開始日・お守り', () => {
   // 定期処方の日数の違いにお守りは含めない
   assert.deepEqual(L.regularDaysDiff([{ days: 14 }, { days: 30, omamori: true }], 14), []);
 });
+
+test('薬剤在庫管理のお守り薬: 照合と同じ日の重複', () => {
+  const sdb = {
+    stocks: [
+      { id: 's1', patientId: 'T001', patientName: '試験 太郎', drugName: '試験坐剤', quantity: '5', unit: '個', prescribedDate: '2026-12-01', state: '在庫', usage: '発熱時' },
+      { id: 's2', patientId: 'T001', patientName: '試験 太郎', drugName: '試験錠', prescribedDate: '2026-11-01', state: '使用済' },
+      { id: 's3', patientId: '', patientName: '試験　太郎', drugName: '試験散', prescribedDate: '2026-12-05', state: '在庫' },
+      { id: 's4', patientId: 'T002', patientName: '試験 太郎', drugName: '試験液', prescribedDate: '2026-12-05', state: '在庫' },
+    ],
+    usages: [{ id: 'u1', stockId: 's1', startDate: '2026-12-10' }, { id: 'u2', stockId: 's1', kind: 'removed', startDate: '' }],
+  };
+  const list = L.stockOmamori(sdb, { id: 'T001', name: '試験 太郎' });
+  assert.deepEqual(list.map((o) => [o.s.id, o.byName]), [['s3', true], ['s1', false]]);   // 処方日の新しい順。使用済・別IDは出さない
+  assert.deepEqual(list[1].used, ['2026-12-10']);
+  assert.deepEqual(L.stockOmamori(null, { id: 'T001' }), []);
+  const d = L.stockDupes(list, [{ name: '試験坐剤' }, { name: '試験散' }, { name: 'ほかの薬' }], '2026-12-01');
+  assert.deepEqual(d.map((x) => x.name), ['試験坐剤']);
+  assert.deepEqual(L.stockDupes(list, [{ name: ' 試験坐剤 ' }], '2026-12-02'), []);
+});

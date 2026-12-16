@@ -31,7 +31,7 @@
       usages: data.usages || [],
       settings: Object.assign({}, DEFAULT_SETTINGS, saved),
       nextUsageNo: data.nextUsageNo || 1,
-      favSets: Array.isArray(data.favSets) ? data.favSets : [], // お気に入りセット [{id, name, drugName, quantity, unit, note}]
+      favSets: Array.isArray(data.favSets) ? data.favSets : [], // お気に入りセット [{id, name, drugName, quantity, unit, usage, note}]
     };
   }
 
@@ -296,7 +296,7 @@
       return '<tr class="' + cls + '">' +
         '<td>' + statusCell + '</td>' +
         '<td>' + esc(s.patientName) + (s.patientId ? '<br><small>' + esc(s.patientId) + '</small>' : '') + '</td>' +
-        '<td>' + esc(s.drugName) + '<br><small>' + esc(s.category) + '</small></td>' +
+        '<td>' + esc(s.drugName) + '<br><small>' + esc(s.category) + '</small>' + (s.usage ? '<br><small class="usage">用法: ' + esc(s.usage) + '</small>' : '') + '</td>' +
         '<td class="num">' + esc(s.quantity) + esc(s.unit) + '</td>' +
         '<td>' + fmtISO(s.prescribedDate) + (info ? '<br><small>' + esc(info.elapsed) + '</small>' : '') + '</td>' +
         '<td>' + expiryLabel(s) + '</td>' +
@@ -361,7 +361,7 @@
     row.className = 'drug-row';
     row.innerHTML =
       '<div class="drug-row-head"><b class="drug-no"></b><span class="drug-row-ops">' +
-        '<button type="button" class="small" data-act="fav-from-row" title="この薬剤・数量・単位・備考をお気に入りセットに登録します">☆ お気に入りに登録</button> ' +
+        '<button type="button" class="small" data-act="fav-from-row" title="この薬剤・数量・単位・用法・備考をお気に入りセットに登録します">☆ お気に入りに登録</button> ' +
         '<button type="button" class="small danger" data-act="remove-row">この薬剤を削除</button></span></div>' +
       '<div class="form drug-row-body">' +
       '<label>薬剤名 <span class="req">*</span><input data-f="drugName" list="dl-drugs" required placeholder="薬剤マスタから入力補助されます"><small class="hint" data-r="hint"></small><div class="warn" data-r="warn"></div></label>' +
@@ -373,6 +373,7 @@
         '<small class="hint">薬剤マスタの値が自動で入ります。個別に変更も可能です。</small></label>' +
       '<label>実際の使用期限（任意）<input data-f="actualExpiry" type="month">' +
         '<small class="hint">薬局等で確認できた場合のみ。「2027年10月まで」なら 2027年10月 と入力（月末まで有効として判定）。入力すると製造からの期限より優先され、期限まで1年未満で黄色、期限を超えると赤色になります。</small></label>' +
+      '<label class="wide">用法<input data-f="usage" placeholder="例: 発熱時 1回1錠"></label>' +
       '<label class="wide">備考<input data-f="note"></label>' +
       '<div class="preview wide" data-r="preview"></div>' +
       '</div>';
@@ -382,6 +383,7 @@
     f('category').value = v.category || CATEGORIES[0];
     f('quantity').value = v.quantity || '';
     f('unit').value = v.unit || '';
+    f('usage').value = v.usage || '';
     f('note').value = v.note || '';
     f('actualExpiry').value = v.actualExpiry || '';
     f('expiryYears').value = v.expiryMonths ? Math.floor(v.expiryMonths / 12) : '';
@@ -416,7 +418,7 @@
   // ---------- お気に入りセット ----------
   function renderFavButtons() {
     $('#fav-buttons').innerHTML = db.favSets.map((s) =>
-      '<button type="button" data-fav="' + esc(s.id) + '" title="' + esc(L.favSetDetail(s) + (s.note ? '（' + s.note + '）' : '')) + '">' + esc(L.favSetLabel(s)) + '</button>'
+      '<button type="button" data-fav="' + esc(s.id) + '" title="' + esc(L.favSetDetail(s) + (s.usage ? ' 用法: ' + s.usage : '') + (s.note ? '（' + s.note + '）' : '')) + '">' + esc(L.favSetLabel(s)) + '</button>'
     ).join('') || '<span class="empty">まだ登録されていません。各薬剤の「☆ お気に入りに登録」か、設定タブで登録できます。</span>';
   }
 
@@ -430,6 +432,7 @@
     f('drugName').dispatchEvent(new Event('input', { bubbles: true }));
     f('quantity').value = s.quantity || '';
     if (s.unit) f('unit').value = s.unit;
+    f('usage').value = s.usage || '';
     f('note').value = s.note || '';
     updateRowPreview(row);
     row.classList.add('fav-flash');
@@ -449,6 +452,7 @@
     const n = db.favSets.length;
     $('#fav-list').innerHTML = db.favSets.map((s, i) =>
       '<li><span>' + esc(L.favSetLabel(s)) + (s.name ? '<small>' + esc(L.favSetDetail(s)) + '</small>' : '') +
+        (s.usage ? '<small>用法: ' + esc(s.usage) + '</small>' : '') +
         (s.note ? '<small>備考: ' + esc(s.note) + '</small>' : '') + '</span><span class="fav-ops">' +
         '<button type="button" class="small" data-fact="up" data-i="' + i + '"' + (i === 0 ? ' disabled' : '') + ' title="前へ">↑</button>' +
         '<button type="button" class="small" data-fact="down" data-i="' + i + '"' + (i === n - 1 ? ' disabled' : '') + ' title="後ろへ">↓</button>' +
@@ -473,7 +477,7 @@
     e.preventDefault();
     const f = formData(favForm);
     if (!f.drugName) return;
-    const rec = { name: f.name, drugName: f.drugName, quantity: f.quantity, unit: f.unit, note: f.note };
+    const rec = { name: f.name, drugName: f.drugName, quantity: f.quantity, unit: f.unit, usage: f.usage, note: f.note };
     const cur = f.id && db.favSets.find((x) => x.id === f.id);
     if (cur) Object.assign(cur, rec);
     else db.favSets.push(Object.assign({ id: uid() }, rec));
@@ -491,6 +495,7 @@
     const s = db.favSets[i];
     if (!s) return;
     if (b.dataset.fact === 'edit') {
+      favForm.reset();
       fillForm(favForm, s);
       $('#fav-save').textContent = '変更を保存';
       $('#fav-cancel').hidden = false;
@@ -515,8 +520,9 @@
   function favFromRow(row) {
     const g = (n) => $('[data-f=' + n + ']', row).value.trim();
     if (!g('drugName')) { alert('薬剤名を入力してから登録してください。'); return; }
-    const rec = { drugName: g('drugName'), quantity: g('quantity'), unit: g('unit'), note: g('note') };
-    const same = db.favSets.find((x) => x.drugName === rec.drugName && String(x.quantity || '') === rec.quantity && (x.unit || '') === rec.unit && (x.note || '') === rec.note);
+    const rec = { drugName: g('drugName'), quantity: g('quantity'), unit: g('unit'), usage: g('usage'), note: g('note') };
+    const same = db.favSets.find((x) => x.drugName === rec.drugName && String(x.quantity || '') === rec.quantity && (x.unit || '') === rec.unit &&
+      (x.usage || '') === rec.usage && (x.note || '') === rec.note);
     if (same) { alert('同じ内容のお気に入りセット「' + L.favSetLabel(same) + '」が登録済みです。'); return; }
     const name = prompt('お気に入りセットのボタンの名前（空欄なら「' + L.favSetDetail(rec) + '」）', '');
     if (name === null) return;
@@ -631,6 +637,7 @@
         expiryMonths: expiryMonths,
         actualExpiry: actualExpiry,
         prescriber: f.prescriber,
+        usage: g('usage'),
         note: g('note'),
       });
     }
@@ -645,7 +652,7 @@
     ];
     recs.forEach((r, i) => {
       const q = r.quantity ? ' ' + r.quantity + r.unit : '';
-      lines.push('薬剤 ' + (i + 1) + '：' + r.drugName + q + '（' + r.category + '）' + (r.note ? ' 備考: ' + r.note : ''));
+      lines.push('薬剤 ' + (i + 1) + '：' + r.drugName + q + '（' + r.category + '）' + (r.usage ? ' 用法: ' + r.usage : '') + (r.note ? ' 備考: ' + r.note : ''));
     });
     if (!f.patientId) {
       lines.push('', '⚠ 患者IDが入っていません。', 'IDが無いと、患者情報閲覧などでは氏名だけで照合するため、同姓同名の別の患者と取り違えるおそれがあります。',
