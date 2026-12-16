@@ -492,7 +492,8 @@
     renderAll();
   });
   // ---------- 処方内容（定期処方・臨時処方） ----------
-  let rxId = '', rxMode = null;   // rxMode: { kind:'reg'|'temp', replace?, tempId? }
+  let rxId = '', rxMode = null;   // rxMode: { kind:'reg'|'temp'|'other', replace?, tempId?, otherId? }
+  let otcEditId = '';   // OTC・健康食品で直している品目
   const rxPatient = () => findPatient(rxId);
   function rxSet(fn) {
     const i = db.patients.findIndex((p) => p.id === rxId);
@@ -553,6 +554,36 @@
       rxTable(x.items, x.start) + '</div>').join('') ||
       '<p class="empty">' + (list.length ? '続いている臨時処方はありません' : 'まだ登録されていません') + '</p>';
     $('#rx-show-ended').parentElement.lastChild.textContent = ' 終わった処方も表示（' + nEnded + '件）';
+    // 他院処方（処方日は持たない。医療機関の名前順）
+    const others = rx.other.slice().sort((a, b) => String(a.clinic || '').localeCompare(String(b.clinic || ''), 'ja'));
+    $('#rx-other').innerHTML = others.map((x) => '<div class="rx-other">' +
+      '<div class="rx-h"><b>' + (x.clinic ? esc(x.clinic) : '<span class="hint">医療機関 未入力</span>') + '</b>' +
+      (x.memo ? '<span class="hint">' + esc(x.memo) + '</span>' : '') + '<span class="spacer"></span>' +
+      '<button type="button" class="small" data-ofix="' + esc(x.id) + '">直す</button>' +
+      '<button type="button" class="small danger" data-odel="' + esc(x.id) + '">削除</button></div>' +
+      rxTable(x.items, '') + '</div>').join('') || '<p class="empty">まだ登録されていません</p>';
+    // OTC・健康食品
+    $('#rx-otc').innerHTML = rx.otc.length ? '<table class="rx-tb rx-otc"><thead><tr><th>種類</th><th>品名</th><th>リンク</th><th>メモ</th><th></th></tr></thead><tbody>' +
+      rx.otc.map((x) => {
+        const u = L.safeUrl(x.url);
+        return '<tr' + (x.id === otcEditId ? ' class="editing"' : '') + '><td class="nowrap">' + esc(L.OTC_KINDS[x.kind] || L.OTC_KINDS.other) + '</td><td>' + esc(x.name) + '</td>' +
+          '<td class="url">' + (u ? '<a href="' + esc(u) + '" target="_blank" rel="noopener noreferrer">' + esc(u) + '</a>' : esc(x.url || '')) + '</td>' +
+          '<td>' + esc(x.memo || '') + '</td><td class="nowrap"><button type="button" class="small" data-cfix="' + esc(x.id) + '">直す</button> ' +
+          '<button type="button" class="small danger" data-cdel="' + esc(x.id) + '">削除</button></td></tr>';
+      }).join('') + '</tbody></table>' : '<p class="empty">まだ登録されていません</p>';
+  }
+  // 他院処方の医療機関（全患者で使った名前を候補に）
+  function clinicNames() {
+    const set = new Set();
+    db.patients.forEach((p) => L.rxOf(p).other.forEach((x) => { if (x.clinic) set.add(x.clinic); }));
+    return [...set].sort((a, b) => a.localeCompare(b, 'ja'));
+  }
+  function otcFormReset() {
+    otcEditId = '';
+    $('#otc-kind').value = 'otc';
+    $('#otc-name').value = ''; $('#otc-url').value = ''; $('#otc-memo').value = '';
+    $('#otc-save').textContent = '追加';
+    $('#otc-cancel').hidden = true;
   }
   // 定期処方と、続いている臨時処方（終わったものは除く）の薬剤名
   function keggNames(p) {
@@ -560,6 +591,7 @@
     const add = (items) => (items || []).forEach((it) => { const n = String(it.name || '').trim(); if (n && !names.includes(n)) names.push(n); });
     if (rx.regular) add(rx.regular.items);
     rx.temp.forEach((x) => { if (L.tempState(x, t).state !== 'ended') add(x.items); });
+    rx.other.forEach((x) => add(x.items));
     return names;
   }
   $('#rx-kegg').addEventListener('click', () => {
@@ -572,6 +604,7 @@
   function openRx(id) {
     rxId = id;
     rxMode = null;
+    otcFormReset();
     $('#rx-view').hidden = false; $('#rx-edit').hidden = true;
     renderRx();
     $('#rx').showModal();
@@ -607,6 +640,8 @@
       const diff = L.regularDaysDiff(items, p.days);
       $('#rx-diff').hidden = !diff.length;
       $('#rx-diff').textContent = '定期処方の日数（' + diff.join('・') + '日）が、処方管理の処方日数（基本）' + p.days + '日と違います（処方日数は変えません。必要なら患者の入力欄で直してください）。';
+    } else if (rxMode.kind === 'other') {
+      $('#rx-diff').hidden = true;
     } else {
       $('#rx-diff').hidden = true;
       const start = getDate($('#rx-start'));
@@ -622,8 +657,13 @@
     const o = opts || {};
     $('#rx-view').hidden = true; $('#rx-edit').hidden = false;
     $('#rx-edit-title').textContent = mode.kind === 'reg' ? (mode.replace ? '定期処方を貼り付けて' + (L.rxOf(rxPatient()).regular ? '置き換え' : '登録') : '定期処方を直す')
+      : mode.kind === 'other' ? (mode.otherId ? '他院処方を直す' : '他院処方を貼り付けて追加')
       : (mode.tempId ? '臨時処方を直す' : '臨時処方を貼り付けて追加');
     $('#rx-temp-opts').hidden = mode.kind !== 'temp';
+    $('#rx-other-opts').hidden = mode.kind !== 'other';
+    $('#rx-clinic').value = o.clinic || '';
+    $('#rx-omemo').value = mode.kind === 'other' ? o.memo || '' : '';
+    $('#rx-clinics').innerHTML = clinicNames().map((n) => '<option value="' + esc(n) + '">').join('');
     $('.rx-ed .rx-end-h').style.display = mode.kind === 'temp' ? '' : 'none';
     setDate($('#rx-start'), o.start || today());
     $('#rx-memo').value = o.memo || '';
@@ -655,7 +695,14 @@
     if (r.error) { alert(r.error); return; }
     if (!r.items.length) { alert('薬剤がありません。貼り付けて「読み取る」を押すか、「＋ 行を追加」で入れてください。'); return; }
     const t = today(), mode = rxMode;
-    if (mode.kind === 'reg') {
+    if (mode.kind === 'other') {
+      const clinic = $('#rx-clinic').value.normalize('NFKC').trim(), memo = $('#rx-omemo').value.trim();
+      if (!clinic && !confirm('処方医療機関が入っていません。このまま保存しますか?')) return;
+      rxSet((rx) => {
+        if (mode.otherId) rx.other = rx.other.map((x) => (x.id === mode.otherId ? Object.assign({}, x, { clinic, memo, items: r.items, updated: t }) : x));
+        else rx.other.push({ id: 'o' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), clinic, memo, items: r.items, created: t });
+      });
+    } else if (mode.kind === 'reg') {
       rxSet((rx) => {
         if (mode.replace && rx.regular) rx.regHistory.unshift({ items: rx.regular.items, since: rx.regular.since, until: t });
         rx.regular = { items: r.items, since: mode.replace || !rx.regular ? t : rx.regular.since };
@@ -681,6 +728,57 @@
   $('#rx-reg-fix').addEventListener('click', () => openRxEdit({ kind: 'reg' }, L.rxOf(rxPatient()).regular.items));
   $('#rx-temp-new').addEventListener('click', () => openRxEdit({ kind: 'temp' }, []));
   $('#rx-show-ended').addEventListener('change', renderRx);
+  $('#rx-other-new').addEventListener('click', () => openRxEdit({ kind: 'other' }, []));
+  $('#rx-other').addEventListener('click', (e) => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    const id = b.dataset.ofix || b.dataset.odel;
+    const x = L.rxOf(rxPatient()).other.find((y) => y.id === id);
+    if (!x) return;
+    if (b.dataset.ofix) { openRxEdit({ kind: 'other', otherId: id }, x.items, { clinic: x.clinic, memo: x.memo }); return; }
+    if (!confirm((x.clinic || '医療機関 未入力') + ' の他院処方を削除します。よろしいですか?')) return;
+    rxSet((r) => { r.other = r.other.filter((y) => y.id !== id); });
+    renderRx();
+    renderAll();
+  });
+  // OTC・健康食品（品名とリンク）
+  $('#otc-save').addEventListener('click', () => {
+    const name = $('#otc-name').value.trim(), kind = $('#otc-kind').value, memo = $('#otc-memo').value.trim();
+    const rawUrl = $('#otc-url').value.trim(), url = L.safeUrl(rawUrl);
+    if (!name) { alert('品名を入れてください。'); $('#otc-name').focus(); return; }
+    if (url === null) { alert('リンクは http:// か https:// で始まるアドレスを貼り付けてください。'); $('#otc-url').focus(); return; }
+    rxSet((rx) => {
+      if (otcEditId) rx.otc = rx.otc.map((x) => (x.id === otcEditId ? Object.assign({}, x, { kind, name, url, memo }) : x));
+      else rx.otc.push({ id: 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), kind, name, url, memo, created: today() });
+    });
+    otcFormReset();
+    renderRx();
+    renderAll();
+  });
+  $('#otc-cancel').addEventListener('click', () => { otcFormReset(); renderRx(); });
+  $('#rx-otc-form').addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.tagName === 'INPUT') { e.preventDefault(); $('#otc-save').click(); } });
+  $('#rx-otc').addEventListener('click', (e) => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    const id = b.dataset.cfix || b.dataset.cdel;
+    const x = L.rxOf(rxPatient()).otc.find((y) => y.id === id);
+    if (!x) return;
+    if (b.dataset.cfix) {
+      otcEditId = id;
+      $('#otc-kind').value = L.OTC_KINDS[x.kind] ? x.kind : 'other';
+      $('#otc-name').value = x.name; $('#otc-url').value = x.url || ''; $('#otc-memo').value = x.memo || '';
+      $('#otc-save').textContent = '直した内容で保存';
+      $('#otc-cancel').hidden = false;
+      renderRx();
+      $('#otc-name').focus();
+      return;
+    }
+    if (!confirm(x.name + ' を削除します。よろしいですか?')) return;
+    if (otcEditId === id) otcFormReset();
+    rxSet((r) => { r.otc = r.otc.filter((y) => y.id !== id); });
+    renderRx();
+    renderAll();
+  });
   $('#rx-temp').addEventListener('click', (e) => {
     const b = e.target.closest('button');
     if (!b) return;

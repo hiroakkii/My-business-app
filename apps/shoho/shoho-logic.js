@@ -683,12 +683,21 @@
     const ds = Array.from(new Set((items || []).map((it) => posInt(it.days)).filter(Boolean)));
     return base ? ds.filter((d) => d !== base) : [];
   }
+  // URL として開いてよいか（http/https のみ。前後の空白・全角は直す。空は ''、使えないものは null）
+  function safeUrl(u) {
+    const t = String(u == null ? '' : u).normalize('NFKC').trim();
+    if (!t) return '';
+    return /^https?:\/\/[^\s"'<>]+$/i.test(t) ? t : null;
+  }
+  const OTC_KINDS = { otc: 'OTC医薬品', food: '健康食品・サプリ', other: 'その他' };
   function rxOf(p) {
     const r = p && p.rx && typeof p.rx === 'object' ? p.rx : {};
     return {
       regular: r.regular && Array.isArray(r.regular.items) ? r.regular : null,     // { items, since（登録した日） }
       regHistory: Array.isArray(r.regHistory) ? r.regHistory : [],                  // [{ items, since, until }]（新しい順）
       temp: Array.isArray(r.temp) ? r.temp : [],                                    // [{ id, start, items, done, memo, created }]
+      other: Array.isArray(r.other) ? r.other.filter((x) => x && Array.isArray(x.items)) : [],  // 他院処方 [{ id, clinic, memo, items, created, updated }]（処方日なし）
+      otc: Array.isArray(r.otc) ? r.otc.filter((x) => x && x.name) : [],             // OTC・健康食品 [{ id, kind:'otc'|'food'|'other', name, url, memo, created }]
     };
   }
   // 続いている臨時処方（終わっていないもの）のうち、いちばん遅い「いつまで」
@@ -898,7 +907,7 @@
     majorityDate, prevWorkday, facilityKey, facilityCalc,
     normId, normName, isExcludedPatient, ghFromAddress, resolveGh, parseMasterRows, syncWithMaster, newPatient, masterCheck,
     searchNorm, matches, kanaKey, parseWorkbook, newFacility,
-    parseRx, rxLine, rxEnd, tempState, regularDaysDiff, rxOf, activeTempEnd,
+    parseRx, rxLine, rxEnd, tempState, regularDaysDiff, rxOf, activeTempEnd, safeUrl, OTC_KINDS,
     projectVisits, facilityIndex, visitsByDay, withNote, NO_PHARM, monthStart, monthEnd, calendarData, dayRows, faxSheets, facilityZanList, visitSchedule,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
