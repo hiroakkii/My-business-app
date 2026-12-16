@@ -237,7 +237,7 @@
       ? '<table class="list"><thead><tr>' + th('stock.drug', '薬剤名') + th('stock.qty', '数量') + th('stock.date', '処方日') + th('stock.doctor', '処方医') + th('stock.expiry', '期限') + '</tr></thead><tbody>' +
         active.map((s) => {
           const st = stockStatus(s), c = COLOR[st] || ['', ''];
-          return '<tr class="' + c[0] + '"><td>' + esc(s.drugName) + (s.usage ? '<span class="rx-om">（' + esc(s.usage) + '）</span>' : '') + '</td><td>' + esc((s.quantity || '') + (s.unit || '')) + '</td><td>' + esc(P.fmtDate(s.prescribedDate)) +
+          return '<tr class="' + c[0] + '"><td>' + esc(s.drugName) + (S.hasRx && S.hasRx(s) ? '<span class="rx-om">（' + esc(S.rxText(s)) + '）</span>' : s.usage ? '<span class="rx-om">（' + esc(s.usage) + '）</span>' : '') + '</td><td>' + esc((s.quantity || '') + (s.unit || '')) + '</td><td>' + esc(P.fmtDate(s.prescribedDate)) +
             '</td><td>' + esc(s.prescriber || '') + '</td><td>' + (c[1] ? '<span class="chip ' + c[0] + '">' + c[1] + '</span>' : '') + '</td></tr>';
         }).join('') + '</tbody></table>'
       : none('在庫中のお守り薬なし');

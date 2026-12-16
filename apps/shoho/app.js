@@ -574,9 +574,11 @@
     const sdb = stockDb(), so = L.stockOmamori(sdb, p);
     $('#rx-stock-sec').hidden = !(sdb && Array.isArray(sdb.stocks));
     $('#rx-stock').innerHTML = so.length ? (so.some((o) => o.byName) ? '<p class="calc-warn">⚠ 患者IDの無い記録を氏名で照合しています（同姓同名に注意）。</p>' : '') +
-      '<table class="rx-tb"><thead><tr><th>薬剤名</th><th>数量</th><th>用法</th><th>処方日</th><th>処方医</th><th>使用</th><th>備考</th></tr></thead><tbody>' +
+      '<table class="rx-tb"><thead><tr><th>薬剤名</th><th>量</th><th>用法</th><th>服用時点・使い方</th><th class="num">日数</th><th class="num">数量</th><th>処方日</th><th>処方医</th><th>使用</th><th>備考</th></tr></thead><tbody>' +
       so.map((o) => '<tr><td>' + esc(o.s.drugName) + ' <span class="rx-badge omamori">お守り</span>' + (o.byName ? ' <span class="rx-from wait">氏名で照合</span>' : '') + '</td>' +
-        '<td class="nowrap">' + esc((o.s.quantity || '') + (o.s.quantity ? o.s.unit || '' : '')) + '</td><td>' + esc(o.s.usage || '') + '</td>' +
+        '<td class="nowrap">' + esc(o.s.qty || '') + '</td><td class="nowrap">' + esc(o.s.usage || '') + '</td><td>' + esc(o.s.timing || '') + '</td>' +
+        '<td class="num nowrap">' + (L.posInt(o.s.days) ? L.posInt(o.s.days) + '日間' : L.posInt(o.s.times) ? L.posInt(o.s.times) + '回分' : '') + '</td>' +
+        '<td class="num nowrap">' + esc((o.s.quantity || '') + (o.s.quantity ? o.s.unit || '' : '')) + '</td>' +
         '<td class="nowrap">' + esc(D(o.s.prescribedDate)) + '</td><td>' + esc(o.s.prescriber || '') + '</td>' +
         '<td class="nowrap">' + (o.used.length ? DS(o.used[0]) + 'から使用' + (o.used.length > 1 ? '（' + o.used.length + '回）' : '') : '未使用') + '</td>' +
         '<td>' + esc(o.s.note || '') + '</td></tr>').join('') + '</tbody></table>'

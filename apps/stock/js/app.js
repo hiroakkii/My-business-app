@@ -296,7 +296,7 @@
       return '<tr class="' + cls + '">' +
         '<td>' + statusCell + '</td>' +
         '<td>' + esc(s.patientName) + (s.patientId ? '<br><small>' + esc(s.patientId) + '</small>' : '') + '</td>' +
-        '<td>' + esc(s.drugName) + '<br><small>' + esc(s.category) + '</small>' + (s.usage ? '<br><small class="usage">用法: ' + esc(s.usage) + '</small>' : '') + '</td>' +
+        '<td>' + esc(s.drugName) + '<br><small>' + esc(s.category) + '</small>' + (L.hasRx(s) ? '<br><small class="usage">' + esc(L.rxText(s)) + '</small>' : s.usage ? '<br><small class="usage">用法: ' + esc(s.usage) + '</small>' : '') + '</td>' +
         '<td class="num">' + esc(s.quantity) + esc(s.unit) + '</td>' +
         '<td>' + fmtISO(s.prescribedDate) + (info ? '<br><small>' + esc(info.elapsed) + '</small>' : '') + '</td>' +
         '<td>' + expiryLabel(s) + '</td>' +
@@ -366,14 +366,19 @@
       '<div class="form drug-row-body">' +
       '<label>薬剤名 <span class="req">*</span><input data-f="drugName" list="dl-drugs" required placeholder="薬剤マスタから入力補助されます"><small class="hint" data-r="hint"></small><div class="warn" data-r="warn"></div></label>' +
       '<label>区分 <span class="req">*</span><select data-f="category" required>' + categoryOptions() + '</select></label>' +
-      '<label>数量<span class="inline"><input data-f="quantity" type="number" min="0" step="any"><input data-f="unit" class="unit" placeholder="T"></span></label>' +
+      '<div class="wide rx-line"><table class="rx-in"><thead><tr><th>量</th><th>用法</th><th>服用時点・使い方</th><th>日数</th><th>回分</th></tr></thead><tbody><tr>' +
+        '<td><input data-f="qty" class="w-xs" placeholder="例: 3C"></td><td><input data-f="usage" class="w-xs" placeholder="3×1"></td>' +
+        '<td><input data-f="timing" placeholder="毎食前・発熱時 など"></td><td><input data-f="days" class="w-xs num" inputmode="numeric" placeholder="日"></td>' +
+        '<td><input data-f="times" class="w-xs num" inputmode="numeric" placeholder="回"></td></tr></tbody></table>' +
+        '<input data-f="rxpaste" class="rx-paste" placeholder="まとめて貼り付け（例: アモキシシリンカプセル［Tab］3C［Tab］3×1［Tab］毎食前［Tab］5日間）"></div>' +
+      '<label>数量（在庫の数）<span class="inline"><input data-f="quantity" type="number" min="0" step="any"><input data-f="unit" class="unit" placeholder="T"></span>' +
+        '<small class="hint" data-r="qcheck">日数があれば 量（1日量）×日数、回分があれば 量（1回量）×回分 が自動で入ります。</small></label>' +
       '<label>有効期限（製造から）<span class="inline">' +
         '<input data-f="expiryYears" type="number" min="0" step="1" class="short"> 年 ' +
         '<input data-f="expiryMonthsRest" type="number" min="0" max="11" step="1" class="short"> ヶ月</span>' +
         '<small class="hint">薬剤マスタの値が自動で入ります。個別に変更も可能です。</small></label>' +
       '<label>実際の使用期限（任意）<input data-f="actualExpiry" type="month">' +
         '<small class="hint">薬局等で確認できた場合のみ。「2027年10月まで」なら 2027年10月 と入力（月末まで有効として判定）。入力すると製造からの期限より優先され、期限まで1年未満で黄色、期限を超えると赤色になります。</small></label>' +
-      '<label class="wide">用法<input data-f="usage" placeholder="例: 発熱時 1回1錠"></label>' +
       '<label class="wide">備考<input data-f="note"></label>' +
       '<div class="preview wide" data-r="preview"></div>' +
       '</div>';
@@ -383,8 +388,11 @@
     f('category').value = v.category || CATEGORIES[0];
     f('quantity').value = v.quantity || '';
     f('unit').value = v.unit || '';
-    f('usage').value = v.usage || '';
+    ['qty', 'usage', 'timing', 'days', 'times'].forEach((k) => { f(k).value = v[k] == null ? '' : v[k]; });
     f('note').value = v.note || '';
+    // 数量が計算と違う（手で入れた）なら、量・日数を変えても数量は変えない
+    row.dataset.qmanual = v.quantity !== undefined && v.quantity !== '' && L.quantityCheck(v) !== 'ok' ? '1' : '';
+    updateQCheck(row);
     f('actualExpiry').value = v.actualExpiry || '';
     f('expiryYears').value = v.expiryMonths ? Math.floor(v.expiryMonths / 12) : '';
     f('expiryMonthsRest').value = v.expiryMonths ? v.expiryMonths % 12 : '';
@@ -418,7 +426,7 @@
   // ---------- お気に入りセット ----------
   function renderFavButtons() {
     $('#fav-buttons').innerHTML = db.favSets.map((s) =>
-      '<button type="button" data-fav="' + esc(s.id) + '" title="' + esc(L.favSetDetail(s) + (s.usage ? ' 用法: ' + s.usage : '') + (s.note ? '（' + s.note + '）' : '')) + '">' + esc(L.favSetLabel(s)) + '</button>'
+      '<button type="button" data-fav="' + esc(s.id) + '" title="' + esc(L.favSetDetail(s) + (s.usage && !L.hasRx(s) ? ' 用法: ' + s.usage : '') + (s.note ? '（' + s.note + '）' : '')) + '">' + esc(L.favSetLabel(s)) + '</button>'
     ).join('') || '<span class="empty">まだ登録されていません。各薬剤の「☆ お気に入りに登録」か、設定タブで登録できます。</span>';
   }
 
@@ -430,9 +438,11 @@
     f('drugName').value = s.drugName || '';
     // 区分・有効期限・単位を薬剤マスタから入れる（薬剤欄の input の処理）
     f('drugName').dispatchEvent(new Event('input', { bubbles: true }));
+    ['qty', 'usage', 'timing', 'days', 'times'].forEach((k) => { f(k).value = s[k] == null ? '' : s[k]; });
     f('quantity').value = s.quantity || '';
     if (s.unit) f('unit').value = s.unit;
-    f('usage').value = s.usage || '';
+    row.dataset.qmanual = '';
+    autoQuantity(row);
     f('note').value = s.note || '';
     updateRowPreview(row);
     row.classList.add('fav-flash');
@@ -452,7 +462,7 @@
     const n = db.favSets.length;
     $('#fav-list').innerHTML = db.favSets.map((s, i) =>
       '<li><span>' + esc(L.favSetLabel(s)) + (s.name ? '<small>' + esc(L.favSetDetail(s)) + '</small>' : '') +
-        (s.usage ? '<small>用法: ' + esc(s.usage) + '</small>' : '') +
+        (s.usage && !L.hasRx(s) ? '<small>用法: ' + esc(s.usage) + '</small>' : '') +
         (s.note ? '<small>備考: ' + esc(s.note) + '</small>' : '') + '</span><span class="fav-ops">' +
         '<button type="button" class="small" data-fact="up" data-i="' + i + '"' + (i === 0 ? ' disabled' : '') + ' title="前へ">↑</button>' +
         '<button type="button" class="small" data-fact="down" data-i="' + i + '"' + (i === n - 1 ? ' disabled' : '') + ' title="後ろへ">↓</button>' +
@@ -477,7 +487,9 @@
     e.preventDefault();
     const f = formData(favForm);
     if (!f.drugName) return;
-    const rec = { name: f.name, drugName: f.drugName, quantity: f.quantity, unit: f.unit, usage: f.usage, note: f.note };
+    const rec = { name: f.name, drugName: f.drugName, qty: f.qty, usage: f.usage, timing: f.timing, days: f.days, times: f.times, quantity: f.quantity, unit: f.unit, note: f.note };
+    const c = L.calcQuantity(rec);
+    if (c && !rec.quantity) { rec.quantity = String(c.n); rec.unit = rec.unit || L.abbrUnit(c.unit); }
     const cur = f.id && db.favSets.find((x) => x.id === f.id);
     if (cur) Object.assign(cur, rec);
     else db.favSets.push(Object.assign({ id: uid() }, rec));
@@ -520,9 +532,9 @@
   function favFromRow(row) {
     const g = (n) => $('[data-f=' + n + ']', row).value.trim();
     if (!g('drugName')) { alert('薬剤名を入力してから登録してください。'); return; }
-    const rec = { drugName: g('drugName'), quantity: g('quantity'), unit: g('unit'), usage: g('usage'), note: g('note') };
-    const same = db.favSets.find((x) => x.drugName === rec.drugName && String(x.quantity || '') === rec.quantity && (x.unit || '') === rec.unit &&
-      (x.usage || '') === rec.usage && (x.note || '') === rec.note);
+    const rec = { drugName: g('drugName'), qty: g('qty'), usage: g('usage'), timing: g('timing'), days: g('days'), times: g('times'),
+      quantity: g('quantity'), unit: g('unit'), note: g('note') };
+    const same = db.favSets.find((x) => ['drugName', 'qty', 'usage', 'timing', 'days', 'times', 'quantity', 'unit', 'note'].every((k) => String(x[k] == null ? '' : x[k]) === rec[k]));
     if (same) { alert('同じ内容のお気に入りセット「' + L.favSetLabel(same) + '」が登録済みです。'); return; }
     const name = prompt('お気に入りセットのボタンの名前（空欄なら「' + L.favSetDetail(rec) + '」）', '');
     if (name === null) return;
@@ -531,6 +543,37 @@
     render();
   }
 
+
+  // 量・日数・回分から数量（在庫の数）を入れる（手で数量を入れた行は変えない）
+  function autoQuantity(row) {
+    const f = (n) => $('[data-f=' + n + ']', row);
+    const c = L.calcQuantity({ qty: f('qty').value, days: f('days').value, times: f('times').value });
+    if (c && row.dataset.qmanual !== '1') {
+      f('quantity').value = c.n;
+      if (c.unit) f('unit').value = L.abbrUnit(c.unit);
+    }
+    updateQCheck(row);
+  }
+  function updateQCheck(row) {
+    const f = (n) => $('[data-f=' + n + ']', row);
+    const it = { qty: f('qty').value, days: f('days').value, times: f('times').value, quantity: f('quantity').value.trim(), unit: f('unit').value };
+    const c = L.calcQuantity(it), chk = L.quantityCheck(it), el = $('[data-r=qcheck]', row);
+    if (!c) { el.className = 'hint'; el.textContent = '日数があれば 量（1日量）×日数、回分があれば 量（1回量）×回分 が自動で入ります。'; return; }
+    const how = it.qty.trim() + '×' + (String(it.days).trim() ? String(it.days).trim() + '日' : String(it.times).trim() + '回分') + '＝' + c.n + L.abbrUnit(c.unit);
+    el.className = chk === 'diff' ? 'hint warn-text' : 'hint';
+    el.textContent = chk === 'diff' ? '⚠ 数量が 量×日数（' + how + '）と合いません' : '計算: ' + how + (chk === 'ok' ? ' ✓' : '');
+  }
+  // 「まとめて貼り付け」欄に1行の処方を貼ったら、量・用法・服用時点・日数・回分に振り分ける
+  function pasteRx(row) {
+    const box = $('[data-f=rxpaste]', row), v = box.value;
+    if (!/\t|\s{2,}|日間|日分|回分|×/.test(v)) return;
+    const r = L.parseRxLine(v);
+    const f = (n) => $('[data-f=' + n + ']', row);
+    if (r.name && !f('drugName').value.trim()) { f('drugName').value = r.name; f('drugName').dispatchEvent(new Event('input', { bubbles: true })); }
+    ['qty', 'usage', 'timing', 'days', 'times'].forEach((k) => { f(k).value = r[k]; });
+    box.value = '';
+    autoQuantity(row);
+  }
 
   function rowExpiry(row) {
     return (Number($('[data-f=expiryYears]', row).value) || 0) * 12 + (Number($('[data-f=expiryMonthsRest]', row).value) || 0);
@@ -590,6 +633,9 @@
         $('[data-r=hint]', row).textContent = f('drugName').value && db.drugs.length ? 'マスタに無い薬剤です（区分・有効期限を手入力してください）' : '';
       }
     }
+    if (['qty', 'days', 'times'].some((k) => e.target === f(k))) autoQuantity(row);
+    if (e.target === f('quantity') || e.target === f('unit')) { row.dataset.qmanual = f('quantity').value.trim() ? '1' : ''; updateQCheck(row); }
+    if (e.target === f('rxpaste')) pasteRx(row);
     updateRowPreview(row);
     updateRowWarn(row);
   });
@@ -637,7 +683,11 @@
         expiryMonths: expiryMonths,
         actualExpiry: actualExpiry,
         prescriber: f.prescriber,
+        qty: g('qty'),
         usage: g('usage'),
+        timing: g('timing'),
+        days: g('days'),
+        times: g('times'),
         note: g('note'),
       });
     }
@@ -652,7 +702,7 @@
     ];
     recs.forEach((r, i) => {
       const q = r.quantity ? ' ' + r.quantity + r.unit : '';
-      lines.push('薬剤 ' + (i + 1) + '：' + r.drugName + q + '（' + r.category + '）' + (r.usage ? ' 用法: ' + r.usage : '') + (r.note ? ' 備考: ' + r.note : ''));
+      lines.push('薬剤 ' + (i + 1) + '：' + r.drugName + (L.hasRx(r) ? '　' + L.rxText(r) + '　（数量' + q + '）' : q) + '（' + r.category + '）' + (r.note ? ' 備考: ' + r.note : ''));
     });
     if (!f.patientId) {
       lines.push('', '⚠ 患者IDが入っていません。', 'IDが無いと、患者情報閲覧などでは氏名だけで照合するため、同姓同名の別の患者と取り違えるおそれがあります。',
@@ -1576,6 +1626,92 @@
   });
 
   // ---------- 描画 ----------
+  // ---------- 処方の書き方をまとめて入力 ----------
+  const rxbulk = { sel: new Set() };
+  const RXK = ['qty', 'usage', 'timing', 'days', 'times'];
+  function rxbulkInput() {
+    const o = {};
+    RXK.forEach((k) => { o[k] = $('#rxbulk-' + k).value.normalize('NFKC').trim(); });
+    return o;
+  }
+  function rxbulkRows() {
+    const q = $('#rxbulk-q').value.trim(), showDone = $('#rxbulk-done').checked, closed = $('#rxbulk-closed').checked;
+    return db.stocks.filter((s) => (closed || s.state === '在庫') && (showDone || !L.hasRx(s)) &&
+      (!q || L.matchesQuery([s.drugName, s.patientName, patientKana(s), s.patientId], q)))
+      .sort((a, b) => String(a.drugName).localeCompare(String(b.drugName), 'ja') || String(b.prescribedDate).localeCompare(String(a.prescribedDate)));
+  }
+  function rxbulkCheck(s, inp) {
+    const it = Object.assign({}, inp, { quantity: s.quantity, unit: s.unit });
+    const c = L.calcQuantity(it);
+    if (!c) return '<span class="hint">－</span>';
+    const how = inp.qty + '×' + (inp.days ? inp.days + '日' : inp.times + '回分') + '＝' + c.n + L.abbrUnit(c.unit);
+    const chk = L.quantityCheck(it);
+    return chk === 'ok' ? '<span class="ok-text">' + esc(how) + ' ✓</span>' : chk === 'diff' ? '<span class="warn-text">⚠ ' + esc(how) + '（数量と違う）</span>' : esc(how);
+  }
+  function renderRxbulk() {
+    const rows = rxbulkRows(), inp = rxbulkInput();
+    $('#rxbulk-table tbody').innerHTML = rows.map((s) =>
+      '<tr><td class="chk"><input type="checkbox" data-id="' + esc(s.id) + '"' + (rxbulk.sel.has(s.id) ? ' checked' : '') + '></td>' +
+      '<td>' + esc(s.patientName) + (s.patientId ? '<br><small>' + esc(s.patientId) + '</small>' : '') + '</td><td>' + esc(s.drugName) + '</td>' +
+      '<td class="num">' + esc((s.quantity || '') + (s.quantity ? s.unit || '' : '')) + '</td><td>' + esc(L.formatDate(L.parseDate(s.prescribedDate))) + '</td>' +
+      '<td>' + esc(s.state || '') + '</td><td><small>' + esc(L.hasRx(s) ? L.rxText(s) : [s.usage, s.note].filter(Boolean).join(' ／ ')) + '</small></td>' +
+      '<td>' + (rxbulk.sel.has(s.id) ? rxbulkCheck(s, inp) : '') + '</td></tr>').join('') ||
+      '<tr><td colspan="8" class="empty">該当するお守り薬はありません</td></tr>';
+    const n = db.stocks.filter((s) => rxbulk.sel.has(s.id)).length;
+    $('#rxbulk-count').textContent = '表示 ' + rows.length + '件・選択 ' + n + '件';
+    $('#rxbulk-apply').textContent = '選んだお守り薬に入れる（' + n + '件）';
+  }
+  $('#rxbulk-open').addEventListener('click', () => {
+    rxbulk.sel.clear();
+    $('#rxbulk-dialog').showModal();
+    renderRxbulk();
+  });
+  $('#rxbulk-close').addEventListener('click', () => $('#rxbulk-dialog').close());
+  $('#rxbulk-paste').addEventListener('input', () => {
+    const v = $('#rxbulk-paste').value;
+    if (!/\t|\s{2,}|日間|日分|回分|×/.test(v)) return;
+    const r = L.parseRxLine(v);
+    RXK.forEach((k) => { $('#rxbulk-' + k).value = r[k]; });
+    // 薬剤名があれば、その薬剤で絞り込み、表示中を選ぶ
+    if (r.name) {
+      $('#rxbulk-q').value = r.name;
+      rxbulk.sel.clear();
+      rxbulkRows().forEach((s) => rxbulk.sel.add(s.id));
+    }
+    $('#rxbulk-paste').value = '';
+    renderRxbulk();
+  });
+  ['#rxbulk-q', '#rxbulk-done', '#rxbulk-closed'].concat(RXK.map((k) => '#rxbulk-' + k)).forEach((sel) =>
+    $(sel).addEventListener('input', renderRxbulk));
+  $('#rxbulk-all').addEventListener('click', () => { rxbulkRows().forEach((s) => rxbulk.sel.add(s.id)); renderRxbulk(); });
+  $('#rxbulk-none').addEventListener('click', () => { rxbulk.sel.clear(); renderRxbulk(); });
+  $('#rxbulk-table').addEventListener('change', (e) => {
+    const c = e.target.closest('input[data-id]');
+    if (!c) return;
+    if (c.checked) rxbulk.sel.add(c.dataset.id); else rxbulk.sel.delete(c.dataset.id);
+    renderRxbulk();
+  });
+  $('#rxbulk-apply').addEventListener('click', () => {
+    const inp = rxbulkInput();
+    const targets = db.stocks.filter((s) => rxbulk.sel.has(s.id));
+    if (!targets.length) { alert('お守り薬を選んでください。'); return; }
+    if (!inp.qty && !inp.timing) { alert('量か服用時点・使い方を入れてください（1行の処方を貼り付けると振り分けます）。'); return; }
+    for (const k of ['days', 'times']) {
+      if (inp[k] && !/^\d+$/.test(inp[k])) { alert((k === 'days' ? '日数' : '回分') + 'は数字で入れてください。'); return; }
+    }
+    const diff = targets.filter((s) => L.quantityCheck(Object.assign({}, inp, { quantity: s.quantity, unit: s.unit })) === 'diff');
+    const done = targets.filter((s) => L.hasRx(s));
+    const lines = [targets.length + '件のお守り薬に、次の内容をまとめて変更します。よろしいですか？', '', L.rxText(inp), '', '（数量＝在庫の数は変えません）'];
+    if (diff.length) lines.push('', '⚠ ' + diff.length + '件は、数量が 量×日数（回分）の計算と合いません:', ...diff.slice(0, 8).map((s) => '・' + s.patientName + '　' + s.drugName + '　' + (s.quantity || '') + (s.unit || '')), diff.length > 8 ? '　ほか ' + (diff.length - 8) + '件' : '');
+    if (done.length) lines.push('', '※ ' + done.length + '件は、すでに入っている内容を置き換えます。');
+    if (!confirm(lines.filter((x) => x !== undefined).join('\n'))) return;
+    targets.forEach((s) => { RXK.forEach((k) => { s[k] = inp[k]; }); });
+    save();
+    rxbulk.sel.clear();
+    render();
+    renderRxbulk();
+  });
+
   function render() {
     $('#today-label').textContent = L.formatDate(today());
     renderDatalists();

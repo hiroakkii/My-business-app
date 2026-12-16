@@ -170,3 +170,24 @@ test('数量の単位: 錠は T、カプセルは C', () => {
   assert.equal(L.unitOfDrug({ unit: '', spec: '200mg', name: 'クラリスロマイシン錠200mg' }), 'T');
   assert.equal(L.unitOfDrug({ unit: '', spec: '', name: 'テスト坐剤' }), '');
 });
+
+test('処方の書き方: 量×日数・量×回分、1行の読み取り', () => {
+  assert.deepEqual(L.parseQty('3C'), { n: 3, unit: 'C' });
+  assert.deepEqual(L.parseQty('１．５ｇ'), { n: 1.5, unit: 'g' });
+  assert.equal(L.parseQty('適量'), null);
+  assert.deepEqual(L.calcQuantity({ qty: '3C', days: '5' }), { n: 15, unit: 'C' });
+  assert.deepEqual(L.calcQuantity({ qty: '1T', times: 5 }), { n: 5, unit: 'T' });
+  assert.equal(L.calcQuantity({ qty: '1本' }), null);
+  assert.equal(L.quantityCheck({ qty: '3C', days: 5, quantity: '15', unit: 'C' }), 'ok');
+  assert.equal(L.quantityCheck({ qty: '3C', days: 5, quantity: '12', unit: 'C' }), 'diff');
+  assert.equal(L.quantityCheck({ qty: '3C', days: 5, quantity: '15', unit: 'カプセル' }), 'ok');
+  assert.equal(L.quantityCheck({ qty: '', days: 5, quantity: '15', unit: 'C' }), '');
+  assert.deepEqual(L.parseRxLine('アモキシシリンカプセル\t3C\t3×1\t毎食前\t5日間'),
+    { name: 'アモキシシリンカプセル', qty: '3C', usage: '3×1', timing: '毎食前', days: '5', times: '' });
+  assert.deepEqual(L.parseRxLine('(1) 試験解熱錠200\t1T\t1回\t発熱時\t5回分'),
+    { name: '試験解熱錠200', qty: '1T', usage: '1回', timing: '発熱時', days: '', times: '5' });
+  assert.deepEqual(L.parseRxLine('3C　3×1　毎食前　5日分'), { name: '', qty: '3C', usage: '3×1', timing: '毎食前', days: '5', times: '' });
+  assert.equal(L.rxText({ qty: '3C', usage: '3×1', timing: '毎食前', days: 5 }), '3C　3×1　毎食前　5日間');
+  assert.equal(L.hasRx({ quantity: 15 }), false);
+  assert.equal(L.favSetDetail({ drugName: '試験錠', qty: '3T', usage: '3×1', timing: '毎食後', days: 5, quantity: 15, unit: 'T' }), '試験錠 3T　3×1　毎食後　5日間');
+});
