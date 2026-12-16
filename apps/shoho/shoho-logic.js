@@ -622,7 +622,26 @@
   //   { items:[{ name, qty, usage, timing, days, times }], skipped:[読めなかった行] }
   const RX_DAYS = /^(\d+)\s*(日分|日間|日|週間分?|週分)$/;
   const RX_TIMES = /^(\d+)\s*回分$/;
-  const RX_NUM = /^(?:\(\s*\d+\s*\)|\d+\s*[).、]|[①-⑳]|rp\.?\s*\d+\s*[:)．.]?)\s*/i;
+  const RX_NUM = /^(?:\(\s*\d+\s*\)|\d+\s*[).、]|[①-⑳]|rp\.?\s*\d+\s*[:)．.]?|[・●○◆◇■□▪*＊※-](?!\d))\s*/i;
+  // 空白1つで区切った処方（例「・レボセチリジン塩酸塩錠5mg「武田テバ」 1錠 1×1 就寝前 91日分」）用
+  const RX_QTY = /^\d+(?:\.\d+)?(?:錠|T|C|カプセル|cap|tab|包|g|mg|μg|mL|ml|L|本|枚|個|袋|滴|瓶|キット|筒|管|噴霧|吸入|U|単位|シート|P|個分)$/i;
+  const RX_USAGE = /^\d+\s*[×xX*]\s*\d+$/;
+  // 1つの欄しか無い行を空白で分ける。薬剤名は「量」（1錠など）の手前まで（名前の中の「5mg」は量と見なさないよう、量が続くときは最後の量を使う）
+  function splitBySpace(line) {
+    const t = line.trim();
+    const m = RX_NUM.exec(t);
+    const pre = m ? m[0] : '';
+    const tok = t.slice(pre.length).split(/\s+/).filter(Boolean);
+    if (tok.length < 2) return null;
+    const isPart = (c) => RX_USAGE.test(c) || rxCellDays(c) || RX_TIMES.test(c);
+    let b = -1;
+    for (let i = 1; i < tok.length; i++) {
+      if (RX_QTY.test(tok[i]) && !(i + 1 < tok.length && RX_QTY.test(tok[i + 1]))) { b = i; break; }
+      if (isPart(tok[i])) { b = i; break; }
+    }
+    if (b < 0) return null;
+    return [pre + tok.slice(0, b).join(' ')].concat(tok.slice(b));
+  }
   function rxCellDays(c) {
     const m = RX_DAYS.exec(c);
     if (!m) return 0;
@@ -634,7 +653,8 @@
     String(text == null ? '' : text).split(/\r?\n/).forEach((raw) => {
       const line = raw.normalize('NFKC').replace(/　/g, ' ');
       if (!line.trim()) return;
-      const cells = (line.includes('\t') ? line.split('\t') : line.trim().split(/\s{2,}/)).map((c) => c.trim()).filter(Boolean);
+      let cells = (line.includes('\t') ? line.split('\t') : line.trim().split(/\s{2,}/)).map((c) => c.trim()).filter(Boolean);
+      if (!line.includes('\t') && cells.length === 1) cells = splitBySpace(cells[0]) || cells;
       // 日数・回数だけの行（まとまりの薬に当てる）
       if (cells.length === 1 && (rxCellDays(cells[0]) || RX_TIMES.test(cells[0]))) {
         const d = rxCellDays(cells[0]), t = RX_TIMES.exec(cells[0]);
@@ -654,7 +674,7 @@
       });
       // 量（1T・8本・500g など）→ 用法（1×1・3×1）→ 残りは服用時点・使い方
       if (rest.length && /^\d/.test(rest[0])) it.qty = rest.shift();
-      if (rest.length && /^\d+\s*[×xX*]\s*\d+$/.test(rest[0])) it.usage = rest.shift();
+      if (rest.length && RX_USAGE.test(rest[0])) it.usage = rest.shift();
       it.timing = rest.join(' ');
       items.push(it);
       group.push(it);
