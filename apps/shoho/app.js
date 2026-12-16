@@ -652,7 +652,7 @@
       (k === 'name' ? ' data-drug-ac placeholder="文字を入れると候補が出ます"' : '') + '></td>';
     return '<tr>' + f('name', 'w-name') + f('qty', 'w-xs') + f('usage', 'w-xs') + f('timing') + f('days', 'w-xs num') + f('times', 'w-xs num') +
       '<td><input data-k="start" class="w-date" value="' + esc(it.start ? L.fmtDate(it.start, false) : '') + '" autocomplete="off" placeholder="処方日から" title="処方日と違う日から使う薬だけ入れてください（例: 2026/12/20、12/20）"></td>' +
-      '<td class="ctr"><input type="checkbox" data-k="omamori"' + (it.omamori ? ' checked' : '') + ' title="お守り（使うときだけ。終わりの日を計算しません）"></td>' +
+      '<td class="ctr om-td"><label class="om-cell" title="お守り（使うときだけ。終わりの日を計算しません）"><input type="checkbox" data-k="omamori"' + (it.omamori ? ' checked' : '') + ' aria-label="お守り"></label></td>' +
       '<td class="rx-end nowrap"></td><td><button type="button" class="small danger" data-rowdel title="この行を消す">×</button></td></tr>';
   }
   function rxRowsRead() {

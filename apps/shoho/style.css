@@ -1,6 +1,6 @@
 /* 処方管理（腎機能管理・腹膜透析管理と同じ見た目） */
 :root {
-  --bg: #f3f5f7; --panel: #fff; --ink: #1d2731; --muted: #66727f; --line: #d8dde3; --line2: #eceff2;
+  --bg: #f3f5f7; --panel: #fff; --ink: #1d2731; --muted: #59646f; --line: #d8dde3; --line2: #eceff2;
   --accent: #1f6fb5; --accent-weak: #e7f0f9; --danger: #c0392b;
   --in: #fffbea; --auto: #eef4fb; --red: #fbe3e0; --red-ink: #a32616; --soon: #fff0c2; --adj: #e5f3e6; --end: #e4e6e9;
 }
@@ -301,7 +301,7 @@ table.rx-ed input { padding: 3px 5px; background: var(--in); }
 table.rx-ed .w-name { min-width: 16em; }
 table.rx-ed .w-xs { width: 5em; }
 table.rx-ed input.num { text-align: right; }
-.rx-badge { display: inline-block; font-size: 11px; background: #fff0c2; border: 1px solid #e7c35a; color: #7a5600; border-radius: 4px; padding: 0 4px; margin-left: 4px; white-space: nowrap; }
+.rx-badge { display: inline-block; font-size: 12px; background: #fff0c2; border: 1px solid #e7c35a; color: #7a5600; border-radius: 4px; padding: 0 4px; margin-left: 4px; white-space: nowrap; }
 label.chk { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; }
 label.chk input { width: auto; }
 .empty { color: var(--muted); }
@@ -335,8 +335,8 @@ table.rx-otc tr.editing td { background: var(--soon); }
 .drug-ac .tag.kou { background: #e6f4ea; color: #2b6a3a; }
 /* 薬ごとの使用開始日・お守り */
 .rx-badge.omamori { background: #e8f1fb; border-color: #8fb6e0; color: #24508f; }
-.rx-from { font-size: 11px; color: var(--muted); margin-left: 4px; white-space: nowrap; }
-.rx-from.wait { color: #9a6b00; font-weight: bold; }
+.rx-from { font-size: 12px; color: var(--muted); margin-left: 4px; white-space: nowrap; }
+.rx-from.wait { color: #7a5600; font-weight: bold; }
 .rx-temp.st-omamori { border-color: #8fb6e0; }
 .rx-temp.st-omamori .rx-st { color: #24508f; }
 table.rx-ed .w-date { width: 7.5em; }
@@ -344,3 +344,10 @@ table.rx-ed td.ctr { text-align: center; }
 table.rx-ed input[type=checkbox] { width: auto; }
 /* 処方内容: 登録の無い欄は1行だけ（空の欄で下の内容が押し出されないように） */
 .rx-none { color: var(--muted); font-size: 13px; margin: 0 0 2px; padding: 2px 0; }
+/* 処方内容: お守りのチェックはマス全体で押せるように */
+table.rx-ed td.om-td { padding: 0; }
+.om-cell { display: flex; align-items: center; justify-content: center; min-width: 40px; min-height: 30px; cursor: pointer; border-radius: 4px; }
+.om-cell:hover { background: var(--accent-weak); }
+.om-cell input { width: 16px; height: 16px; margin: 0; cursor: pointer; }
+/* 削除は「直す」「終了にする」から離す */
+.rx-temp .rx-h button.danger, .rx-other .rx-h button.danger, table.rx-otc button.danger { margin-left: 18px; }
