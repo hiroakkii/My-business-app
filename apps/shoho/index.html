@@ -21,7 +21,6 @@
   <span class="spacer"></span>
   <span class="hint" id="save-status"></span>
   <label class="file-btn" title="患者マスタ（ID・名前・ふりがな・生年月日・住所・グループホーム・…・担当薬局）を読み込み、新しい患者を追加します">患者マスタ取込<input type="file" id="master-file" accept=".xlsx,.xlsm,.xls,.csv" hidden></label>
-  <label class="file-btn" title="これまで使っていた Excel（処方管理台帳 .xlsm）の内容をまとめて読み込みます">Excel（処方管理台帳）から取込<input type="file" id="book-file" accept=".xlsm,.xlsx,.xls" hidden></label>
 </header>
 
 <div id="notice" class="notice" hidden></div>
@@ -53,7 +52,7 @@
     </label>
     <button type="button" id="btn-clear">条件をクリア</button>
     <span class="spacer"></span>
-    <button type="button" id="btn-roll" title="次回処方日を過ぎた患者を次の回へ進めます（開いたときにも自動で行います）">処方日を更新</button>
+    <button type="button" id="btn-roll" class="subtle" title="次回処方日を過ぎた患者を次の回へ進めます（開いたときにも自動で行います）">処方日を更新</button>
     <button type="button" id="btn-bulk" title="施設などの複数の患者に、処方日・処方日数・残薬などを一度に入れます">まとめて入力</button>
     <button type="button" id="btn-add">＋ 患者を追加</button>
   </div>
@@ -97,7 +96,7 @@
     <table class="list fac" id="fac">
       <thead>
         <tr>
-          <th>No</th><th>施設名</th><th class="num">人数</th><th>残薬日</th><th>次回残薬目安</th><th>FAX</th><th>FAX宛名</th><th>TEL</th><th>FAX番号</th>
+          <th>No</th><th>施設名</th><th class="num">人数</th><th>残薬日</th><th>次回残薬目安</th><th>FAX</th>
           <th>全体往診日</th><th>締切日</th><th>FAX日</th><th>次回定期予定</th><th>備考</th><th>全体往診日（手動）<br><small>空欄なら自動</small></th>
         </tr>
       </thead>
@@ -214,6 +213,14 @@
       <div class="chips" id="set-exc"></div>
       <div class="row-add"><input id="new-exc" placeholder="除外するIDの文字"><button type="button" id="btn-new-exc">追加</button></div>
     </section>
+    <section class="panel wide">
+      <h2>FAX用紙の送り先（施設ごと）</h2>
+      <p class="hint">「FAX」に印を付けた施設の FAX用紙を作ります。宛名・TEL・FAX番号は FAX用紙と往診日程の印刷に使います。</p>
+      <div class="table-wrap"><table class="list set-faxto">
+        <thead><tr><th>グループホーム名</th><th>FAX</th><th>FAX宛名</th><th>TEL</th><th>FAX番号</th></tr></thead>
+        <tbody id="set-faxto"></tbody>
+      </table></div>
+    </section>
     <section class="panel">
       <h2>FAX用紙の差出人</h2>
       <div class="form-grid">
@@ -227,6 +234,11 @@
       <p class="hint">月間カレンダー（次の段階で追加）を、この順に1薬局1ページで作ります。</p>
       <div class="chips" id="set-pharm"></div>
       <div class="row-add"><input id="new-pharm" placeholder="薬局名" list="pharm-list"><datalist id="pharm-list"></datalist><button type="button" id="btn-new-pharm">追加</button></div>
+    </section>
+    <section class="panel">
+      <h2>これまでの Excel（処方管理台帳）から取込</h2>
+      <p class="hint">以前使っていた Excel（処方管理台帳 .xlsm）の患者・処方履歴・施設・休日・設定をまとめて読み込みます。ふだんは使いません（最初に1回だけ）。</p>
+      <label class="file-btn">Excel（処方管理台帳）を選ぶ<input type="file" id="book-file" accept=".xlsm,.xlsx,.xls" hidden></label>
     </section>
   </div>
 </main>

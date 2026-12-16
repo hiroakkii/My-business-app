@@ -88,7 +88,7 @@ table.fac td.today { background: #ffe0b8; font-weight: bold; }
 table.fac input[type=checkbox] { width: auto; }
 
 /* 設定 */
-.set-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); gap: 12px; align-items: start; }
+.set-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); grid-auto-flow: dense; gap: 12px; align-items: start; }
 .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; min-width: 0; }
 .panel table.list td input { padding: 2px 5px; }
 .row-add { display: flex; gap: 6px; margin-top: 8px; align-items: center; }
@@ -362,3 +362,13 @@ td.soon small.flag { color: #6b4e00; }
 details.howto { margin: 4px 0 6px; font-size: 13px; }
 details.howto > summary { cursor: pointer; color: #1f6fb5; width: max-content; max-width: 100%; }
 details.howto > .hint { margin: 4px 0 0; }
+
+/* 設定：FAX用紙の送り先 */
+table.set-faxto td input { padding: 2px 5px; font-size: 13px; width: 100%; min-width: 6em; box-sizing: border-box; }
+table.set-faxto td input[type=checkbox] { width: auto; min-width: 0; }
+table.set-faxto td:first-child { white-space: nowrap; }
+/* 開いたときに自動で行うので目立たせない */
+button.subtle { background: transparent; border-color: transparent; color: var(--muted); text-decoration: underline; padding-left: 6px; padding-right: 6px; }
+button.subtle:hover { background: var(--accent-weak, #eef4fb); color: inherit; }
+.set-grid .panel.wide { grid-column: 1 / -1; }
+table.set-faxto td input.w-m { min-width: 14em; } table.set-faxto td input.w-s { min-width: 10em; }

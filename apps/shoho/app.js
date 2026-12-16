@@ -327,7 +327,7 @@
       ((a && a.omamori) || st ? ' <span class="rx-badge omamori" title="お守りとして出している薬があります' + (st ? '（薬剤在庫管理に ' + st + '件）' : '') + '">お守り</span>' : '');
   }
   function cumInfo(p) {
-    if (!L.cumStarted(p)) return '前回処方時点 残薬を入れると数え始めます（前回処方日に出した日数を含めます）。わかる場合は直接入れてください。';
+    if (!L.cumStarted(p)) return '前回処方時点 残薬を入れると数え始めます（前回処方日に出した日数を含めます）。';
     return p.cumEdited ? D(p.cumEdited) + ' に手入力した値に、そのあとの処方の日数を足しています。' : D(p.cumSince) + ' から数えています。';
   }
   // ---- 腎機能管理の最新の結果（同じ患者IDの採血。腎機能管理が無い・記録が無いときは出さない） ----
@@ -1165,7 +1165,6 @@
         '<td class="num">' + c.count + '</td>' +
         '<td class="d auto">' + DS(c.zan) + '</td><td class="d auto">' + DS(c.zanNext) + '</td>' +
         '<td><input type="checkbox" data-i="' + i + '" data-k="fax"' + (f.fax ? ' checked' : '') + ' title="FAX用紙を作る施設"></td>' +
-        '<td>' + inp('atena', 'w-m') + '</td><td>' + inp('tel', 'w-s') + '</td><td>' + inp('faxNo', 'w-s') + '</td>' +
         '<td class="d auto">' + DS(c.visit) + (f.visitManual ? '<small>手動</small>' : '') + '</td>' +
         '<td class="d auto' + (c.shime === t ? ' today' : '') + '">' + DS(c.shime) + '</td>' +
         '<td class="d auto' + (c.faxDay === t ? ' today' : '') + '">' + DS(c.faxDay) + '</td>' +
@@ -1174,7 +1173,7 @@
         '<td><input data-i="' + i + '" data-k="visitManual" class="w-s" placeholder="年/月/日" value="' + esc(f.visitManual ? L.fmtDate(f.visitManual, false) : '') + '"></td>' +
         '</tr>';
     });
-    $('#fac-body').innerHTML = rows.join('') || '<tr><td colspan="15" class="empty">施設がありません（「設定」で追加するか、Excel から取り込んでください）</td></tr>';
+    $('#fac-body').innerHTML = rows.join('') || '<tr><td colspan="12" class="empty">施設がありません（「設定」で追加するか、Excel から取り込んでください）</td></tr>';
   }
   $('#fac-body').addEventListener('change', (e) => {
     const el = e.target, f = db.facilities[+el.dataset.i];
@@ -1233,6 +1232,12 @@
       '<button type="button" class="small" data-down="' + i + '"' + (i < db.facilities.length - 1 ? '' : ' disabled') + '>↓</button> ' +
       '<button type="button" class="small danger" data-fdel="' + i + '">削除</button></td></tr>').join('') ||
       '<tr><td colspan="5" class="empty">まだありません</td></tr>';
+    const fin = (i, k, cls) => '<input data-fx="' + i + '" data-k="' + k + '" class="' + cls + '" value="' + esc(db.facilities[i][k]) + '">';
+    $('#set-faxto').innerHTML = db.facilities.map((f, i) => '<tr>' +
+      '<td>' + esc(f.abbr || f.gh) + '</td>' +
+      '<td><input type="checkbox" data-fx="' + i + '" data-k="fax"' + (f.fax ? ' checked' : '') + ' aria-label="' + esc(f.gh) + ' の FAX用紙を作る"></td>' +
+      '<td>' + fin(i, 'atena', 'w-m') + '</td><td>' + fin(i, 'tel', 'w-s') + '</td><td>' + fin(i, 'faxNo', 'w-s') + '</td></tr>').join('') ||
+      '<tr><td colspan="5" class="empty">まだありません</td></tr>';
     const hol = db.holidays.map((h, i) => ({ h, i })).sort((a, b) => a.h.date.localeCompare(b.h.date));
     $('#set-hol').innerHTML = hol.map(({ h, i }) => '<tr' + (h.date < today() ? ' class="past"' : '') + '><td>' + D(h.date) + '</td><td>' + esc(h.label) + '</td>' +
       '<td><button type="button" class="small danger" data-hdel="' + i + '">削除</button></td></tr>').join('') ||
@@ -1290,6 +1295,10 @@
   $('#tab-set').addEventListener('change', (e) => {
     const el = e.target;
     if (el.dataset.fi != null) db.facilities[+el.dataset.fi].abbr = el.value.trim();
+    else if (el.dataset.fx != null) {
+      const f = db.facilities[+el.dataset.fx];
+      if (el.dataset.k === 'fax') f.fax = el.checked; else f[el.dataset.k] = el.value.trim();
+    }
     else if (el.id === 'snd-name') db.sender.name = el.value.trim();
     else if (el.id === 'snd-tel') db.sender.tel = el.value.trim();
     else if (el.id === 'snd-fax') db.sender.fax = el.value.trim();
