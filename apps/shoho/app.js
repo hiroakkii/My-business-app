@@ -240,6 +240,13 @@
       return r || a.k.localeCompare(b.k, 'ja');
     }).map((x) => x.p);
   }
+  // 色だけで伝えないよう、残薬の注意を文字でも出す（Apple Design のレビューで指摘）
+  function zanNote(f, c, t) {
+    if (f.zanPast) return '<small class="flag">切れています</small>';
+    if (!f.zanSoon) return '';
+    const n = L.diffDays(c.zanNow, t);
+    return '<small class="flag">' + (n <= 0 ? '今日まで' : 'あと' + n + '日') + '</small>';
+  }
   function renderList() {
     const t = today();
     const mids = masterIds(), cnt = idCounts();
@@ -259,11 +266,12 @@
         '<td class="num' + (f.needBasic && !L.posInt(p.days) ? ' need' : '') + '">' + esc(p.days) + '<small>' + (c.interval ? c.interval + '日ごと' + (c.intervalManual ? '（手入力）' : '') : '') + '</small></td>' +
         '<td class="d' + (f.needBasic && !p.last ? ' need' : '') + '">' + DS(p.last) + '</td>' +
         '<td class="d' + (f.adjusted ? ' adj' : '') + '">' + DS(p.zanEnd) + '</td>' +
-        '<td class="d c-sm' + (f.manualOrder || shortAny ? ' red' : '') + '"' + (shortAny ? ' title="' + VISIT[f.short.indexOf(true)] + 'の処方日より前に残薬が切れます"' : f.manualOrder ? ' title="手動の処方日の順番を確認してください"' : '') + '>' + man + (shortAny && !man ? VISIT[f.short.indexOf(true)] + ' 残薬不足' : '') + '</td>' +
+        '<td class="d c-sm' + (f.manualOrder || shortAny ? ' red' : '') + '"' + (shortAny ? ' title="' + VISIT[f.short.indexOf(true)] + 'の処方日より前に残薬が切れます"' : f.manualOrder ? ' title="手動の処方日の順番を確認してください"' : '') + '>' + man + (shortAny && !man ? VISIT[f.short.indexOf(true)] + ' 残薬不足' : '') +
+          (man && shortAny ? '<small class="flag">' + VISIT[f.short.indexOf(true)] + ' 残薬不足</small>' : man && f.manualOrder ? '<small class="flag">順番を確認</small>' : '') + '</td>' +
         // 次回処方日数（特殊）は次回の日数を手入力したときだけ。次々回・3回先は患者の入力欄で確認する（利用者の指定）
         '<td class="num' + (pl[0] && pl[0].special ? ' adj' : '') + '">' + (pl[0] && pl[0].special ? esc(pl[0].days) : '') + '</td>' +
-        '<td class="d auto' + (f.overdue ? ' red' : '') + '">' + DS(c.next) + '</td>' +
-        '<td class="d auto' + (f.zanPast ? ' red' : f.zanSoon ? ' soon' : '') + '">' + DS(c.zanNow) + '</td>' +
+        '<td class="d auto' + (f.overdue ? ' red' : '') + '">' + DS(c.next) + (f.overdue ? '<small class="flag">過ぎています</small>' : '') + '</td>' +
+        '<td class="d auto' + (f.zanPast ? ' red' : f.zanSoon ? ' soon' : '') + '">' + DS(c.zanNow) + zanNote(f, c, t) + '</td>' +
         '<td class="d auto">' + DS(c.zanNext) + '</td>' +
         '<td class="st-' + esc(p.status || '在籍') + '">' + esc(p.status || '在籍') + '</td>' +
         '<td class="wrap">' + esc(p.memo) + (p.note ? '<small>付記: ' + esc(p.note) + '</small>' : '') + '</td></tr>';

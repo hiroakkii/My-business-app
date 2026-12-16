@@ -1,6 +1,6 @@
 /* 腎機能管理（腹膜透析管理と同じ見た目。末尾に腎機能管理だけの部分） */
 :root {
-  --bg: #f3f5f7; --panel: #fff; --ink: #1d2731; --muted: #66727f; --line: #d8dde3; --line2: #eceff2;
+  --bg: #f3f5f7; --panel: #fff; --ink: #1d2731; --muted: #59646f; --line: #d8dde3; --line2: #eceff2;
   --accent: #1f6fb5; --accent-weak: #e7f0f9; --danger: #c0392b;
   /* グラフ（検証済みの配色の1・2番目。文字はグラフの色を使わない） */
   --surface-1: #ffffff; --grid: #e6e9ed; --axis: #9aa4ae;
@@ -261,17 +261,17 @@ table.list tr.hl td { background: #fff8e8; }
 .g-G4 { color: #a1361f; border-color: #eba897; background: #fdeeea; }
 .g-G5 { color: #fff; border-color: #a1361f; background: #a1361f; }
 /* eGFRcre と eGFRcys で区分が違う採血（色だけでなく「区分差」の文字も付ける） */
-.differ-badge { display: inline-block; padding: 0 7px; border-radius: 4px; background: #d9480f; color: #fff; font-size: 11px; font-weight: bold; white-space: nowrap; vertical-align: 1px; }
+.differ-badge { display: inline-block; padding: 0 7px; border-radius: 4px; background: #c2410c; color: #fff; font-size: 12px; font-weight: bold; white-space: nowrap; vertical-align: 1px; }
 #lab-table tr.differ td { background: #ffe8cc; border-bottom-color: #f5b97f; }
-#lab-table tr.differ td:first-child { box-shadow: inset 5px 0 0 #d9480f; font-weight: bold; }
+#lab-table tr.differ td:first-child { box-shadow: inset 5px 0 0 #c2410c; font-weight: bold; }
 #lab-table tr.differ td.grades { background: #ffd09e; }
-.patient-list .tag.differ { background: #d9480f; color: #fff; font-weight: bold; }
-.differ-banner { display: flex; align-items: center; gap: 10px; margin: -2px 0 10px; padding: 8px 12px; border: 2px solid #d9480f; border-radius: 6px; background: #fff0e0; color: #7a2a05; }
-.differ-banner .mark { flex: none; width: 26px; height: 26px; border-radius: 50%; background: #d9480f; color: #fff; font-weight: bold; font-size: 17px; display: flex; align-items: center; justify-content: center; }
+.patient-list .tag.differ { background: #c2410c; color: #fff; font-weight: bold; }
+.differ-banner { display: flex; align-items: center; gap: 10px; margin: -2px 0 10px; padding: 8px 12px; border: 2px solid #c2410c; border-radius: 6px; background: #fff0e0; color: #7a2a05; }
+.differ-banner .mark { flex: none; width: 26px; height: 26px; border-radius: 50%; background: #c2410c; color: #fff; font-weight: bold; font-size: 17px; display: flex; align-items: center; justify-content: center; }
 .differ-banner b { display: block; font-size: 15px; }
 .differ-banner span:not(.mark) { font-size: 13px; font-variant-numeric: tabular-nums; }
 .differ-banner.past { border-width: 1px; border-style: dashed; background: #fff8f0; }
-.differ-banner.past .mark { background: #e8955a; }
+.differ-banner.past .mark { background: #b45309; }
 #lab-table th.grp { text-align: center; border-left: 1px solid var(--line); }
 #lab-table thead tr:first-child th { border-bottom: 1px solid var(--line); }
 #lab-table td.used { font-size: 12px; color: var(--muted); white-space: nowrap; line-height: 1.4; }
@@ -294,7 +294,7 @@ table.list tr.hl td { background: #fff8e8; }
 #diff-table tbody tr { cursor: pointer; }
 #diff-table tbody tr:hover td { background: var(--accent-weak); }
 #diff-table tr.differ td { background: #ffe8cc; }
-#diff-table tr.differ td:first-child { box-shadow: inset 5px 0 0 #d9480f; }
+#diff-table tr.differ td:first-child { box-shadow: inset 5px 0 0 #c2410c; }
 #diff-table td.nm { font-weight: bold; white-space: nowrap; }
 #diff-table th[data-dsort] { cursor: pointer; user-select: none; }
 #diff-table th[data-dsort]:hover { background: #dde5ee; }
@@ -343,3 +343,6 @@ table.list tr.hl td { background: #fff8e8; }
   .charts { break-before: page; }
   .charts-2 { grid-template-columns: 1fr 1fr; }
 }
+
+/* 小さすぎる文字を防ぐ（ブラウザの既定では small が 10px 前後になるため。Apple Design のレビューで指摘） */
+@media screen { small { font-size: max(11px, 0.83em); } }

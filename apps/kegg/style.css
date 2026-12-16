@@ -1,4 +1,4 @@
-:root { --bg: #f3f5f7; --panel: #fff; --ink: #1d2731; --muted: #66727f; --line: #d8dde3; --line2: #eceff2; --accent: #1f6fb5; --accent-weak: #e7f0f9; --warn: #8a5200; }
+:root { --bg: #f3f5f7; --panel: #fff; --ink: #1d2731; --muted: #59646f; --line: #d8dde3; --line2: #eceff2; --accent: #1f6fb5; --accent-weak: #e7f0f9; --warn: #8a5200; }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.5 "BIZ UDPGothic", "Yu Gothic UI", "Meiryo", sans-serif; }
@@ -14,6 +14,7 @@ button, a.btnlike { font: inherit; border: 1px solid var(--line); background: #f
 button:hover:not(:disabled), a.btnlike:hover { background: var(--accent-weak); border-color: var(--accent); }
 button:disabled { opacity: .5; cursor: default; }
 button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+button.primary:hover:not(:disabled) { filter: brightness(1.1); background: var(--accent); }
 a.btnlike { border-color: var(--accent); color: var(--accent); }
 button.small { padding: 2px 8px; font-size: 12px; }
 input, select, textarea { font: inherit; color: var(--ink); border: 1px solid var(--line); border-radius: 5px; padding: 6px 8px; background: #fff; }

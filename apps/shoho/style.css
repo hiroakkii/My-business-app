@@ -57,7 +57,7 @@ table.list td small, table.list td .sub { display: block; color: var(--muted); f
 #list td.wrap { white-space: normal; min-width: 8em; max-width: 16em; }
 /* ID・名前・処方日（手動）は文字を小さくして幅を狭く。グループホームは広めにして担当薬局を1行に */
 #list .c-sm { font-size: 11px; }
-#list td.c-sm small { font-size: 10px; }
+#list td.c-sm small { font-size: 11px; }
 #list td.gh { min-width: 11em; max-width: 20em; }
 #list td.gh small { white-space: nowrap; }
 #list th small.red-note { color: var(--danger, #c0392b); }
@@ -67,7 +67,7 @@ td.red { background: var(--red); color: var(--red-ink); font-weight: bold; }
 td.soon { background: var(--soon); }
 td.adj { background: var(--adj); }
 td.need { background: var(--red); }
-tr.ended td { background: var(--end) !important; color: #7b838c; }
+tr.ended td { background: var(--end) !important; color: #4f5964; }
 .tag { display: inline-block; padding: 0 6px; border-radius: 9px; font-size: 11px; background: #fbe3e0; color: var(--red-ink); }
 .tag.dup { background: #fff1d6; color: #7a4b00; }
 .st-休止 { color: #7a4b00; }
@@ -330,7 +330,7 @@ table.rx-otc tr.editing td { background: var(--soon); }
 .drug-ac .l2 { font-size: 11px; color: var(--muted); }
 .drug-ac .more { padding: 6px 10px; font-size: 12px; color: var(--muted); }
 .drug-ac mark { background: #ffe27a; color: inherit; padding: 0; }
-.drug-ac .tag { font-size: 10px; font-weight: normal; border-radius: 3px; padding: 0 4px; margin-left: 6px; }
+.drug-ac .tag { font-size: 11px; font-weight: normal; border-radius: 3px; padding: 0 4px; margin-left: 6px; }
 .drug-ac .tag.sen { background: #e3ecfa; color: #24508f; }
 .drug-ac .tag.kou { background: #e6f4ea; color: #2b6a3a; }
 /* 薬ごとの使用開始日・お守り */
@@ -351,3 +351,14 @@ table.rx-ed td.om-td { padding: 0; }
 .om-cell input { width: 16px; height: 16px; margin: 0; cursor: pointer; }
 /* 削除は「直す」「終了にする」から離す */
 .rx-temp .rx-h button.danger, .rx-other .rx-h button.danger, table.rx-otc button.danger { margin-left: 18px; }
+/* 患者一覧: 残薬などの注意を色だけでなく文字でも出す */
+table.list td small.flag { color: inherit; font-weight: bold; font-size: 11px; }
+td.soon small.flag { color: #6b4e00; }
+
+/* 小さすぎる文字を防ぐ（ブラウザの既定では small が 10px 前後になるため。Apple Design のレビューで指摘） */
+@media screen { small:not(.page small) { font-size: max(11px, 0.83em); } }
+
+/* 長い説明は「使い方」を押したときだけ開く（Apple Design のレビューで指摘） */
+details.howto { margin: 4px 0 6px; font-size: 13px; }
+details.howto > summary { cursor: pointer; color: #1f6fb5; width: max-content; max-width: 100%; }
+details.howto > .hint { margin: 4px 0 0; }

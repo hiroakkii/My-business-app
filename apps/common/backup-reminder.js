@@ -55,6 +55,8 @@
     '.bk-dlg .bk-msg{white-space:pre-line;margin:6px 0 0;font-size:13px}' +
     '.bk-dlg .bk-msg.ok{color:#1f6b1f}.bk-dlg .bk-msg.ng{color:#b00020}' +
     '.bk-dlg .bk-foot{text-align:right;margin-top:6px}' +
+    // 右下の知らせが画面の一番下の内容（表のボタンなど）に重ならないよう、下に余白をとる
+    '@media screen{html.bk-space body{padding-bottom:48px!important}}' +
     '@media print{.bk-badge,.bk-dlg{display:none!important}}';
   document.head.appendChild(css);
 
@@ -63,6 +65,7 @@
   badge.className = 'bk-badge';
   badge.hidden = true;
   document.body.appendChild(badge);
+  document.documentElement.classList.add('bk-space');
 
   async function refresh() {
     var has = false;

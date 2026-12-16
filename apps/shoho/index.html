@@ -89,8 +89,10 @@
 
 <!-- 施設残薬・FAX -->
 <main id="tab-fac" class="tab-body" hidden>
+  <details class="howto"><summary>計算のしかた（残薬日・全体往診日・締切日・FAX日）</summary>
   <p class="hint">施設は「設定」の順に並びます。残薬日・次回残薬目安＝その施設の在籍患者でいちばん多い日（同数なら遠い日）。全体往診日＝次回処方予定日（今日以降）でいちばん多い日。
     「全体往診日（手動）」を入れるとそちらを優先。締切日＝全体往診日の前の営業日、FAX日＝締切日の2日前（休日なら前の営業日）。土日と「設定」の休日一覧は休み。</p>
+  </details>
   <div class="table-wrap">
     <table class="list fac" id="fac">
       <thead>
@@ -424,5 +426,6 @@
 <script src="../common/backup-core.js"></script>
 <script src="../common/backup-reminder.js" data-app="shoho"></script>
 <script src="../common/undo.js" data-app="shoho"></script>
+<script src="../common/keyboard.js"></script>
 </body>
 </html>

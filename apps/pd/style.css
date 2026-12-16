@@ -1,5 +1,5 @@
 :root {
-  --bg: #f3f5f7; --panel: #fff; --ink: #1d2731; --muted: #66727f; --line: #d8dde3; --line2: #eceff2;
+  --bg: #f3f5f7; --panel: #fff; --ink: #1d2731; --muted: #59646f; --line: #d8dde3; --line2: #eceff2;
   --accent: #1f6fb5; --accent-weak: #e7f0f9; --danger: #c0392b;
   /* グラフ（検証済みの配色の1・2番目。文字はグラフの色を使わない） */
   --surface-1: #ffffff; --grid: #e6e9ed; --axis: #9aa4ae;
@@ -226,3 +226,6 @@ table.list tr.hl td { background: #fff8e8; }
   .chart-card { break-inside: avoid; }
   .chart svg, .chart .legend i { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }
+
+/* 記録の「削除」は「編集」から離す（Apple Design のレビューで指摘） */
+.ops button.danger { margin-left: 14px; }
