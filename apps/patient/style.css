@@ -90,6 +90,8 @@ ul.dx { margin: 4px 0; padding-left: 20px; font-size: 13px; }
 table.rx-t { table-layout: fixed; }
 table.rx-t .c-name { width: 42%; } table.rx-t .c-qty { width: 10%; } table.rx-t .c-usage { width: 38%; } table.rx-t .c-days { width: 10%; }
 table.rx-t td { overflow-wrap: anywhere; }
+ul.otc-l { margin: 2px 0 6px; padding-left: 1.4em; font-size: 13px; }
+@media print { ul.otc-l a { color: inherit; text-decoration: none; } }
 .renal-pick { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; font-size: 12px; background: #f6f8fa; border: 1px solid var(--line2); border-radius: 6px; padding: 6px 10px; margin: 4px 0 8px; }
 .renal-pick label { display: inline-flex; align-items: center; gap: 3px; cursor: pointer; }
 .renal-pick .ru-opt { flex-basis: 100%; }

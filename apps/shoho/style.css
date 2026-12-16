@@ -313,3 +313,10 @@ label.chk input { width: auto; }
 .renal-line .rg-bad { color: var(--red-ink); font-weight: 700; }
 .renal-line .rl-part { white-space: nowrap; }
 .renal-line .rl-sep { margin: 0 8px; color: #8895a2; }
+/* 他院処方・OTC・健康食品 */
+.rx-other { border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; margin-bottom: 8px; }
+table.rx-otc td.url { word-break: break-all; }
+table.rx-otc a { color: var(--accent); }
+table.rx-otc tr.editing td { background: var(--soon); }
+.rx-otc-form { display: flex; gap: 8px; align-items: flex-end; flex-wrap: wrap; margin-top: 6px; padding: 6px 8px; border: 1px dashed var(--line); border-radius: 8px; }
+.rx-otc-form label.f.wide { flex: 1; min-width: 11em; }

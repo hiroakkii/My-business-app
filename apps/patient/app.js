@@ -336,6 +336,20 @@
       h += '<div' + pk('shoho.temp.' + y.id) + '><p class="sub pk-host"><b>臨時処方</b> ' + esc(S.fmtDate(y.start)) + ' から' + (s.end ? ' ' + esc(S.fmtDate(s.end)) + ' まで（あと' + s.left + '日）' : '') +
         (y.memo ? '　' + esc(y.memo) : '') + '</p><table class="list rx-t" data-fitgroup="rx">' + head + '<tbody>' + y.items.map(line).join('') + '</tbody></table></div>';
     });
+    // 他院処方
+    (rx.other || []).forEach((y) => {
+      h += '<div' + pk('shoho.other.' + y.id) + '><p class="sub pk-host"><b>他院処方</b> ' + esc(y.clinic || '医療機関 未入力') + (y.memo ? '　' + esc(y.memo) : '') +
+        '</p><table class="list rx-t" data-fitgroup="rx">' + head + '<tbody>' + y.items.map(line).join('') + '</tbody></table></div>';
+    });
+    // OTC・健康食品（リンクは画面だけ。印刷には品名・メモ）
+    if (rx.otc && rx.otc.length) {
+      const kinds = S.OTC_KINDS || {};
+      h += '<div' + pk('shoho.otc') + '><p class="sub pk-host"><b>OTC・健康食品</b></p><ul class="otc-l">' + rx.otc.map((y) => {
+        const u = S.safeUrl ? S.safeUrl(y.url) : null;
+        return '<li>' + esc(kinds[y.kind] || 'その他') + '：' + (u ? '<a href="' + esc(u) + '" target="_blank" rel="noopener noreferrer">' + esc(y.name) + '</a>' : esc(y.name)) +
+          (y.memo ? '　' + esc(y.memo) : '') + '</li>';
+      }).join('') + '</ul></div>';
+    }
     return h;
   }
   // 処方管理（次回処方予定日・残薬の日付は処方管理と同じ計算）

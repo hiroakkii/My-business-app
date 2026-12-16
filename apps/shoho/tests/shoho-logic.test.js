@@ -460,5 +460,19 @@ test('処方内容: 臨時処方のいつまで・状態、定期処方の日数
   const p = { rx: { temp: [t, { start: '2026-12-01', items: [{ days: 3 }] }] } };
   assert.deepStrictEqual(L.activeTempEnd(p, '2026-12-11'), { end: '2026-12-16' });
   assert.strictEqual(L.activeTempEnd(p, '2026-12-20'), null);
-  assert.deepStrictEqual(L.rxOf({}), { regular: null, regHistory: [], temp: [] });
+  assert.deepStrictEqual(L.rxOf({}), { regular: null, regHistory: [], temp: [], other: [], otc: [] });
+});
+
+test('他院処方・OTC: rxOf の既定と safeUrl', () => {
+  const e = L.rxOf({});
+  assert.deepEqual(e.other, []);
+  assert.deepEqual(e.otc, []);
+  const r = L.rxOf({ rx: { other: [{ id: 'o1', clinic: '試験クリニック', items: [{ name: '試験錠' }] }, null, { id: 'x' }], otc: [{ id: 'c1', name: '試験サプリ' }, { id: 'c2' }] } });
+  assert.equal(r.other.length, 1);
+  assert.equal(r.otc.length, 1);
+  assert.equal(L.safeUrl(''), '');
+  assert.equal(L.safeUrl(' https://example.com/a?b=1 '), 'https://example.com/a?b=1');
+  assert.equal(L.safeUrl('ｈｔｔｐｓ：／／example.com'), 'https://example.com');
+  assert.equal(L.safeUrl('javascript:alert(1)'), null);
+  assert.equal(L.safeUrl('example.com'), null);
 });
