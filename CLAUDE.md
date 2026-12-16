@@ -67,6 +67,10 @@
 - `apps/common/keyboard.js` … キーボード操作（Apple Design のレビューで指摘）。患者リスト（`.patient-list li`）・処方管理の患者一覧の行・押して並べ替える見出し（`th[data-sort]`・`th[data-dsort]`・`th.sortable`）に
   Tab で止まれるようにし（`tabindex=0`・`.kb-item`、青い枠）、Enter・スペースで押したのと同じにする。描き直された後も同じ項目に戻る。
   腹膜透析・腎機能・血液製剤・処方管理・在庫・訪問リストは undo.js の次、患者情報閲覧は app.js の次で読み込む。
+- `apps/common/feel.css` … さわり心地（利用者の指定。Apple Design の考え方）。全アプリとまとめ画面の `</head>` の直前で読み込む（まとめ画面の CSP に style-src 'self' を追加）。
+  ボタンを押すと少し沈む（scale .97）・色の変化をなめらかに・キーボードで移ったときだけ青い枠・入力欄は淡い青の輪・ダイアログは少し下から浮き上がる・
+  「使い方」やタブの切り替えは軽いフェード。`:where()` で重み 0（アプリ側の指定が優先）、画面だけ（印刷に影響しない）、OS の「動きを減らす」設定なら動かさない。
+  undo.js の「元に戻す」も下からすっと出る。`sync_app.py`・`apply_keep_eol.py` は元のリポジトリへ反映するとき feel.css の行を除く（`FEEL`）。
 - `apps/vaccine/portal-fs-bridge.js` … タブの中でワクチン接種管理の保存先フォルダを使うための補助。
 - `tools/sync_app.py` … `apps/<名前>` の内容を元のリポジトリのチェックアウトへ反映（まとめ版専用の読み込み行は除く）。
 - `tools/update_yakka.py` … 厚労省の「薬価基準収載品目リスト」（.xlsx）から薬価データをまとめて更新する

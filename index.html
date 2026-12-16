@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <!-- このページ自体は外部と通信しません。各アプリの通信設定は、それぞれのアプリの index.html に従います -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; frame-src 'self'; img-src 'self' data:; connect-src 'none'; form-action 'none'; object-src 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; frame-src 'self'; img-src 'self' data:; connect-src 'none'; form-action 'none'; object-src 'none'; base-uri 'none'">
 <title>業務アプリ</title>
 <style>
 :root{
@@ -184,6 +184,7 @@ nav .reset[hidden]{display:none}
   nav{display:none}
 }
 </style>
+<link rel="stylesheet" href="apps/common/feel.css"><!-- まとめ版の「さわり心地」（押したときの反応など。元のリポジトリへは反映しない） -->
 </head>
 <body>
 <nav role="tablist" aria-label="アプリ切り替え">
