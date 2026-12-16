@@ -308,6 +308,10 @@
         <button type="button" id="rx-temp-new">貼り付けて追加</button></div>
       <div id="rx-temp"></div>
     </section>
+    <section class="rx-sec" id="rx-stock-sec" hidden>
+      <div class="rx-h"><h3>お守り薬（薬剤在庫管理）</h3><span class="hint">薬剤在庫管理に登録した在庫中のお守り薬。登録・使用・削除は薬剤在庫管理で行います</span></div>
+      <div id="rx-stock"></div>
+    </section>
     <section class="rx-sec">
       <div class="rx-h"><h3>他院処方</h3><span class="hint">ほかの医療機関から出ている処方</span><span class="spacer"></span>
         <button type="button" id="rx-other-new">貼り付けて追加</button></div>
@@ -325,7 +329,7 @@
         <button type="button" id="otc-cancel" hidden>やめる</button>
       </div>
     </section>
-    <div class="dlg-btns"><button type="button" id="rx-kegg" hidden title="定期処方・続いている臨時処方・他院処方の薬剤名を「相互作用チェック」に送ります">相互作用チェックへ送る</button><span class="spacer"></span><button type="button" id="rx-close">閉じる</button></div>
+    <div class="dlg-btns"><button type="button" id="rx-kegg" hidden title="定期処方・続いている臨時処方・お守り薬（薬剤在庫管理）・他院処方の薬剤名を「相互作用チェック」に送ります">相互作用チェックへ送る</button><span class="spacer"></span><button type="button" id="rx-close">閉じる</button></div>
   </div>
   <div id="rx-edit" hidden>
     <h3 id="rx-edit-title"></h3>

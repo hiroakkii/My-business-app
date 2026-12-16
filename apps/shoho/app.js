@@ -301,11 +301,22 @@
   let editId = null;
   function findPatient(id) { return db.patients.find((p) => p.id === id); }
   const DATE_FIELDS = { last: '#e-last', zanEnd: '#e-zanend', m1: '#e-m1', m2: '#e-m2', m3: '#e-m3' };
+  // 薬剤在庫管理のデータ（読むだけ。一覧を描くたびに読み直さないよう、少しの間だけ覚えておく）
+  let stockCache = null, stockAt = 0;
+  function stockDb() {
+    const now = Date.now();
+    if (now - stockAt > 1500) {
+      stockAt = now;
+      try { stockCache = JSON.parse(localStorage.getItem('abx-stock-control-v1') || 'null'); } catch (e) { stockCache = null; }
+    }
+    return stockCache;
+  }
   function rxBadge(p) {
     const a = L.activeTempEnd(p, today());
-    if (!a) return '';
-    return (a.temp ? ' <span class="rx-badge" title="続いている臨時処方があります">臨時' + (a.end ? ' ' + DS(a.end) + 'まで' : '') + '</span>' : '') +
-      (a.omamori ? ' <span class="rx-badge omamori" title="お守りとして出している薬があります">お守り</span>' : '');
+    const st = L.stockOmamori(stockDb(), p).length;
+    if (!a && !st) return '';
+    return (a && a.temp ? ' <span class="rx-badge" title="続いている臨時処方があります">臨時' + (a.end ? ' ' + DS(a.end) + 'まで' : '') + '</span>' : '') +
+      ((a && a.omamori) || st ? ' <span class="rx-badge omamori" title="お守りとして出している薬があります' + (st ? '（薬剤在庫管理に ' + st + '件）' : '') + '">お守り</span>' : '');
   }
   function cumInfo(p) {
     if (!L.cumStarted(p)) return '前回処方時点 残薬を入れると数え始めます（前回処方日に出した日数を含めます）。わかる場合は直接入れてください。';
@@ -559,6 +570,17 @@
       rxTable(x.items, x.start) + '</div>').join('') ||
       '<p class="empty">' + (list.length ? '続いている臨時処方はありません' : 'まだ登録されていません') + '</p>';
     $('#rx-show-ended').parentElement.lastChild.textContent = ' 終わった処方も表示（' + nEnded + '件）';
+    // お守り薬（薬剤在庫管理。見るだけ）
+    const sdb = stockDb(), so = L.stockOmamori(sdb, p);
+    $('#rx-stock-sec').hidden = !(sdb && Array.isArray(sdb.stocks));
+    $('#rx-stock').innerHTML = so.length ? (so.some((o) => o.byName) ? '<p class="calc-warn">⚠ 患者IDの無い記録を氏名で照合しています（同姓同名に注意）。</p>' : '') +
+      '<table class="rx-tb"><thead><tr><th>薬剤名</th><th>数量</th><th>用法</th><th>処方日</th><th>処方医</th><th>使用</th><th>備考</th></tr></thead><tbody>' +
+      so.map((o) => '<tr><td>' + esc(o.s.drugName) + ' <span class="rx-badge omamori">お守り</span>' + (o.byName ? ' <span class="rx-from wait">氏名で照合</span>' : '') + '</td>' +
+        '<td class="nowrap">' + esc((o.s.quantity || '') + (o.s.quantity ? o.s.unit || '' : '')) + '</td><td>' + esc(o.s.usage || '') + '</td>' +
+        '<td class="nowrap">' + esc(D(o.s.prescribedDate)) + '</td><td>' + esc(o.s.prescriber || '') + '</td>' +
+        '<td class="nowrap">' + (o.used.length ? DS(o.used[0]) + 'から使用' + (o.used.length > 1 ? '（' + o.used.length + '回）' : '') : '未使用') + '</td>' +
+        '<td>' + esc(o.s.note || '') + '</td></tr>').join('') + '</tbody></table>'
+      : '<p class="empty">在庫中のお守り薬はありません</p>';
     // 他院処方（処方日は持たない。医療機関の名前順）
     const others = rx.other.slice().sort((a, b) => String(a.clinic || '').localeCompare(String(b.clinic || ''), 'ja'));
     $('#rx-other').innerHTML = others.map((x) => '<div class="rx-other">' +
@@ -597,6 +619,7 @@
     if (rx.regular) add(rx.regular.items);
     rx.temp.forEach((x) => { if (L.tempState(x, t).state !== 'ended') add(x.items); });
     rx.other.forEach((x) => add(x.items));
+    add(L.stockOmamori(stockDb(), p).map((o) => ({ name: o.s.drugName })));
     return names;
   }
   $('#rx-kegg').addEventListener('click', () => {
@@ -608,6 +631,7 @@
   });
   function openRx(id) {
     rxId = id;
+    stockAt = 0;
     rxMode = null;
     otcFormReset();
     $('#rx-view').hidden = false; $('#rx-edit').hidden = true;
@@ -712,6 +736,15 @@
     if (r.error) { alert(r.error); return; }
     if (!r.items.length) { alert('薬剤がありません。貼り付けて「読み取る」を押すか、「＋ 行を追加」で入れてください。'); return; }
     const t = today(), mode = rxMode;
+    // 薬剤在庫管理に同じ日・同じ薬のお守り薬があれば知らせる（二重の登録を防ぐ）
+    if (mode.kind === 'temp' || mode.kind === 'reg') {
+      const date = mode.kind === 'temp' ? getDate($('#rx-start')) : (mode.replace || !L.rxOf(rxPatient()).regular ? t : L.rxOf(rxPatient()).regular.since);
+      stockAt = 0;
+      const dup = L.stockDupes(L.stockOmamori(stockDb(), rxPatient()), r.items, date);
+      if (dup.length && !confirm('次の薬は、薬剤在庫管理にお守り薬として同じ日（' + D(dup[0].date) + '）に登録されています。\n\n' +
+        dup.map((x) => '・' + x.name + (x.stock.quantity ? ' ' + x.stock.quantity + (x.stock.unit || '') : '') + (x.stock.usage ? '（' + x.stock.usage + '）' : '')).join('\n') +
+        '\n\n薬剤在庫管理のお守り薬は、この画面の「お守り薬（薬剤在庫管理）」に表示されます。ここにも入れると二重になります。\nこのまま保存しますか？')) return;
+    }
     if (mode.kind === 'other') {
       const clinic = $('#rx-clinic').value.normalize('NFKC').trim(), memo = $('#rx-omemo').value.trim();
       if (!clinic && !confirm('処方医療機関が入っていません。このまま保存しますか?')) return;
