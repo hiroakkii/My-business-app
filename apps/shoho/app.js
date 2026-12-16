@@ -611,7 +611,8 @@
   }
   // 入力表
   function rxRow(it) {
-    const f = (k, cls) => '<td><input data-k="' + k + '" class="' + (cls || '') + '" value="' + esc(it[k]) + '" autocomplete="off"></td>';
+    const f = (k, cls) => '<td><input data-k="' + k + '" class="' + (cls || '') + '" value="' + esc(it[k]) + '" autocomplete="off"' +
+      (k === 'name' ? ' data-drug-ac placeholder="文字を入れると候補が出ます"' : '') + '></td>';
     return '<tr>' + f('name', 'w-name') + f('qty', 'w-xs') + f('usage', 'w-xs') + f('timing') + f('days', 'w-xs num') + f('times', 'w-xs num') +
       '<td class="rx-end nowrap"></td><td><button type="button" class="small danger" data-rowdel title="この行を消す">×</button></td></tr>';
   }
