@@ -45,7 +45,7 @@
   }
   function draw() {
     const n = pk.el.dataset.k === 'usage' ? 0 : L.usageTimes(pk.el.closest('tr').querySelector('input[data-k="usage"]').value);
-    const head = pk.el.dataset.k === 'usage' ? '用法（1日の回数×量）' : n ? '1日' + n + '回の服用時点' : '服用時点';
+    const head = pk.el.dataset.k === 'usage' ? '用法' : n ? '1日' + n + '回の服用時点' : '服用時点';
     pk.box.innerHTML = '<div class="sec">' + head + '（自由に入力も可）</div>' +
       pk.list.map((o, i) => '<div class="it' + (i === pk.sel ? ' sel' : '') + '" data-i="' + i + '"><div class="l1">' + esc(o) + '</div></div>').join('');
     const s = pk.box.querySelector('.sel');
