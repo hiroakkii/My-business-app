@@ -530,3 +530,32 @@ test('薬剤在庫管理のお守り薬: 照合と同じ日の重複', () => {
   assert.deepEqual(d.map((x) => x.name), ['試験坐剤']);
   assert.deepEqual(L.stockDupes(list, [{ name: ' 試験坐剤 ' }], '2026-12-02'), []);
 });
+
+test('初診として入力: 初診では処方せず、手元の薬を確認して、あとで最初の処方をする', () => {
+  // 12/17 初診（処方なし）・手元の薬は 12/28 まで・12/23 に最初の処方 30日
+  const r = L.firstSetup({ visit: '2026-12-17', stock: 'until', until: '2026-12-28', rxDate: '2026-12-23', days: 30 });
+  assert.equal(r.zanEnd, '2026-12-28');
+  assert.equal(r.short, false);
+  const p = { id: 'T1', name: '試験 太郎', status: '在籍', last: '', zanEnd: r.zanEnd, days: 30, manual: [r.rxDate, '', ''], mdays: ['', '', ''], firstVisit: r.firstVisit };
+  let c = L.calc(p);
+  assert.equal(c.next, '2026-12-23');
+  assert.equal(c.zanNow, '2026-12-28');
+  assert.equal(c.zanNext, '2027-01-27');
+  const f = L.flags(p, '2026-12-17');
+  assert.equal(f.needBasic, false);
+  assert.equal(f.beforeFirst, true);
+  // 12/23 を過ぎると最初の処方が前回処方日になる。残薬は 12/28＋30日（初診日の分は足さない）
+  const rf = L.rollForward(p, '2026-12-24', 'x');
+  assert.equal(rf.patient.last, '2026-12-23');
+  c = L.calc(rf.patient);
+  assert.equal(c.zanNow, '2027-01-27');
+  assert.equal(rf.logs[0].kind, '初診');
+  // 手元の薬の日数で（初診日の翌日から数える）
+  assert.equal(L.firstSetup({ visit: '2026-12-17', stock: 'days', stockDays: 11, rxDate: '2026-12-23', days: 30 }).zanEnd, '2026-12-28');
+  // 手元の薬が最初の処方日より前に切れる・薬が無い → 最初の処方日の前日
+  const g = L.firstSetup({ visit: '2026-12-17', stock: 'until', until: '2026-12-20', rxDate: '2026-12-23', days: 30 });
+  assert.equal(g.zanEnd, '2026-12-22'); assert.equal(g.short, true);
+  assert.equal(L.firstSetup({ visit: '2026-12-17', stock: 'none', rxDate: '2026-12-17', days: 14 }).zanEnd, '2026-12-16');
+  assert.ok(L.firstSetup({ visit: '2026-12-17', stock: 'none', rxDate: '2026-12-16', days: 14 }).error);
+  assert.ok(L.firstSetup({ visit: '2026-12-17', stock: 'until', rxDate: '2026-12-23', days: 14 }).error);
+});

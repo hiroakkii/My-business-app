@@ -149,7 +149,8 @@
       overdue: act && !!c.next && c.next < today,                                 // 往診日が過ぎている（繰り上げ待ち）
       zanPast: !!c.zanNow && c.zanNow < today,                                    // 現時点残薬が今日より前（赤）
       zanSoon: !!c.zanNow && c.zanNow >= today && c.zanNow <= addDays(today, 3),  // 3日以内
-      needBasic: act && (!isISO(p.last) || !posInt(p.days)),                       // 前回往診日・処方日数が未入力
+      needBasic: act && (!posInt(p.days) || (!isISO(p.last) && !isISO(man[0]))),  // 前回往診日（最初の処方の前なら次回の処方日）・処方日数が未入力
+      beforeFirst: act && !isISO(p.last) && isISO(man[0]),                         // 最初の処方の前（初診で処方しなかった・これから初めて処方する）
       manualOrder: (isISO(man[1]) && !!c.next && man[1] <= c.next) || (isISO(man[2]) && !!r[1].date && man[2] <= r[1].date),
       manualAfterZan: act && r[0].short,                                          // 次回往診日が残薬より後
       short: act ? r.map((x) => x.short) : [false, false, false],                 // 回ごとの残薬不足
@@ -242,6 +243,32 @@
       }
     }
     return logs.length || started ? { patient: p, logs } : { patient: p0, logs };
+  }
+
+  // 初診として入力（初診の日には処方せず、手元の薬を確認して、あとで最初の処方をする場合も）
+  //   o = { visit: 初診日, stock: 'none'|'until'|'days', until: 手元の薬がある最後の日, stockDays: 手元の薬の日数（初診日の翌日から数える）,
+  //         rxDate: 最初の処方日, days: 処方日数 }
+  //   → { firstVisit, zanEnd, rxDate, days, stockEnd, short（最初の処方日より前に薬が切れる）, zanAfter } か { error }
+  //   前回処方日は空けたまま、次回の処方日（手動）に最初の処方日を入れる。前回処方時点 残薬は「最初の処方の前日まであるか」の日:
+  //   手元の薬が最初の処方日より前に切れるとき（薬が無い日がある）・手元に薬が無いときは最初の処方日の前日
+  function firstSetup(o) {
+    const visit = isISO(o.visit) ? o.visit : '', rxDate = isISO(o.rxDate) ? o.rxDate : '', days = posInt(o.days);
+    if (!visit) return { error: '初診日を入れてください。' };
+    if (!rxDate) return { error: '最初の処方日を入れてください。' };
+    if (rxDate < visit) return { error: '最初の処方日は初診日と同じか、後の日付にしてください。' };
+    if (!days) return { error: '処方日数を入れてください。' };
+    let stockEnd = '';
+    if (o.stock === 'until') {
+      if (!isISO(o.until)) return { error: '手元の薬が何日まであるかを入れてください。' };
+      stockEnd = o.until;
+    } else if (o.stock === 'days') {
+      const n = Number(String(o.stockDays == null ? '' : o.stockDays).normalize('NFKC').trim());
+      if (!(isFinite(n) && n >= 0 && Math.round(n) === n) || String(o.stockDays).trim() === '') return { error: '手元の薬の日数を入れてください。' };
+      stockEnd = n ? addDays(visit, n) : visit;
+    }
+    const dayBefore = addDays(rxDate, -1);
+    const zanEnd = stockEnd && stockEnd >= dayBefore ? stockEnd : dayBefore;
+    return { firstVisit: visit, zanEnd, rxDate, days, stockEnd, short: !stockEnd || stockEnd < dayBefore, zanAfter: addDays(zanEnd, days) };
   }
 
   // 往診した日を記録（本日処方を記録・まとめて入力）。date に往診・処方したことにする
@@ -971,7 +998,7 @@
   const api = {
     DAY, STATUSES, DAYS_CHOICES, YEAR_BUMP_DAYS,
     toISO, parseISO, isISO, addDays, diffDays, localToday, dateFromInput, weekday, fmtDate, fmtShort, excelDate, excelDateTime, posInt,
-    autoInterval, visitInterval, isActive, manualOf, mdaysOf, effDays, prevActualDays, plan, calc, flags, shiftManual, rollForward, recordVisit, recordToday, applyBulk, bumpYear,
+    autoInterval, visitInterval, isActive, manualOf, mdaysOf, effDays, prevActualDays, plan, calc, flags, shiftManual, firstSetup, rollForward, recordVisit, recordToday, applyBulk, bumpYear,
     cumStarted, startCum, startCumZero, setCum, removeCum,
     majorityDate, prevWorkday, facilityKey, facilityCalc,
     normId, normName, isExcludedPatient, ghFromAddress, resolveGh, parseMasterRows, syncWithMaster, newPatient, masterCheck,
