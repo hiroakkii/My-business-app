@@ -708,6 +708,44 @@
     });
     return { items, skipped };
   }
+  // ---- 入力表の補助（量の単位・用法の候補・服用時点の候補） ----
+  // 量に数字だけを入れたときに付ける単位。薬価データの規格（例「5mg1錠」「1g」）→ 薬剤名（錠・カプセル）の順。わからなければ ''
+  const UNIT_ABBR = { 錠: 'T', カプセル: 'C' };
+  function qtyUnit(name, spec) {
+    const sp = String(spec == null ? '' : spec).normalize('NFKC').trim();
+    const m = sp.match(/(錠|カプセル|包|g|mL|個|枚|本|袋|管|瓶|キット|シート|滴|噴霧|吸入|筒)$/);
+    if (m) return UNIT_ABBR[m[1]] || m[1];
+    const nm = String(name == null ? '' : name).normalize('NFKC');
+    if (/カプセル/.test(nm)) return 'C';
+    if (/錠/.test(nm)) return 'T';
+    return '';
+  }
+  // 量が数字だけなら単位を付ける（「1」→「1T」）。単位が入っていればそのまま
+  function withUnit(qty, name, spec) {
+    const q = String(qty == null ? '' : qty).normalize('NFKC').trim();
+    if (!/^\d+(?:\.\d+)?$/.test(q)) return String(qty == null ? '' : qty);
+    return q + qtyUnit(name, spec);
+  }
+  // 用法の候補（1日の回数×1回の量）。リストから選ぶほか、自由に入力もできる
+  const USAGES = ['1×1', '2×1', '3×1', '4×1', '1×2', '2×2', '3×2'];
+  // 1日の回数ごとの服用時点の候補（持参薬管理と同じ並び）
+  const TIMINGS = {
+    1: ['朝食後', '昼食後', '夕食後', '就寝前', '朝食前', '昼食前', '夕食前', '起床時', '食間'],
+    2: ['朝夕食後', '朝昼食後', '昼夕食後', '朝食後・就寝前', '夕食後・就寝前', '朝夕食前', '朝夕食間'],
+    3: ['毎食後', '毎食前', '毎食間', '朝夕食後・就寝前', '朝昼食後・就寝前'],
+    4: ['毎食後・就寝前', '毎食前・就寝前'],
+  };
+  // 用法（1×1 など）から1日の回数。わからなければ 0
+  function usageTimes(usage) {
+    const s = String(usage == null ? '' : usage).normalize('NFKC').replace(/\s/g, '');
+    let m = s.match(/^(\d+)[×xX*]\d+/) || s.match(/^分(\d+)$/) || s.match(/^1日(\d+)回/);
+    return m ? Number(m[1]) : 0;
+  }
+  function timingsFor(usage) {
+    const n = usageTimes(usage);
+    return TIMINGS[n] ? TIMINGS[n].slice() : [].concat(TIMINGS[1], TIMINGS[2], TIMINGS[3], TIMINGS[4]);
+  }
+
   // 1行の表示（1T 1×1 夕食後 30日間）
   function rxLine(it) {
     return [it.qty, it.usage, it.timing, it.days ? it.days + '日間' : '', it.times ? it.times + '回分' : ''].filter(Boolean).join(' ');
@@ -1003,7 +1041,7 @@
     majorityDate, prevWorkday, facilityKey, facilityCalc,
     normId, normName, isExcludedPatient, ghFromAddress, resolveGh, parseMasterRows, syncWithMaster, newPatient, masterCheck,
     searchNorm, matches, kanaKey, parseWorkbook, newFacility,
-    parseRx, rxLine, rxEnd, tempState, regularDaysDiff, rxOf, activeTempEnd, itemStart, stockOmamori, stockDupes, safeUrl, OTC_KINDS,
+    parseRx, qtyUnit, withUnit, USAGES, TIMINGS, usageTimes, timingsFor, rxLine, rxEnd, tempState, regularDaysDiff, rxOf, activeTempEnd, itemStart, stockOmamori, stockDupes, safeUrl, OTC_KINDS,
     projectVisits, facilityIndex, visitsByDay, withNote, NO_PHARM, monthStart, monthEnd, calendarData, dayRows, faxSheets, facilityZanList, visitSchedule,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

@@ -264,8 +264,8 @@
       .filter((x) => x[2]).map((x) => sp('jisan.' + x[0], '<b>' + esc(x[1]) + '</b> ' + esc(x[2]))).join('');
     const body = '<p class="sub kvline">' + info + '</p>' +
       (packDays.length ? '<p class="sub fit"' + pk('jisan.packDays') + '>一包化の残り: ' + esc(packDays.join('・')) + '</p>' : '') +
-      (rows.length ? '<table class="list"><thead><tr>' + th('jisan.name', '薬剤名') + th('jisan.use', '用法') + th('jisan.rem', '残り') + th('jisan.pack', '一包化') + '</tr></thead><tbody>' +
-        rows.map((x) => '<tr><td>' + esc(x.name) + '</td><td>' + esc([x.dose, x.use || x.freq].filter(Boolean).join(' ')) + '</td><td>' +
+      (rows.length ? '<table class="list"><thead><tr>' + th('jisan.name', '薬剤名') + th('jisan.use', '用法') + th('jisan.dose', '用量（1日量）') + th('jisan.rem', '残り') + th('jisan.pack', '一包化') + '</tr></thead><tbody>' +
+        rows.map((x) => '<tr><td>' + esc(x.name) + '</td><td>' + esc(x.use || x.freq || '') + '</td><td>' + esc(x.dose || '') + '</td><td>' +
           esc(x.remDays ? x.remDays + '日分' : x.rem ? x.rem : '') + '</td><td>' + (x.pack ? '✓' : '') + '</td></tr>').join('') + '</tbody></table>'
         : none('薬の登録なし')) +
       '<p class="sub"' + pk('jisan.count') + '>薬 ' + rows.length + '種類' + (recs.length > 1 ? '　（持参薬の記録 ' + recs.length + '件のうち最新）' : '') + '</p>';

@@ -105,6 +105,7 @@
     input.value = p.name;
     close();
     input.dispatchEvent(new Event('input', { bubbles: true }));
+    input.dataset.spec = p.spec || '';   // 量の単位を決めるため（処方管理の app.js が使う。名前を書き換えると消える）
     const next = input.closest('tr') && input.closest('tr').querySelector('input[data-k="qty"]');
     (next || input).focus();
   }

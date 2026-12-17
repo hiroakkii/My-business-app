@@ -720,7 +720,8 @@
   // 入力表
   function rxRow(it) {
     const f = (k, cls) => '<td><input data-k="' + k + '" class="' + (cls || '') + '" value="' + esc(it[k]) + '" autocomplete="off"' +
-      (k === 'name' ? ' data-drug-ac placeholder="文字を入れると候補が出ます"' : '') + '></td>';
+      (k === 'name' ? ' data-drug-ac placeholder="文字を入れると候補が出ます"' : k === 'qty' ? ' placeholder="例: 1" title="数字だけ入れると、薬剤名から単位（錠→T、カプセル→C など）を付けます"' :
+        k === 'usage' ? ' placeholder="選ぶ／入力"' : k === 'timing' ? ' placeholder="用法を選ぶと候補が出ます"' : '') + '></td>';
     return '<tr>' + f('name', 'w-name') + f('qty', 'w-xs') + f('usage', 'w-xs') + f('timing') + f('days', 'w-xs num') + f('times', 'w-xs num') +
       '<td><input data-k="start" class="w-date" value="' + esc(it.start ? L.fmtDate(it.start, false) : '') + '" autocomplete="off" placeholder="処方日から" title="処方日と違う日から使う薬だけ入れてください（例: 2026/12/20、12/20）"></td>' +
       '<td class="ctr om-td"><label class="om-cell" title="お守り（使うときだけ。終わりの日を計算しません）"><input type="checkbox" data-k="omamori"' + (it.omamori ? ' checked' : '') + ' aria-label="お守り"></label></td>' +
@@ -807,7 +808,17 @@
   });
   $('#rx-add-row').addEventListener('click', () => { $('#rx-rows').insertAdjacentHTML('beforeend', rxRow({ name: '', qty: '', usage: '', timing: '', days: '', times: '' })); styleRxEnd(); $('#rx-rows tr:last-child input').focus(); });
   $('#rx-rows').addEventListener('click', (e) => { const b = e.target.closest('button[data-rowdel]'); if (b) { b.closest('tr').remove(); rxEditRefresh(); } });
-  $('#rx-rows').addEventListener('input', rxEditRefresh);
+  $('#rx-rows').addEventListener('input', (e) => {
+    if (e.target.dataset.k === 'name') delete e.target.dataset.spec;   // 候補から選んだ薬の規格（量の単位用）は、名前を書き換えたら使わない
+    rxEditRefresh();
+  });
+  // 量に数字だけを入れたら、薬剤名（候補から選んだときは規格）から単位を付ける（錠→T、カプセル→C など）
+  $('#rx-rows').addEventListener('change', (e) => {
+    if (e.target.dataset.k !== 'qty') return;
+    const nm = e.target.closest('tr').querySelector('input[data-k="name"]');
+    const v = L.withUnit(e.target.value, nm.value, nm.dataset.spec);
+    if (v !== e.target.value) { e.target.value = v; rxEditRefresh(); }
+  });
   $('#rx-start').addEventListener('change', rxEditRefresh);
   $('#rx-edit-cancel').addEventListener('click', () => { rxMode = null; $('#rx-view').hidden = false; $('#rx-edit').hidden = true; renderRx(); });
   $('#rx-edit-save').addEventListener('click', () => {
