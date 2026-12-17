@@ -187,6 +187,9 @@ test('処方の書き方: 量×日数・量×回分、1行の読み取り', () =
   assert.deepEqual(L.parseRxLine('(1) 試験解熱錠200\t1T\t1回\t発熱時\t5回分'),
     { name: '試験解熱錠200', qty: '1T', usage: '1回', timing: '発熱時', days: '', times: '5' });
   assert.deepEqual(L.parseRxLine('3C　3×1　毎食前　5日分'), { name: '', qty: '3C', usage: '3×1', timing: '毎食前', days: '5', times: '' });
+  // 空白1つで区切った1行（カルテ以外から）。先頭の「・」は除き、名前の中の 5mg は量にしない
+  assert.deepEqual(L.parseRxLine('・試験セチリジン錠5mg「試験」 1錠 1×1 就寝前 91日分'), { name: '試験セチリジン錠5mg「試験」', qty: '1錠', usage: '1×1', timing: '就寝前', days: '91', times: '' });
+  assert.deepEqual(L.parseRxLine('試験ジピン錠 5mg 1錠 1×1 朝食後 30日分'), { name: '試験ジピン錠 5mg', qty: '1錠', usage: '1×1', timing: '朝食後', days: '30', times: '' });
   assert.equal(L.rxText({ qty: '3C', usage: '3×1', timing: '毎食前', days: 5 }), '3C　3×1　毎食前　5日間');
   assert.equal(L.hasRx({ quantity: 15 }), false);
   assert.equal(L.favSetDetail({ drugName: '試験錠', qty: '3T', usage: '3×1', timing: '毎食後', days: 5, quantity: 15, unit: 'T' }), '試験錠 3T　3×1　毎食後　5日間');

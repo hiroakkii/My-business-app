@@ -370,7 +370,7 @@
         '<td><input data-f="qty" class="w-xs" placeholder="例: 3C"></td><td><input data-f="usage" class="w-xs" placeholder="3×1"></td>' +
         '<td><input data-f="timing" placeholder="毎食前・発熱時 など"></td><td><input data-f="days" class="w-xs num" inputmode="numeric" placeholder="日"></td>' +
         '<td><input data-f="times" class="w-xs num" inputmode="numeric" placeholder="回"></td></tr></tbody></table>' +
-        '<input data-f="rxpaste" class="rx-paste" placeholder="まとめて貼り付け（例: アモキシシリンカプセル［Tab］3C［Tab］3×1［Tab］毎食前［Tab］5日間）"></div>' +
+        '<input data-f="rxpaste" class="rx-paste" placeholder="まとめて貼り付け（例: ・アモキシシリンカプセル250mg 3C 3×1 毎食前 5日分。タブ区切りも可）"></div>' +
       '<label>数量（在庫の数）<span class="inline"><input data-f="quantity" type="number" min="0" step="any"><input data-f="unit" class="unit" placeholder="T"></span>' +
         '<small class="hint" data-r="qcheck">日数があれば 量（1日量）×日数、回分があれば 量（1回量）×回分 が自動で入ります。</small></label>' +
       '<label>有効期限（製造から）<span class="inline">' +
