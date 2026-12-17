@@ -253,7 +253,8 @@
       <p class="renal-line" id="e-renal" hidden></p>
     </div>
     <fieldset class="grp">
-      <legend>基本</legend>
+      <legend>基本 <button type="button" class="small" id="e-first" title="初診の日に処方しなかったとき・これから初めて処方するとき">初診として入力</button></legend>
+      <p class="hint first-info" id="e-firstinfo" hidden></p>
       <div class="form-grid">
         <label class="f">前回処方日<span class="date-in" data-id="e-last"></span></label>
         <label class="f">前回処方日数（基本）<input id="e-days" inputmode="numeric" list="days-list" autocomplete="off"><datalist id="days-list"><option value="14"><option value="28"><option value="30"></datalist></label>
@@ -400,6 +401,29 @@
     </fieldset>
     <div id="b-preview" class="b-preview"></div>
     <div class="dlg-btns"><span class="spacer"></span><button type="button" id="b-cancel">やめる</button><button type="submit" class="primary" id="b-ok" disabled>入力する</button></div>
+  </form>
+</dialog>
+
+<!-- 初診として入力（初診の日に処方しない・手元の薬を確認して、あとで最初の処方をする場合も） -->
+<dialog id="first" class="dlg small">
+  <form method="dialog" id="first-form">
+    <h2>初診として入力</h2>
+    <p class="hint">前回処方日は空けたまま、「次回の処方日（手動）」に最初の処方日を入れます。最初の処方日を過ぎると、その日が前回処方日になります。</p>
+    <label class="f">初診日<span class="date-in" data-id="f-visit"></span></label>
+    <fieldset class="grp">
+      <legend>初診のときに手元にあった薬（他院の処方・持参薬など）</legend>
+      <label class="chk"><input type="radio" name="f-stock" value="until" checked> 何日まであるかがわかる</label>
+      <label class="f sub">手元の薬がある最後の日<span class="date-in" data-id="f-until"></span></label>
+      <label class="chk"><input type="radio" name="f-stock" value="days"> 何日分あるかがわかる</label>
+      <label class="f sub">初診日の翌日から<span class="unit-in"><input id="f-days-left" inputmode="numeric" autocomplete="off"><span>日分</span></span></label>
+      <label class="chk"><input type="radio" name="f-stock" value="none"> 手元に薬はない</label>
+    </fieldset>
+    <div class="form-grid">
+      <label class="f">最初の処方日<span class="date-in" data-id="f-rx"></span></label>
+      <label class="f">処方日数（基本）<input id="f-days" inputmode="numeric" list="days-list" autocomplete="off"></label>
+    </div>
+    <div class="calc-box" id="f-calc"></div>
+    <div class="dlg-btns"><span class="spacer"></span><button type="button" id="f-cancel">キャンセル</button><button type="submit" class="primary">入力欄に入れる</button></div>
   </form>
 </dialog>
 

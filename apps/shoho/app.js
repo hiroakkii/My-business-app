@@ -264,7 +264,7 @@
         '<td class="c-sm">' + esc(p.name) + rxBadge(p) + '<small>' + esc(p.kana) + '</small></td>' +
         '<td class="wrap gh">' + esc(p.gh || '') + '<small>' + esc(p.pharmacy || '') + '</small></td>' +
         '<td class="num' + (f.needBasic && !L.posInt(p.days) ? ' need' : '') + '">' + esc(p.days) + '<small>' + (c.interval ? c.interval + '日ごと' + (c.intervalManual ? '（手入力）' : '') : '') + '</small></td>' +
-        '<td class="d' + (f.needBasic && !p.last ? ' need' : '') + '">' + DS(p.last) + '</td>' +
+        '<td class="d' + (f.needBasic && !p.last ? ' need' : '') + '">' + DS(p.last) + (!p.last && p.firstVisit ? '<small>初診 ' + DS(p.firstVisit) + '（処方前）</small>' : '') + '</td>' +
         '<td class="d' + (f.adjusted ? ' adj' : '') + '">' + DS(p.zanEnd) + '</td>' +
         '<td class="d c-sm' + (f.manualOrder || shortAny ? ' red' : '') + '"' + (shortAny ? ' title="' + VISIT[f.short.indexOf(true)] + 'の処方日より前に残薬が切れます"' : f.manualOrder ? ' title="手動の処方日の順番を確認してください"' : '') + '>' + man + (shortAny && !man ? VISIT[f.short.indexOf(true)] + ' 残薬不足' : '') +
           (man && shortAny ? '<small class="flag">' + VISIT[f.short.indexOf(true)] + ' 残薬不足</small>' : man && f.manualOrder ? '<small class="flag">順番を確認</small>' : '') + '</td>' +
@@ -306,7 +306,7 @@
 
   const VISIT = ['次回', '次々回', '3回先'];
   // ---------- 患者の入力 ----------
-  let editId = null;
+  let editId = null, editFirst = '';   // editFirst: 初診日（初診として入力で入れた日）
   function findPatient(id) { return db.patients.find((p) => p.id === id); }
   const DATE_FIELDS = { last: '#e-last', zanEnd: '#e-zanend', m1: '#e-m1', m2: '#e-m2', m3: '#e-m3' };
   // 薬剤在庫管理のデータ（読むだけ。一覧を描くたびに読み直さないよう、少しの間だけ覚えておく）
@@ -383,6 +383,8 @@
     $('#e-cum').value = L.cumStarted(p) ? p.cumDays : '';
     $('#e-cum-info').textContent = cumInfo(p);
     $('#e-bump').textContent = '';
+    editFirst = p.firstVisit || '';
+    showFirstInfo();
     renderCalc();
     $('#edit').showModal();
   }
@@ -413,8 +415,13 @@
     return {
       last: v.last, zanEnd: v.zanEnd, manual: [v.m1, v.m2, v.m3], days: v.days, interval: v.interval, mdays: v.mdays, actDays: v.actDays,
       status: $('#e-status').value, pharmacy: $('#e-pharm').value.trim(), memo: $('#e-memo').value.trim(), note: $('#e-note').value.trim(),
-      cum: v.cum,
+      cum: v.cum, firstVisit: editFirst,
     };
+  }
+  function showFirstInfo() {
+    const el = $('#e-firstinfo');
+    el.textContent = editFirst ? '初診日 ' + D(editFirst) : '';
+    el.hidden = !editFirst;
   }
   function renderCalc() {
     const p = findPatient(editId);
@@ -439,7 +446,8 @@
       cell('現時点残薬', D(c.zanNow), f.zanPast ? 'red' : '') +
       cell('次回処方時の残薬', D(c.zanNext)) +
       (shortK >= 0 && f.short[shortK] !== undefined && L.isActive(q) ? '<div class="calc-warn">' + VISIT[shortK] + 'の処方日（' + esc(D(pl[shortK].date)) + '）より前に残薬が切れます（' + esc(D(pl[shortK].zanBefore)) + 'まで）。処方日か処方日数を確認してください。</div>' : '') +
-      (f.needBasic ? '<div class="calc-warn">前回処方日と前回処方日数（基本）を入れると計算できます。</div>' : '') +
+      (f.needBasic ? '<div class="calc-warn">前回処方日と前回処方日数（基本）を入れると計算できます（初めての処方の前は「初診として入力」）。</div>' : '') +
+      (f.beforeFirst && !f.needBasic ? '<div class="calc-note">最初の処方の前です（' + esc(D(pl[0].date)) + ' に最初の処方）。現時点残薬は、いま手元にある薬が続く日です。</div>' : '') +
       (f.manualOrder ? '<div class="calc-warn">手動の処方日の順番を確認してください（次々回・3回先は前の回より後の日付にします）。</div>' : '') +
 '';
   }
@@ -488,6 +496,61 @@
     renderAll();
   });
   $('#e-cancel').addEventListener('click', () => $('#edit').close());
+
+  // ---------- 初診として入力 ----------
+  //   初診の日に処方しない（手元の薬を確認して、あとで最初の処方をする）場合も入れられるように
+  function firstValues() {
+    const g = (id) => getDate($(id));
+    const vals = { visit: g('#f-visit'), until: g('#f-until'), rxDate: g('#f-rx') };
+    if (Object.values(vals).some((x) => x === null)) return { error: '日付が読み取れない欄があります（赤い欄）。年/月/日 の形で入れてください。' };
+    const stock = ($('input[name="f-stock"]:checked') || {}).value || 'until';
+    return L.firstSetup(Object.assign(vals, { stock, stockDays: $('#f-days-left').value, days: $('#f-days').value }));
+  }
+  function renderFirst() {
+    const stock = ($('input[name="f-stock"]:checked') || {}).value;
+    $('#f-until').disabled = stock !== 'until'; $('#f-days-left').disabled = stock !== 'days';
+    const r = firstValues(), box = $('#f-calc');
+    if (r.error) { box.innerHTML = '<div class="calc-note">' + esc(r.error) + '</div>'; return; }
+    const cell = (lbl, val) => '<div><span class="lbl">' + lbl + '</span><b>' + esc(val) + '</b></div>';
+    box.innerHTML = cell('前回処方時点 残薬（最初の処方の前）', D(r.zanEnd)) + cell('最初の処方で残薬が続く日', D(r.zanAfter) + '（' + r.days + '日分）') +
+      (r.short ? '<div class="calc-warn">' + (r.stockEnd ? '手元の薬は ' + esc(D(r.stockEnd)) + ' までで、最初の処方日より前に切れます。' : '手元に薬がありません。') + '最初の処方日から数えます。</div>' : '');
+  }
+  $('#e-first').addEventListener('click', () => {
+    const v = formValues();
+    $$('#first .date-text').forEach((x) => setDate(x, ''));
+    setDate($('#f-visit'), editFirst || today());
+    if (!v.error) {
+      setDate($('#f-rx'), v.manual[0] || '');
+      if (v.zanEnd && !v.last) setDate($('#f-until'), v.zanEnd);
+    }
+    $('#f-days-left').value = '';
+    $('#f-days').value = v.error ? '' : v.days;
+    $('input[name="f-stock"][value="until"]').checked = true;
+    renderFirst();
+    $('#first').showModal();
+  });
+  $('#first-form').addEventListener('input', renderFirst);
+  $('#first-form').addEventListener('change', (e) => {
+    if (e.target.id === 'f-rx') {   // 12月に「1/5」と入れたとき用
+      const d = getDate(e.target);
+      if (d) { const b = L.bumpYear(d, today()); if (b !== d) setDate(e.target, b); }
+    }
+    renderFirst();
+  });
+  $('#f-cancel').addEventListener('click', () => $('#first').close());
+  $('#first-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const r = firstValues();
+    if (r.error) { alert(r.error); return; }
+    // 前回処方日・実績は空に、次回の処方日（手動）に最初の処方日。次回の処方日数（その回だけ）はそのまま
+    setDate($('#e-last'), ''); $('#e-actdays').value = '';
+    setDate($('#e-zanend'), r.zanEnd); setDate($('#e-m1'), r.rxDate); $('#e-days').value = r.days;
+    editFirst = r.firstVisit;
+    showFirstInfo();
+    $('#first').close();
+    renderCalc();
+    $('#e-bump').textContent = '※ 初診として入力しました。「保存」を押すと決まります。';
+  });
   $('#e-today').addEventListener('click', () => {
     const p = findPatient(editId);
     const v = formValues();
