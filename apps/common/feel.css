@@ -1,0 +1,76 @@
+/* まとめ版の「さわり心地」（Apple Design の考え方に合わせた、押したとき・マウスを乗せたとき・開くときの反応）
+   - 全アプリの <head> の最後で読み込む（元のリポジトリへ反映するときは tools/sync_app.py がこの行を除く）
+   - 色や大きさは各アプリのまま。動き・反応だけを足す。:where() で重みを 0 にして、アプリ側の指定があればそちらを優先
+   - 「視差効果を減らす」（OS の設定）がオンなら動きは止める
+   - 印刷には影響させない（@media screen） */
+@media screen {
+  :root {
+    --feel-ease: cubic-bezier(0.32, 0.72, 0, 1);   /* 速く動き出して、ゆっくり止まる */
+    --feel-fast: 0.15s;
+    --feel-base: 0.3s;
+    --feel-focus: #1f6fb5;
+  }
+
+  /* ボタン類: 色の変化をなめらかに・押したら少し沈む */
+  :where(button, .file-btn, summary, [role="button"], input[type="button"], input[type="submit"], .chip, .btn) {
+    transition: background-color var(--feel-fast) ease-out, border-color var(--feel-fast) ease-out,
+      color var(--feel-fast) ease-out, box-shadow var(--feel-fast) ease-out,
+      transform var(--feel-fast) var(--feel-ease), opacity var(--feel-fast) ease-out, filter var(--feel-fast) ease-out;
+    -webkit-tap-highlight-color: transparent;
+  }
+  :where(button, .file-btn, input[type="button"], input[type="submit"], .btn):not(:disabled):active {
+    transform: scale(0.97);
+    transition-duration: 0.06s;
+  }
+  :where(summary, label.file-btn) { cursor: pointer; }
+  :where(button, input):disabled { cursor: not-allowed; }
+
+  /* キーボードで移ったときだけ、青い枠をはっきり出す（マウスで押したときは出さない） */
+  :where(button, a, summary, [tabindex], .file-btn, input[type="checkbox"], input[type="radio"]):focus-visible {
+    outline: 2px solid var(--feel-focus);
+    outline-offset: 2px;
+  }
+  /* 入力欄: 選んだ欄を淡い青の輪で示す */
+  :where(input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]), select, textarea) {
+    transition: border-color var(--feel-fast) ease-out, box-shadow var(--feel-fast) ease-out, background-color var(--feel-fast) ease-out;
+  }
+  :where(input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]), select, textarea):focus {
+    border-color: var(--feel-focus);
+    box-shadow: 0 0 0 3px rgba(31, 111, 181, 0.22);
+    outline: none;
+  }
+  :where(input[type="checkbox"], input[type="radio"]) { accent-color: var(--feel-focus); cursor: pointer; }
+
+  /* 押せる行（患者リスト・一覧の行）: マウスを乗せたときの色をなめらかに */
+  :where(.kb-item, .patient-list li, tr[data-id], tr.clickable) {
+    transition: background-color var(--feel-fast) ease-out, box-shadow var(--feel-fast) ease-out;
+  }
+
+  /* ダイアログ: 少し下から浮き上がって開く・背景はふわっと暗く */
+  dialog[open] { animation: feel-sheet-in var(--feel-base) var(--feel-ease); }
+  dialog[open]::backdrop { animation: feel-fade-in var(--feel-base) ease-out; }
+
+  /* 「使い方」などの開け閉めする欄: 中身をふわっと出す */
+  details[open] > :not(summary) { animation: feel-fade-in 0.2s ease-out; }
+
+  /* タブで切り替える画面: 出てくるときに軽くフェード（一瞬で入れ替わるより、どこが変わったか分かりやすい） */
+  :where(.tab-body, section.tab.active, #frames iframe):not([hidden]) { animation: feel-fade-in 0.18s ease-out; }
+
+  @keyframes feel-sheet-in {
+    from { opacity: 0; transform: translateY(10px) scale(0.98); }
+    to { opacity: 1; transform: none; }
+  }
+  @keyframes feel-fade-in {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+}
+
+/* OS の「視差効果を減らす」「動きを減らす」がオンのときは動かさない（色の変化だけ残す） */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after, ::backdrop {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+  }
+  :where(button, .file-btn, input[type="button"], input[type="submit"], .btn):not(:disabled):active { transform: none; }
+}

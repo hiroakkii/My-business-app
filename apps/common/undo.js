@@ -94,6 +94,10 @@
     '.undo-bar .undo-msg{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}' +
     '.undo-bar button{font:inherit;font-weight:bold;border:0;border-radius:5px;padding:5px 14px;cursor:pointer;background:#ffd24d;color:#3a2a00}' +
     '.undo-bar button.undo-x{background:transparent;color:#cfd6de;font-weight:normal;padding:5px 8px}' +
+    // 下からすっと出る（さわり心地。動きを減らす設定なら出さない）
+    '@keyframes undo-in{from{opacity:0;transform:translate(-50%,12px)}to{opacity:1;transform:translateX(-50%)}}' +
+    '@media screen and (prefers-reduced-motion:no-preference){.undo-bar{animation:undo-in .3s cubic-bezier(.32,.72,0,1)}}' +
+    '.undo-bar button{transition:transform .15s,filter .15s}.undo-bar button:hover{filter:brightness(1.06)}.undo-bar button:active{transform:scale(.96)}' +
     '@media print{.undo-bar{display:none!important}}';
   document.head.appendChild(css);
   var bar = null, hideTimer = null;

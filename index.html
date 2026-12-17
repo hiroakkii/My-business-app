@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <!-- このページ自体は外部と通信しません。各アプリの通信設定は、それぞれのアプリの index.html に従います -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; frame-src 'self'; img-src 'self' data:; connect-src 'none'; form-action 'none'; object-src 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; frame-src 'self'; img-src 'self' data:; connect-src 'none'; form-action 'none'; object-src 'none'; base-uri 'none'">
 <title>業務アプリ</title>
 <style>
 :root{
@@ -62,6 +62,23 @@ nav .appmenu-ico{margin-right:5px}
 nav .tools{margin-left:auto;align-self:stretch;align-items:center;display:flex;gap:8px;padding:0 0 6px 12px;
   position:sticky;right:-8px;margin-right:-8px;padding-right:8px;background:var(--bar);box-shadow:-10px 0 10px -6px rgba(0,0,0,.45);z-index:3}
 nav .tools button{border-radius:4px;font-size:12px;padding:4px 12px;white-space:nowrap}
+/* 「⚙ 設定」: 並び順を元に戻す・患者マスタ一括取込・バックアップ・データ削除・前回のバックアップをまとめる（タブを圧迫しないように） */
+nav .setbtn{border:1px solid rgba(255,255,255,.3);font-size:13px;padding:5px 12px}
+nav .setbtn[aria-expanded="true"]{background:var(--tab-hover)}
+.setpanel{position:fixed;z-index:100;width:min(360px,calc(100vw - 16px));background:#fff;color:#1d2731;border:1px solid #c9d2dc;border-radius:10px;
+  box-shadow:0 10px 30px rgba(0,0,0,.25);padding:8px;font-size:14px}
+.setpanel[hidden]{display:none}
+.setpanel h3{font-size:12px;font-weight:700;color:#59646f;margin:8px 8px 4px}
+.setpanel .sp-bk{margin:0 8px 6px;padding:8px 10px;border-radius:8px;background:#f2f5f8;line-height:1.5}
+.setpanel .sp-bk b{font-size:15px}
+.setpanel .sp-bk.late{background:#fde8e6;color:#8a1f14}
+.setpanel .sp-bk small{display:block;font-size:12px;color:#59646f}
+.setpanel .sp-bk.late small{color:#8a1f14}
+.setpanel button.sp-item{display:block;width:100%;text-align:left;border:0;background:none;padding:9px 10px;border-radius:6px;font:inherit;color:inherit;cursor:pointer}
+.setpanel button.sp-item:hover{background:#e3edf8}
+.setpanel button.sp-item small{display:block;font-size:12px;color:#59646f;margin-top:1px}
+.setpanel button.sp-item[hidden]{display:none}
+.setpanel hr{border:0;border-top:1px solid #e3e8ee;margin:6px 4px}
 nav .import{background:var(--accent);color:#fff;font-weight:600}
 nav .import:hover{background:#2f78c2}
 /* 最後のバックアップの表示（7日以上・未実施はオレンジ） */
@@ -184,6 +201,7 @@ nav .reset[hidden]{display:none}
   nav{display:none}
 }
 </style>
+<link rel="stylesheet" href="apps/common/feel.css"><!-- まとめ版の「さわり心地」（押したときの反応など。元のリポジトリへは反映しない） -->
 </head>
 <body>
 <nav role="tablist" aria-label="アプリ切り替え">
@@ -415,10 +433,47 @@ nav .reset[hidden]{display:none}
   bkInfo.type = 'button';
   bkInfo.className = 'bkinfo';
   bkInfo.hidden = true;
-  tools.appendChild(resetBtn);
+  // 上のバーには「7日以上バックアップしていない」ときの警告と「⚙ 設定」だけを置く（利用者の指定）。ほかは設定の中へ
+  var setBtn = document.createElement('button');
+  setBtn.type = 'button';
+  setBtn.className = 'setbtn';
+  setBtn.setAttribute('aria-haspopup', 'true');
+  setBtn.setAttribute('aria-expanded', 'false');
+  setBtn.textContent = '⚙ 設定 ▾';
+  setBtn.title = '患者マスタ一括取込・バックアップ・データ削除・タブの並び順';
+  var setPanel = document.createElement('div');
+  setPanel.className = 'setpanel';
+  setPanel.hidden = true;
+  setPanel.innerHTML = '<h3>バックアップ</h3><div class="sp-bk" id="sp-bk"><b>確認中…</b></div><hr><h3>データ</h3>';
+  importBtn.className = dataBtn.className = resetBtn.className = 'sp-item';
+  importBtn.innerHTML = '患者マスタ一括取込<small>1つの Excel を、すべてのアプリの患者マスタに取り込みます</small>';
+  dataBtn.innerHTML = 'バックアップ・データ削除<small>すべてのアプリのデータをまとめてバックアップ・復元・削除します</small>';
+  resetBtn.innerHTML = 'タブの並び順を元に戻す<small>ドラッグで並べ替えたタブを最初の順に戻します</small>';
+  setPanel.appendChild(dataBtn);
+  setPanel.appendChild(importBtn);
+  var tabHead = document.createElement('h3'); tabHead.textContent = 'タブ';
+  setPanel.appendChild(document.createElement('hr'));
+  setPanel.appendChild(tabHead);
+  setPanel.appendChild(resetBtn);
+  var tabNote = document.createElement('div'); tabNote.className = 'sp-bk'; tabNote.innerHTML = '<small>タブはドラッグで並べ替えできます。表示するアプリは左の「アプリ一覧」で選べます。</small>';
+  setPanel.appendChild(tabNote);
+  document.body.appendChild(setPanel);
+  function openSet(){
+    var r = setBtn.getBoundingClientRect();
+    setPanel.hidden = false;
+    setPanel.style.left = Math.max(8, Math.min(r.right - setPanel.offsetWidth, window.innerWidth - setPanel.offsetWidth - 8)) + 'px';
+    setPanel.style.top = (r.bottom + 4) + 'px';
+    setBtn.setAttribute('aria-expanded', 'true');
+    refreshBkInfo();
+  }
+  function closeSet(){ setPanel.hidden = true; setBtn.setAttribute('aria-expanded', 'false'); }
+  setBtn.addEventListener('click', function(){ if (setPanel.hidden) openSet(); else closeSet(); });
+  setPanel.addEventListener('click', function(e){ if (e.target.closest('button.sp-item')) closeSet(); });
+  document.addEventListener('mousedown', function(e){ if (!setPanel.hidden && !setPanel.contains(e.target) && e.target !== setBtn) closeSet(); });
+  document.addEventListener('keydown', function(e){ if (e.key === 'Escape' && !setPanel.hidden) { closeSet(); setBtn.focus(); } });
+  window.addEventListener('resize', closeSet);
   tools.appendChild(bkInfo);
-  tools.appendChild(importBtn);
-  tools.appendChild(dataBtn);
+  tools.appendChild(setBtn);
   nav.appendChild(tools);
 
   function tabEls(){ return Array.prototype.slice.call(nav.querySelectorAll('button.tab')); }
@@ -982,12 +1037,21 @@ nav .reset[hidden]{display:none}
     }
     var lastBox = document.getElementById('data-last');
     lastBox.hidden = !ids.length;
-    if (!ids.length) { bkInfo.hidden = true; placeBkFloat(); return; }
+    var spBk = document.getElementById('sp-bk');
+    if (!ids.length) {
+      bkInfo.hidden = true; placeBkFloat();
+      spBk.className = 'sp-bk'; spBk.innerHTML = '<small>まだデータのあるアプリがありません</small>';
+      return;
+    }
     var st = BC.status(ids);
-    bkInfo.hidden = false;
-    bkInfo.textContent = (st.overdue ? '⚠ ' : '') + st.text;
-    bkInfo.classList.toggle('late', st.overdue);
-    bkInfo.classList.toggle('soon', !!st.soon);
+    // 上のバーには 7日以上（未実施を含む）のときだけ警告を出す。それ以外は「⚙ 設定」の中で経過日数を見る（利用者の指定）
+    bkInfo.hidden = !st.overdue;
+    bkInfo.textContent = '⚠ ' + st.text;
+    bkInfo.classList.add('late');
+    spBk.className = 'sp-bk' + (st.overdue ? ' late' : '');
+    spBk.innerHTML = '<b>' + (st.days == null ? 'まだバックアップしていないアプリがあります' : (st.days === 0 ? '今日バックアップしました' : '前回のバックアップから ' + st.days + '日')) + '</b>' +
+      '<small>' + st.text.replace(/</g, '&lt;') + (st.overdue ? '。下の「バックアップ・データ削除」から保存してください' : '') + '</small>';
+    spBk.title = st.detail;
     bkInfo.title = (st.overdue ? (st.days == null ? 'まだバックアップしていないアプリがあります。' : BC.REMIND_DAYS + '日以上バックアップしていないアプリがあります。') + '押すとバックアップできます。\n\n' : '押すとバックアップの画面を開きます。\n\n') + st.detail;
     // バックアップの画面にも、アプリごとの日付を出す
     var box = document.getElementById('data-last');

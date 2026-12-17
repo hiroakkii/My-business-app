@@ -12,6 +12,7 @@ import sys
 
 src, dst = sys.argv[1], sys.argv[2]
 SKIP = {'.git', 'node_modules'}
+FEEL = re.compile(r'<link rel="stylesheet" href="\.\./common/feel\.css">[^\n]*\r?\n')  # まとめ版の「さわり心地」
 PORTAL = re.compile(r'<!-- まとめ版の「患者マスタ一括取込」用[^\n]*-->\n<script src="\.\./common/portal-import\.js"[^\n]*</script>\n'
                     r'(?:<!-- まとめ版の「バックアップの知らせ」[^\n]*-->\n(?:<script src="\.\./common/[\w.-]+\.js"[^\n]*</script>\n)+)?')
 
@@ -25,7 +26,7 @@ for root, dirs, files in os.walk(src):
         os.makedirs(os.path.dirname(b), exist_ok=True)
         if name.endswith('.html'):
             text = open(a, encoding='utf-8').read()
-            text = PORTAL.sub('', text)
+            text = FEEL.sub('', PORTAL.sub('', text))
             data = text.encode('utf-8')
         else:
             data = open(a, 'rb').read()

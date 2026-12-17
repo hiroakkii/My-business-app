@@ -232,9 +232,23 @@
   // 1行の処方「アモキシシリンカプセル<TAB>3C<TAB>3×1<TAB>毎食前<TAB>5日間」を読む（タブか2つ以上の空白、無ければ空白で区切る。薬剤名は省略可）
   //   → { name, qty, usage, timing, days, times }
   function parseRxLine(text) {
-    var t = String(text == null ? '' : text).normalize('NFKC').replace(/^\s*(?:\(\d+\)|\d+[).．:])\s*/, '');
-    var sep = /\t| {2,}/.test(t.trim()) ? /\t| {2,}/ : /\s+/;   // タブや広い空白が無ければ1つの空白で区切る
+    // 先頭の番号「(1)」「1)」や印「・」「-」「●」などは除く
+    var t = String(text == null ? '' : text).normalize('NFKC').replace(/^\s*(?:\(\d+\)|\d+[).．:、]|[①-⑳]|[・●○◆◇■□▪*＊※-](?!\d))\s*/, '');
+    var wide = /\t| {2,}/.test(t.trim());
+    var sep = wide ? /\t| {2,}/ : /\s+/;   // タブや広い空白が無ければ1つの空白で区切る
     var parts = t.split(sep).map(function (x) { return x.trim(); }).filter(Boolean);
+    // 1つの空白で区切ったときは、薬剤名を量（1錠など）の手前までにまとめる（「アムロジピン錠 5mg 1錠 …」の 5mg は名前の一部）
+    if (!wide && parts.length > 2) {
+      var isQty = function (x) { return /^\d+(?:\.\d+)?\s*[A-Za-zμµ%ぁ-んァ-ヶ一-龥]{0,4}$/.test(x) && !/^\d+\s*(?:日間|日分|日|回分)$/.test(x); };
+      var isPart = function (x) { return /^\d+\s*[×xX*]\s*\d+$/.test(x) || /^\d+\s*(?:日間|日分|日|回分)$/.test(x); };
+      if (!isQty(parts[0]) && !isPart(parts[0])) {
+        var b = -1;
+        for (var i = 1; i < parts.length && b < 0; i++) {
+          if ((isQty(parts[i]) && !(i + 1 < parts.length && isQty(parts[i + 1]))) || isPart(parts[i])) b = i;
+        }
+        if (b > 1) parts = [parts.slice(0, b).join(' ')].concat(parts.slice(b));
+      }
+    }
     var o = { name: '', qty: '', usage: '', timing: '', days: '', times: '' };
     var rest = [];
     parts.forEach(function (x, i) {

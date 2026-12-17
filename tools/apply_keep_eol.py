@@ -9,11 +9,12 @@ import re
 import sys
 
 orig_path, new_path = sys.argv[1], sys.argv[2]
+FEEL = re.compile(r'<link rel="stylesheet" href="\.\./common/feel\.css">[^\n]*\r?\n')  # まとめ版の「さわり心地」
 PORTAL = re.compile(r'<!-- まとめ版の「患者マスタ一括取込」用[^\n]*-->\n<script src="\.\./common/portal-import\.js"[^\n]*</script>\n'
                     r'(?:<!-- まとめ版の「バックアップの知らせ」[^\n]*-->\n(?:<script src="\.\./common/[\w.-]+\.js"[^\n]*</script>\n)+)?')
 
 orig = open(orig_path, 'rb').read().decode('utf-8').splitlines(keepends=True)
-new_text = PORTAL.sub('', open(new_path, 'rb').read().decode('utf-8'))
+new_text = FEEL.sub('', PORTAL.sub('', open(new_path, 'rb').read().decode('utf-8')))
 new = new_text.splitlines(keepends=True)
 
 strip = lambda l: l.rstrip('\r\n')
