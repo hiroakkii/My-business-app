@@ -559,3 +559,24 @@ test('初診として入力: 初診では処方せず、手元の薬を確認し
   assert.ok(L.firstSetup({ visit: '2026-12-17', stock: 'none', rxDate: '2026-12-16', days: 14 }).error);
   assert.ok(L.firstSetup({ visit: '2026-12-17', stock: 'until', rxDate: '2026-12-23', days: 14 }).error);
 });
+
+test('入力表の補助: 量の単位・用法から服用時点の候補', () => {
+  assert.equal(L.qtyUnit('試験錠5mg', ''), 'T');
+  assert.equal(L.qtyUnit('試験カプセル250mg', ''), 'C');
+  assert.equal(L.qtyUnit('試験顆粒', '1g'), 'g');
+  assert.equal(L.qtyUnit('試験エキス顆粒', '1包'), '包');
+  assert.equal(L.qtyUnit('試験錠', '5mg1錠'), 'T');
+  assert.equal(L.qtyUnit('試験軟膏', ''), '');
+  assert.equal(L.withUnit('1', '試験錠5mg'), '1T');
+  assert.equal(L.withUnit('０．５', '試験錠5mg'), '0.5T');
+  assert.equal(L.withUnit('2包', '試験錠5mg'), '2包');
+  assert.equal(L.withUnit('1', '試験軟膏'), '1');
+  assert.equal(L.usageTimes('1×1'), 1);
+  assert.equal(L.usageTimes('3x1'), 3);
+  assert.equal(L.usageTimes('分2'), 2);
+  assert.equal(L.usageTimes('頓用'), 0);
+  assert.ok(L.timingsFor('3×1').includes('毎食後'));
+  assert.ok(!L.timingsFor('3×1').includes('朝食後'));
+  assert.ok(L.timingsFor('1×1').includes('就寝前'));
+  assert.ok(L.timingsFor('').includes('毎食後'));
+});
