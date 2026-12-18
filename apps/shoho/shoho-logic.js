@@ -825,9 +825,10 @@
     return isPrnItem(it) ? 100 : 150;
   }
   // 処方の薬を用法の順（1×1 → 2×1 → 3×1 → 4×1 → 頓用 → 外用）に並べる。
-  // 同じ用法の中は服用時点の早い順（朝 → 昼 → 夕 → 就寝前）、それも同じなら元の順のまま
-  function sortRxItems(items) {
-    const n = rxGroupOrder;
+  // 同じ用法の中は服用時点の早い順（朝 → 昼 → 夕 → 就寝前）、それも同じなら元の順のまま。
+  // desc が true なら内服だけ逆の順（4×1 → 3×1 → 2×1 → 1×1 → 頓用 → 外用。利用者の指定。同じ用法の中は朝 → 就寝前のまま）
+  function sortRxItems(items, desc) {
+    const n = (it) => { const g = rxGroupOrder(it); return desc && g < 100 ? 100 - g : g; };
     return (items || []).map((it, i) => ({ it, i })).sort((a, b) =>
       n(a.it) - n(b.it) || timingOrder(a.it.timing) - timingOrder(b.it.timing) || a.i - b.i).map((x) => x.it);
   }

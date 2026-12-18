@@ -878,16 +878,19 @@
     $('#rx-skipped').textContent = '読み取れなかった行（表に入れていません）: ' + r.skipped.join(' ／ ');
     rxEditRefresh();
   });
-  // 用法の順（1×1 → 2×1 → …）に表の行を並べ替える（行の要素ごと動かすので、候補から選んだ規格なども残る）
-  $('#rx-sort').addEventListener('click', () => {
-    const rows = $$('#rx-rows tr').map((tr) => ({ tr, usage: $('input[data-k="usage"]', tr).value, timing: $('input[data-k="timing"]', tr).value }));
+  // 用法の順（1×1 → 2×1 → …）またはその逆に表の行を並べ替える（行の要素ごと動かすので、候補から選んだ規格なども残る）
+  function sortRxRows(desc) {
+    const rows = $$('#rx-rows tr').map((tr) => ({ tr, name: $('input[data-k="name"]', tr).value, usage: $('input[data-k="usage"]', tr).value,
+      timing: $('input[data-k="timing"]', tr).value, times: $('input[data-k="times"]', tr).value }));
     if (rows.length < 2) return;
-    const sorted = L.sortRxItems(rows);
-    if (sorted.every((r, i) => r === rows[i])) { $('#rx-sort-msg').textContent = 'すでに用法の順に並んでいます'; return; }
+    const sorted = L.sortRxItems(rows, desc), what = desc ? '逆の順' : '用法の順';
+    if (sorted.every((r, i) => r === rows[i])) { $('#rx-sort-msg').textContent = 'すでに' + what + 'に並んでいます'; return; }
     sorted.forEach((r) => $('#rx-rows').appendChild(r.tr));
     rxEditRefresh();
-    $('#rx-sort-msg').textContent = '用法の順に並べました（「保存」を押すと登録されます）';
-  });
+    $('#rx-sort-msg').textContent = what + 'に並べました（「保存」を押すと登録されます）';
+  }
+  $('#rx-sort').addEventListener('click', () => sortRxRows(false));
+  $('#rx-sort-desc').addEventListener('click', () => sortRxRows(true));
   // 行の左の ⠿ をつかんで上下に動かす（持参薬管理と同じ）。⠿ にキーボードで移って ↑↓ でも動かせる
   {
     const tb = $('#rx-rows');
