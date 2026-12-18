@@ -394,3 +394,11 @@ fieldset.grp legend button.small { margin-left: 8px; font-weight: normal; }
 /* 処方内容の入力表の下のボタン（行を追加・用法の順に並べる） */
 .rx-ed-btns { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 6px; }
 .rx-ed-btns .hint { margin: 0; }
+
+/* 処方内容の入力表: 行の左の ⠿ をつかんで移動（持参薬管理と同じ） */
+table.rx-ed th.grip-h, table.rx-ed td.grip-td { width: 1.4em; padding: 2px 0; text-align: center; }
+table.rx-ed .grip { display: inline-block; cursor: grab; font-size: 18px; line-height: 26px; padding: 0 3px; user-select: none; color: #7b8794; border-radius: 4px; }
+table.rx-ed .grip:hover, table.rx-ed .grip:focus-visible { color: var(--accent, #1f6fb2); background: #eef4fb; }
+table.rx-ed tr.dragging { opacity: .35; }
+table.rx-ed tr.drop-before td { box-shadow: inset 0 3px 0 var(--accent, #1f6fb2); }
+table.rx-ed tr.drop-after td { box-shadow: inset 0 -3px 0 var(--accent, #1f6fb2); }

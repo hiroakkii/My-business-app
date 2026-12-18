@@ -793,7 +793,7 @@
     const f = (k, cls) => '<td><input data-k="' + k + '" class="' + (cls || '') + '" value="' + esc(it[k]) + '" autocomplete="off"' +
       (k === 'name' ? ' data-drug-ac placeholder="文字を入れると候補が出ます"' : k === 'qty' ? ' placeholder="例: 1" title="数字だけ入れると、薬剤名から単位（錠→T、カプセル→C など）を付けます"' :
         k === 'usage' ? ' placeholder="選ぶ／入力"' : k === 'timing' ? ' placeholder="用法を選ぶと候補が出ます"' : '') + '></td>';
-    return '<tr>' + f('name', 'w-name') + f('qty', 'w-xs') + f('usage', 'w-xs') + f('timing') + f('days', 'w-xs num') + f('times', 'w-xs num') +
+    return '<tr><td class="grip-td"><span class="grip" draggable="true" tabindex="0" role="button" aria-label="行を移動（↑↓キーでも動かせます）" title="つかんで上下に動かすと行を移動します（↑↓キーでも動かせます）">⠿</span></td>' + f('name', 'w-name') + f('qty', 'w-xs') + f('usage', 'w-xs') + f('timing') + f('days', 'w-xs num') + f('times', 'w-xs num') +
       '<td><input data-k="start" class="w-date" value="' + esc(it.start ? L.fmtDate(it.start, false) : '') + '" autocomplete="off" placeholder="処方日から" title="処方日と違う日から使う薬だけ入れてください（例: 2026/12/20、12/20）"></td>' +
       '<td class="ctr om-td"><label class="om-cell" title="お守り（使うときだけ。終わりの日を計算しません）"><input type="checkbox" data-k="omamori"' + (it.omamori ? ' checked' : '') + ' aria-label="お守り"></label></td>' +
       '<td class="rx-end nowrap"></td><td><button type="button" class="small danger" data-rowdel title="この行を消す">×</button></td></tr>';
@@ -888,6 +888,49 @@
     rxEditRefresh();
     $('#rx-sort-msg').textContent = '用法の順に並べました（「保存」を押すと登録されます）';
   });
+  // 行の左の ⠿ をつかんで上下に動かす（持参薬管理と同じ）。⠿ にキーボードで移って ↑↓ でも動かせる
+  {
+    const tb = $('#rx-rows');
+    let dragTr = null, dropRef, dropOk = false;
+    const clearDrop = () => $$('.drop-before,.drop-after,.dragging', tb).forEach((t) => t.classList.remove('drop-before', 'drop-after', 'dragging'));
+    const moved = () => { $('#rx-sort-msg').textContent = ''; rxEditRefresh(); };
+    tb.addEventListener('dragstart', (e) => {
+      const g = e.target.closest && e.target.closest('.grip');
+      if (!g) { e.preventDefault(); return; }
+      dragTr = g.closest('tr'); dropOk = false;
+      e.dataTransfer.effectAllowed = 'move';
+      e.dataTransfer.setData('text/plain', '');
+      e.dataTransfer.setDragImage(dragTr, 16, 12);
+      $$('.drug-ac, .rx-pick').forEach((x) => { x.hidden = true; });
+      setTimeout(() => dragTr && dragTr.classList.add('dragging'), 0);
+    });
+    tb.addEventListener('dragover', (e) => {
+      const tr = e.target.closest('tr');
+      if (!dragTr || !tr || tr.parentNode !== tb) return;
+      e.preventDefault(); e.dataTransfer.dropEffect = 'move';
+      const rc = tr.getBoundingClientRect(), after = e.clientY > rc.top + rc.height / 2;
+      $$('.drop-before,.drop-after', tb).forEach((t) => t.classList.remove('drop-before', 'drop-after'));
+      tr.classList.add(after ? 'drop-after' : 'drop-before');
+      dropRef = after ? tr.nextSibling : tr; dropOk = true;
+    });
+    tb.addEventListener('drop', (e) => {
+      if (!dragTr || !dropOk) return;
+      e.preventDefault();
+      if (dropRef !== dragTr) tb.insertBefore(dragTr, dropRef);
+      clearDrop(); dragTr = null; moved();
+    });
+    tb.addEventListener('dragend', () => { dragTr = null; clearDrop(); });
+    tb.addEventListener('keydown', (e) => {
+      const g = e.target.closest && e.target.closest('.grip');
+      if (!g || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return;
+      e.preventDefault();
+      const tr = g.closest('tr');
+      if (e.key === 'ArrowUp' && tr.previousElementSibling) tb.insertBefore(tr, tr.previousElementSibling);
+      else if (e.key === 'ArrowDown' && tr.nextElementSibling) tb.insertBefore(tr.nextElementSibling, tr);
+      else return;
+      g.focus(); moved();
+    });
+  }
   $('#rx-add-row').addEventListener('click', () => { $('#rx-rows').insertAdjacentHTML('beforeend', rxRow({ name: '', qty: '', usage: '', timing: '', days: '', times: '' })); styleRxEnd(); $('#rx-rows tr:last-child input').focus(); });
   $('#rx-rows').addEventListener('click', (e) => { const b = e.target.closest('button[data-rowdel]'); if (b) { b.closest('tr').remove(); rxEditRefresh(); } });
   $('#rx-rows').addEventListener('input', (e) => {

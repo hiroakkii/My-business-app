@@ -805,10 +805,29 @@
     if (best === 99) keys.forEach(([k, v]) => { if (s.includes(k) && v < best) best = v; });
     return best;
   }
-  // 処方の薬を用法の順（1×1 → 2×1 → 3×1 → 4×1、用法の無い頓用・外用などは最後）に並べる。
+  // 外用薬らしいか（薬剤名・用法・使い方から）
+  const EXTERNAL_RE = /軟膏|クリーム|ローション|ゲル|ゼリー|テープ|パップ|貼付|湿布|プラスター|パッチ|点眼|眼軟膏|点鼻|点耳|吸入|エアゾール|スプレー|坐剤|坐薬|膣錠|外用|塗布|塗る|貼る|うがい|含嗽|トローチ|口腔用|浣腸|挿入|噴霧/;
+  function isExternalItem(it) {
+    return EXTERNAL_RE.test([it.name, it.usage, it.timing].map((x) => String(x == null ? '' : x).normalize('NFKC')).join(' '));
+  }
+  // 頓用らしいか（回分がある、または用法・使い方に「頓用」「○○時」）
+  function isPrnItem(it) {
+    if (posInt(it.times)) return true;
+    const s = [it.usage, it.timing].map((x) => String(x == null ? '' : x).normalize('NFKC').replace(/\s/g, '')).join(' ');
+    // 「就寝時」「起床時」「食事時」などの服用時点は頓用にしない
+    return /頓用|頓服|必要時|とき/.test(s) || /(?<!就寝|起床|食事|食|寝る)時(に|$|\s)/.test(s);
+  }
+  // 並べる順の大きなまとまり: 内服（1日の回数 1〜）→ 頓用（100）→ 用法の分からない薬（150）→ 外用（200）
+  function rxGroupOrder(it) {
+    if (isExternalItem(it)) return 200;
+    const n = usageTimes(it.usage);
+    if (n && !isPrnItem(it)) return n;
+    return isPrnItem(it) ? 100 : 150;
+  }
+  // 処方の薬を用法の順（1×1 → 2×1 → 3×1 → 4×1 → 頓用 → 外用）に並べる。
   // 同じ用法の中は服用時点の早い順（朝 → 昼 → 夕 → 就寝前）、それも同じなら元の順のまま
   function sortRxItems(items) {
-    const n = (it) => usageTimes(it.usage) || 99;
+    const n = rxGroupOrder;
     return (items || []).map((it, i) => ({ it, i })).sort((a, b) =>
       n(a.it) - n(b.it) || timingOrder(a.it.timing) - timingOrder(b.it.timing) || a.i - b.i).map((x) => x.it);
   }
@@ -1112,7 +1131,7 @@
     majorityDate, prevWorkday, facilityKey, facilityCalc,
     normId, normName, isExcludedPatient, ghFromAddress, resolveGh, parseMasterRows, syncWithMaster, newPatient, masterCheck,
     searchNorm, matches, kanaKey, parseWorkbook, newFacility,
-    parseRx, qtyUnit, withUnit, USAGES, TIMINGS, usageTimes, timingsFor, timingOrder, sortRxItems, rxLine, rxEnd, tempState, regularDaysDiff, rxOf, activeTempEnd, itemStart, stockOmamori, stockDupes, safeUrl, OTC_KINDS,
+    parseRx, qtyUnit, withUnit, USAGES, TIMINGS, usageTimes, timingsFor, timingOrder, sortRxItems, isExternalItem, isPrnItem, rxLine, rxEnd, tempState, regularDaysDiff, rxOf, activeTempEnd, itemStart, stockOmamori, stockDupes, safeUrl, OTC_KINDS,
     projectVisits, facilityIndex, visitsByDay, withNote, NO_PHARM, monthStart, monthEnd, calendarData, dayRows, faxSheets, facilityZanList, visitSchedule,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
