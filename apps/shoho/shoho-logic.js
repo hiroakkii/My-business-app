@@ -332,7 +332,7 @@
   // まとめて入力: v の入れた項目だけを変える。visit（往診した日）があれば、項目を入れた後にその日を記録し、
   //   次回の往診日（手動）・次回の処方日数は記録した後の「次回」に入れる
   //   { patient, log } か { error }
-  //   v.cr = { date, zan, memo }: 残薬調整で数え直す（項目を入れた後。zan が空なら患者ごとにその処方で残薬が続く日）。logs は処方履歴
+  //   v.cr = { date, zan, memo }: 残薬調整で数え直す（項目を入れた後。date が空なら患者ごとの次回処方予定日、zan が空なら患者ごとにその処方で残薬が続く日）。logs は処方履歴
   //   → { patient, log, crLogs（数え直した日より後の処方履歴＝累積に足したもの）}
   function applyBulk(p0, v, nowStr, logs) {
     let p = cloneP(p0);
@@ -349,9 +349,12 @@
     if (v.m1) p.manual[0] = v.m1;
     if (v.d1) p.mdays[0] = v.d1;
     let crLogs = [];
-    if (v.cr && v.cr.date) {
+    if (v.cr) {
+      // 処方日が空なら、その患者の次回処方予定日（ほかの項目を入れた後）
+      const d = isISO(v.cr.date) ? v.cr.date : calc(p).next;
+      if (!isISO(d)) return { error: '次回処方予定日が無いので、残薬を調整した処方日がわかりません。' };
       const today = isISO(String(nowStr || '').slice(0, 10)) ? String(nowStr).slice(0, 10) : localToday();
-      const rr = resetCum(p, { date: v.cr.date, zan: v.cr.zan || zanAfterPresc(p, v.cr.date), memo: v.cr.memo }, today, (logs || []).concat(log ? [log] : []));
+      const rr = resetCum(p, { date: d, zan: v.cr.zan || zanAfterPresc(p, d), memo: v.cr.memo }, today, (logs || []).concat(log ? [log] : []));
       if (rr.error) return { error: rr.error };
       p = rr.patient;
       crLogs = rr.logs;
@@ -1087,7 +1090,7 @@
     DAY, STATUSES, DAYS_CHOICES, YEAR_BUMP_DAYS,
     toISO, parseISO, isISO, addDays, diffDays, localToday, dateFromInput, weekday, fmtDate, fmtShort, excelDate, excelDateTime, posInt,
     autoInterval, visitInterval, isActive, manualOf, mdaysOf, effDays, prevActualDays, plan, calc, flags, shiftManual, firstSetup, rollForward, recordVisit, recordToday, applyBulk, bumpYear,
-    cumStarted, startCum, startCumZero, setCum, removeCum, cumCounts, resetCum, undoCumReset, zanAfterPresc,
+    majorityDate, cumStarted, startCum, startCumZero, setCum, removeCum, cumCounts, resetCum, undoCumReset, zanAfterPresc,
     majorityDate, prevWorkday, facilityKey, facilityCalc,
     normId, normName, isExcludedPatient, ghFromAddress, resolveGh, parseMasterRows, syncWithMaster, newPatient, masterCheck,
     searchNorm, matches, kanaKey, parseWorkbook, newFacility,

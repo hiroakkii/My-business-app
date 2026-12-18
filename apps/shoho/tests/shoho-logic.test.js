@@ -631,3 +631,15 @@ test('まとめて入力: 残薬調整で数え直す', () => {
   // 入れていなければ数え直さない
   assert.equal(L.applyBulk(a, { status: '在籍' }, '2026-12-18 09:00', []).patient.cumDays, 56);
 });
+
+test('まとめて入力: 残薬調整の処方日が空なら患者ごとの次回処方予定日', () => {
+  const base = { status: '在籍', last: '2026-12-13', zanEnd: '2026-12-20', days: 28, mdays: ['', '', ''], cumSince: '2026-12-11', cumDays: 56, cumEdited: '' };
+  const a = Object.assign({ id: 'T1', name: '試験 太郎', manual: ['2027-01-10', '', ''] }, base);
+  const b = Object.assign({ id: 'T2', name: '試験 花子', manual: ['', '', ''] }, base);
+  assert.equal(L.applyBulk(a, { cr: { date: '' } }, '2026-12-18 09:00', []).patient.cumAfter, '2027-01-10');
+  assert.equal(L.applyBulk(b, { cr: { date: '' } }, '2026-12-18 09:00', []).patient.cumAfter, '2027-01-10');   // 12/13＋28日
+  // 次回の処方日（手動）を一緒に入れたら、その日
+  assert.equal(L.applyBulk(b, { m1: '2027-01-08', cr: { date: '' } }, '2026-12-18 09:00', []).patient.cumAfter, '2027-01-08');
+  assert.ok(L.applyBulk(Object.assign({}, b, { last: '', manual: ['', '', ''] }), { cr: { date: '' } }, '2026-12-18 09:00', []).error);
+  assert.equal(L.majorityDate(['2027-01-10', '2027-01-10', '2027-01-08']), '2027-01-10');
+});

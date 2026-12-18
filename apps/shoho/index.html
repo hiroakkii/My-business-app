@@ -402,9 +402,9 @@
       </div>
     </fieldset>
     <fieldset class="grp">
-      <legend>累積処方日数を残薬調整で数え直す <small>処方日を入れたときだけ。その処方の次の処方から 0日で数え直し、それまでの累積は患者ごとに記録に残します</small></legend>
-      <div class="form-grid">
-        <label class="f">残薬を調整した処方日<span class="date-in" data-id="b-crdate"></span></label>
+      <legend><label class="chk"><input type="checkbox" id="b-cr"> 累積処方日数を残薬調整で数え直す</label> <small>その処方の次の処方から 0日で数え直し、それまでの累積は患者ごとに記録に残します</small></legend>
+      <div class="form-grid" id="b-cr-fields">
+        <label class="f">残薬を調整した処方日<span class="date-in" data-id="b-crdate"></span><small class="hint" id="b-crdate-hint">選んだ患者の次回処方予定日を入れます。空なら患者ごとの次回処方予定日</small></label>
         <label class="f">調整後の残薬（この日まで）<span class="date-in" data-id="b-crzan"></span><small class="hint">空なら患者ごとに、その処方で残薬が続く日（計算）を記録</small></label>
         <label class="f wide">メモ<input id="b-crmemo" autocomplete="off" placeholder="例: 施設の残薬調整"></label>
       </div>
