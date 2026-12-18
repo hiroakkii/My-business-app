@@ -402,3 +402,8 @@ table.rx-ed .grip:hover, table.rx-ed .grip:focus-visible { color: var(--accent, 
 table.rx-ed tr.dragging { opacity: .35; }
 table.rx-ed tr.drop-before td { box-shadow: inset 0 3px 0 var(--accent, #1f6fb2); }
 table.rx-ed tr.drop-after td { box-shadow: inset 0 -3px 0 var(--accent, #1f6fb2); }
+
+/* 患者一覧の名前の下の「処方内容」（行を開かずに処方内容へ） */
+#list-body button.rx-open { display: block; margin-top: 3px; padding: 1px 8px; font-size: 12px; line-height: 1.5; color: var(--accent); background: #fff; border: 1px solid #b9cfe6; border-radius: 4px; cursor: pointer; white-space: nowrap; }
+#list-body button.rx-open:hover { background: var(--accent-weak); border-color: var(--accent); }
+@media print { #list-body button.rx-open { display: none; } }

@@ -261,7 +261,8 @@
         : f.master === 'missing' ? '<span class="tag">マスタに無し</span>' : f.master === 'dup' ? '<span class="tag dup">IDが重複</span>' : '';
       return '<tr data-id="' + esc(p.id) + '" class="' + (f.ended ? 'ended' : '') + '">' +
         '<td class="c-sm">' + esc(p.id) + (tag ? '<small>' + tag + '</small>' : '') + '</td>' +
-        '<td class="c-sm">' + esc(p.name) + rxBadge(p) + '<small>' + esc(p.kana) + '</small></td>' +
+        '<td class="c-sm">' + esc(p.name) + rxBadge(p) + '<small>' + esc(p.kana) + '</small>' +
+          '<button type="button" class="rx-open" data-rx="' + esc(p.id) + '" title="' + esc(p.name) + ' の処方内容（定期・臨時・他院・OTC）を開きます">処方内容</button></td>' +
         '<td class="wrap gh">' + esc(p.gh || '') + '<small>' + esc(p.pharmacy || '') + '</small></td>' +
         '<td class="num' + (f.needBasic && !L.posInt(p.days) ? ' need' : '') + '">' + esc(p.days) + '<small>' + (c.interval ? c.interval + '日ごと' + (c.intervalManual ? '（手入力）' : '') : '') + '</small></td>' +
         '<td class="d' + (f.needBasic && !p.last ? ' need' : '') + '">' + DS(p.last) + (!p.last && p.firstVisit ? '<small>初診 ' + DS(p.firstVisit) + '（処方前）</small>' : '') + '</td>' +
@@ -300,6 +301,9 @@
     renderList();
   });
   $('#list-body').addEventListener('click', (e) => {
+    // 名前の下の「処方内容」: 患者の入力欄を開かずに処方内容を開く（利用者の指定）
+    const rb = e.target.closest('button[data-rx]');
+    if (rb) { openRx(rb.dataset.rx); return; }
     const tr = e.target.closest('tr[data-id]');
     if (tr) openEdit(tr.dataset.id);
   });
@@ -1064,6 +1068,8 @@
     renderAll();
   });
   $('#rx-close').addEventListener('click', () => $('#rx').close());
+  // 患者一覧から直接開いたときは、閉じたら一覧の「臨時」「お守り」印を描き直す
+  $('#rx').addEventListener('close', () => { if (!$('#edit').open) renderList(); });
   $('#e-rx').addEventListener('click', () => openRx(editId));
 
   $('#e-history').addEventListener('click', () => {
