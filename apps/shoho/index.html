@@ -401,6 +401,14 @@
         <label class="f">状態<select id="b-status"><option value="">変更しない</option><option>在籍</option><option>休止</option><option>終了</option></select></label>
       </div>
     </fieldset>
+    <fieldset class="grp">
+      <legend>累積処方日数を残薬調整で数え直す <small>処方日を入れたときだけ。その処方の次の処方から 0日で数え直し、それまでの累積は患者ごとに記録に残します</small></legend>
+      <div class="form-grid">
+        <label class="f">残薬を調整した処方日<span class="date-in" data-id="b-crdate"></span></label>
+        <label class="f">調整後の残薬（この日まで）<span class="date-in" data-id="b-crzan"></span><small class="hint">空なら患者ごとに、その処方で残薬が続く日（計算）を記録</small></label>
+        <label class="f wide">メモ<input id="b-crmemo" autocomplete="off" placeholder="例: 施設の残薬調整"></label>
+      </div>
+    </fieldset>
     <div id="b-preview" class="b-preview"></div>
     <div class="dlg-btns"><span class="spacer"></span><button type="button" id="b-cancel">やめる</button><button type="submit" class="primary" id="b-ok" disabled>入力する</button></div>
   </form>
