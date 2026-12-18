@@ -609,3 +609,25 @@ test('累積処方日数: 残薬調整で数え直す（その次の処方から
   assert.equal(r2.logs.length, 1);
   assert.ok(L.resetCum(p0, { date: '' }, '2026-12-18', []).error);
 });
+
+test('まとめて入力: 残薬調整で数え直す', () => {
+  const base = { status: '在籍', last: '2026-12-13', zanEnd: '2026-12-20', days: 28, manual: ['2027-01-10', '', ''], mdays: ['', '', ''], cumSince: '2026-12-11', cumDays: 56, cumEdited: '' };
+  const a = Object.assign({ id: 'T1', name: '試験 太郎' }, base);
+  const b = Object.assign({ id: 'T2', name: '試験 花子' }, base, { zanEnd: '2026-12-25' });
+  const r1 = L.applyBulk(a, { cr: { date: '2027-01-10', zan: '', memo: '施設の残薬調整' } }, '2026-12-18 09:00', []);
+  const r2 = L.applyBulk(b, { cr: { date: '2027-01-10', zan: '', memo: '施設の残薬調整' } }, '2026-12-18 09:00', []);
+  assert.equal(r1.patient.cumDays, 0);
+  assert.equal(r1.patient.cumAfter, '2027-01-10');
+  assert.equal(r1.patient.cumResets[0].zan, '2027-02-14');   // 患者ごとの計算
+  assert.equal(r2.patient.cumResets[0].zan, '2027-02-19');
+  assert.equal(r1.patient.cumResets[0].prevDays, 56);
+  const r3 = L.applyBulk(a, { cr: { date: '2027-01-10', zan: '2027-02-20', memo: '' } }, '2026-12-18 09:00', []);
+  assert.equal(r3.patient.cumResets[0].zan, '2027-02-20');
+  // 処方した日を記録＋その処方で数え直す: その処方は数えない。処方履歴を消しても累積から引かない
+  const r4 = L.applyBulk(a, { visit: '2026-12-18', cr: { date: '2026-12-18' } }, '2026-12-18 09:00', []);
+  assert.equal(r4.patient.cumDays, 0);
+  assert.equal(L.cumCounts(r4.patient, r4.log), false);
+  assert.equal(L.removeCum(r4.patient, r4.log).cumDays, 0);
+  // 入れていなければ数え直さない
+  assert.equal(L.applyBulk(a, { status: '在籍' }, '2026-12-18 09:00', []).patient.cumDays, 56);
+});

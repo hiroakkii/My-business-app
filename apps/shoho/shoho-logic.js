@@ -227,9 +227,14 @@
   }
 
   // 処方履歴を削除したときに累積から引く
+  // この処方履歴の日数が今の累積に入っているか（残薬調整で数え直した処方とその前の処方は入っていない）
+  function cumCounts(p, log) {
+    if (!posInt(log && log.cum) || !cumStarted(p)) return false;
+    return !(isISO(p.cumAfter) && isISO(log.presc) && log.presc <= p.cumAfter);
+  }
   function removeCum(p, log) {
     const n = posInt(log && log.cum);
-    if (!n || !cumStarted(p)) return p;
+    if (!cumCounts(p, log)) return p;
     return Object.assign({}, p, { cumDays: Math.max(0, (Number(p.cumDays) || 0) - n) });
   }
 
@@ -327,7 +332,9 @@
   // まとめて入力: v の入れた項目だけを変える。visit（往診した日）があれば、項目を入れた後にその日を記録し、
   //   次回の往診日（手動）・次回の処方日数は記録した後の「次回」に入れる
   //   { patient, log } か { error }
-  function applyBulk(p0, v, nowStr) {
+  //   v.cr = { date, zan, memo }: 残薬調整で数え直す（項目を入れた後。zan が空なら患者ごとにその処方で残薬が続く日）。logs は処方履歴
+  //   → { patient, log, crLogs（数え直した日より後の処方履歴＝累積に足したもの）}
+  function applyBulk(p0, v, nowStr, logs) {
     let p = cloneP(p0);
     ['last', 'zanEnd'].forEach((k) => { if (v[k]) p[k] = v[k]; });
     ['days', 'interval'].forEach((k) => { if (v[k]) p[k] = v[k]; });
@@ -341,7 +348,15 @@
     }
     if (v.m1) p.manual[0] = v.m1;
     if (v.d1) p.mdays[0] = v.d1;
-    return { patient: p, log };
+    let crLogs = [];
+    if (v.cr && v.cr.date) {
+      const today = isISO(String(nowStr || '').slice(0, 10)) ? String(nowStr).slice(0, 10) : localToday();
+      const rr = resetCum(p, { date: v.cr.date, zan: v.cr.zan || zanAfterPresc(p, v.cr.date), memo: v.cr.memo }, today, (logs || []).concat(log ? [log] : []));
+      if (rr.error) return { error: rr.error };
+      p = rr.patient;
+      crLogs = rr.logs;
+    }
+    return { patient: p, log, crLogs };
   }
 
   // 入力日を翌年へ補正: 今年の日付で、今日より90日以上前なら翌年にする（12月に「1/5」と入れたとき用）
@@ -1072,7 +1087,7 @@
     DAY, STATUSES, DAYS_CHOICES, YEAR_BUMP_DAYS,
     toISO, parseISO, isISO, addDays, diffDays, localToday, dateFromInput, weekday, fmtDate, fmtShort, excelDate, excelDateTime, posInt,
     autoInterval, visitInterval, isActive, manualOf, mdaysOf, effDays, prevActualDays, plan, calc, flags, shiftManual, firstSetup, rollForward, recordVisit, recordToday, applyBulk, bumpYear,
-    cumStarted, startCum, startCumZero, setCum, removeCum, resetCum, undoCumReset, zanAfterPresc,
+    cumStarted, startCum, startCumZero, setCum, removeCum, cumCounts, resetCum, undoCumReset, zanAfterPresc,
     majorityDate, prevWorkday, facilityKey, facilityCalc,
     normId, normName, isExcludedPatient, ghFromAddress, resolveGh, parseMasterRows, syncWithMaster, newPatient, masterCheck,
     searchNorm, matches, kanaKey, parseWorkbook, newFacility,

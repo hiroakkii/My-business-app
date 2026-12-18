@@ -1064,7 +1064,7 @@
   // 入れた項目（{ error } か { v, labels }）
   function bulkValues() {
     const v = {}, labels = [];
-    const dates = { visit: ['#b-visit', '処方した日'], last: ['#b-last', '前回処方日'], zanEnd: ['#b-zanend', '前回処方時点 残薬'], m1: ['#b-m1', '次回の処方日（手動）'] };
+    const dates = { visit: ['#b-visit', '処方した日'], last: ['#b-last', '前回処方日'], zanEnd: ['#b-zanend', '前回処方時点 残薬'], m1: ['#b-m1', '次回の処方日（手動）'], crdate: ['#b-crdate', '残薬を調整した処方日'], crzan: ['#b-crzan', '調整後の残薬'] };
     for (const k of Object.keys(dates)) {
       const d = getDate($(dates[k][0]));
       if (d === null) return { error: '「' + dates[k][1] + '」の日付が読み取れません。年/月/日 の形で入れてください。' };
@@ -1079,6 +1079,14 @@
       v[k] = n; labels.push(nums[k][1]);
     }
     if ($('#b-status').value) { v.status = $('#b-status').value; labels.push('状態'); }
+    // 残薬調整で数え直す（処方日を入れたときだけ）
+    if (v.crzan && !v.crdate) return { error: '「調整後の残薬」を入れたときは「残薬を調整した処方日」も入れてください。' };
+    if (v.crdate) {
+      v.cr = { date: v.crdate, zan: v.crzan || '', memo: $('#b-crmemo').value };
+      ['残薬を調整した処方日', '調整後の残薬'].forEach((x) => { const i = labels.indexOf(x); if (i >= 0) labels.splice(i, 1); });
+      labels.push('残薬調整で数え直す（' + D(v.crdate) + ' の処方）');
+    }
+    delete v.crdate; delete v.crzan;
     if (v.visit && v.visit > today()) return { error: '「処方した日」は今日までの日付にしてください（これからの処方は「次回の処方日（手動）」に入れます）。' };
     if (v.visit && v.last) return { error: '「処方した日を記録する」と「前回処方日」は同時に入れられません。どちらか一方にしてください。' };
     return { v, labels };
@@ -1096,21 +1104,25 @@
     const ns = nowStr();
     let errs = 0;
     const ch = (a, b) => (a === b ? DS(b) || '－' : (DS(a) || '－') + ' → <span class="chg">' + (DS(b) || '－') + '</span>');
+    const cr = !!r.v.cr;
+    const cumTxt = (p) => (L.cumStarted(p) ? p.cumDays + '日' : '－');
     const rows = list.map((p) => {
-      const res = L.applyBulk(p, r.v, ns);
-      if (res.error) { errs++; return '<tr><td>' + esc(p.name) + '</td><td colspan="4" class="err">' + esc(res.error) + '</td></tr>'; }
+      const res = L.applyBulk(p, r.v, ns, db.log);
+      if (res.error) { errs++; return '<tr><td>' + esc(p.name) + '</td><td colspan="' + (cr ? 6 : 4) + '" class="err">' + esc(res.error) + '</td></tr>'; }
       const a = L.calc(p), b = L.calc(res.patient);
-      return '<tr><td>' + esc(p.name) + '</td><td>' + ch(p.last, res.patient.last) + '</td><td>' + ch(a.next, b.next) + '</td><td>' + ch(a.zanNow, b.zanNow) + '</td><td>' + ch(a.zanNext, b.zanNext) + '</td></tr>';
+      const rs = cr ? res.patient.cumResets[res.patient.cumResets.length - 1] : null;
+      return '<tr><td>' + esc(p.name) + '</td><td>' + ch(p.last, res.patient.last) + '</td><td>' + ch(a.next, b.next) + '</td><td>' + ch(a.zanNow, b.zanNow) + '</td><td>' + ch(a.zanNext, b.zanNext) + '</td>' +
+        (cr ? '<td>' + esc(cumTxt(p)) + ' → <span class="chg">' + esc(cumTxt(res.patient)) + '</span></td><td>' + (rs && rs.zan ? esc(DS(rs.zan)) + ' まで' + (r.v.cr.zan ? '' : '<small>（計算）</small>') : '<span class="err">わかりません</span>') + '</td>' : '') + '</tr>';
     });
     box.innerHTML = '<p>入れる項目: ' + esc(r.labels.join('・')) + '</p>' +
-      '<table class="list"><thead><tr><th>名前</th><th>前回処方日</th><th>次回処方予定日</th><th>現時点残薬</th><th>次回処方時の残薬</th></tr></thead><tbody>' + rows.join('') + '</tbody></table>' +
+      '<table class="list"><thead><tr><th>名前</th><th>前回処方日</th><th>次回処方予定日</th><th>現時点残薬</th><th>次回処方時の残薬</th>' + (cr ? '<th>累積処方日数</th><th>調整後の残薬（記録）</th>' : '') + '</tr></thead><tbody>' + rows.join('') + '</tbody></table>' +
       (errs ? '<p class="err">入力できない患者が ' + errs + ' 名います。チェックを外すか、内容を直してください。</p>' : '');
     ok.disabled = !!errs;
     ok.textContent = list.length + '名に入力する';
   }
   $('#bulk-form').addEventListener('input', renderBulkPreview);
   $('#bulk-form').addEventListener('change', (e) => {
-    if (e.target.id === 'b-m1') {
+    if (e.target.id === 'b-m1' || e.target.id === 'b-crdate') {
       const d = getDate(e.target);
       if (d) { const b = L.bumpYear(d, today()); if (b !== d) setDate(e.target, b); }
     }
@@ -1128,9 +1140,10 @@
     let done = 0;
     db.patients = db.patients.map((p) => {
       if (!bulkSel.has(p.id)) return p;
-      const res = L.applyBulk(p, r.v, ns);
+      const res = L.applyBulk(p, r.v, ns, db.log);
       if (res.error) return p;
       if (res.log) db.log.push(res.log);
+      (res.crLogs || []).forEach((l) => { l.cum = L.posInt(l.days) || 0; });   // 数え直した後の処方（累積に足した分。処方履歴を消したときに引けるように）
       done++;
       return res.patient;
     });
@@ -1357,7 +1370,7 @@
     const l = db.log[+b.dataset.del];
     if (!confirm(l.name + ' さんの ' + D(l.presc) + ' の履歴を削除します。よろしいですか?\n（患者一覧の日付は変わりません）')) return;
     const pi = db.patients.findIndex((p) => L.normId(p.id) === L.normId(l.id));
-    if (pi >= 0 && L.posInt(l.cum) && L.cumStarted(db.patients[pi]) &&
+    if (pi >= 0 && L.cumCounts(db.patients[pi], l) &&
       confirm('この処方の ' + l.cum + '日分は、累積処方日数（今 ' + db.patients[pi].cumDays + '日）に入っています。\n累積からも ' + l.cum + '日 引きますか?\n（「キャンセル」なら累積はそのまま）')) {
       db.patients[pi] = L.removeCum(db.patients[pi], l);
     }
