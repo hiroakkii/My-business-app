@@ -675,3 +675,16 @@ test('sortRxItems: 内服 → 頓用 → 外用 の順', () => {
   assert.strictEqual(L.isPrnItem({ usage: '1×1', timing: '就寝時' }), false);
   assert.strictEqual(L.isExternalItem({ name: '試験点眼液', usage: '1日4回', timing: '' }), true);
 });
+
+test('sortRxItems: 逆の順（外用 → 頓用 → 4×1 → … → 1×1）', () => {
+  const items = [
+    { name: '試験錠C', usage: '1×1', timing: '朝食後' },
+    { name: '試験テープ', usage: '1日1回', timing: '' },
+    { name: '試験錠A', usage: '2×1', timing: '朝夕食後' },
+    { name: '試験錠B', usage: '1×1', timing: '就寝前' },
+    { name: '試験頓用錠', usage: '', timing: '疼痛時', times: 5 },
+    { name: '試験錠D', usage: '1×1', timing: '朝食後' },
+  ];
+  assert.strictEqual(L.sortRxItems(items, true).map((x) => x.name).join(','), '試験テープ,試験頓用錠,試験錠A,試験錠B,試験錠C,試験錠D');
+  assert.strictEqual(L.sortRxItems(items).map((x) => x.name).join(','), '試験錠C,試験錠D,試験錠B,試験錠A,試験頓用錠,試験テープ');
+});
