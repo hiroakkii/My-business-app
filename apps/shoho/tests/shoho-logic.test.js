@@ -580,3 +580,32 @@ test('入力表の補助: 量の単位・用法から服用時点の候補', () 
   assert.ok(L.timingsFor('1×1').includes('就寝前'));
   assert.ok(L.timingsFor('').includes('毎食後'));
 });
+
+test('累積処方日数: 残薬調整で数え直す（その次の処方から）・取り消し', () => {
+  const p0 = { id: 'T1', name: '試験 太郎', status: '在籍', last: '2026-12-13', zanEnd: '2026-12-20', days: 28, manual: ['2027-01-10', '', ''], mdays: ['', '', ''],
+    cumSince: '2026-12-11', cumDays: 56, cumEdited: '' };
+  assert.equal(L.zanAfterPresc(p0, '2027-01-10'), '2027-02-14');
+  const r = L.resetCum(p0, { date: '2027-01-10', zan: '2027-02-20', memo: '残薬調整' }, '2026-12-18', []);
+  const p = r.patient;
+  assert.equal(p.cumDays, 0);
+  assert.equal(p.cumSince, '2027-01-10');
+  assert.equal(p.cumResets.length, 1);
+  assert.equal(p.cumResets[0].prevDays, 56);
+  assert.equal(p.cumResets[0].zan, '2027-02-20');
+  // 1/10 の処方（調整した処方）は数えず、その次から数える
+  let rf = L.rollForward(p, '2027-01-11', 'x');
+  assert.equal(rf.patient.cumDays, 0);
+  assert.equal(rf.logs[0].cum, undefined);
+  rf = L.rollForward(rf.patient, '2027-02-08', 'x');
+  assert.equal(rf.patient.last, '2027-02-07');
+  assert.equal(rf.patient.cumDays, 28);
+  // 取り消すと前の累積に戻る
+  const u = L.undoCumReset(p);
+  assert.equal(u.cumDays, 56); assert.equal(u.cumSince, '2026-12-11'); assert.equal(u.cumResets, undefined); assert.equal(u.cumAfter, undefined);
+  // 過去の処方で数え直す: それより後の処方履歴の日数を足す
+  const logs = [{ id: 'T1', presc: '2026-11-15', days: 28 }, { id: 'T1', presc: '2026-12-13', days: 28 }, { id: 'T2', presc: '2026-12-13', days: 14 }];
+  const r2 = L.resetCum(p0, { date: '2026-11-15' }, '2026-12-18', logs);
+  assert.equal(r2.patient.cumDays, 28);
+  assert.equal(r2.logs.length, 1);
+  assert.ok(L.resetCum(p0, { date: '' }, '2026-12-18', []).error);
+});
