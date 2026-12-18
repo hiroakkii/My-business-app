@@ -2360,8 +2360,12 @@ document.querySelector('.swatches').addEventListener('click', (e) => {
 /* ---------- 開く（PCのChrome・Edgeでは、指定したフォルダから開く） ---------- */
 
 // ファイル選択画面を開く場所を指定できるブラウザか（iPhoneのSafariなどではできない）
-// 業務アプリまとめ版のタブ（別の画面の中）では、ブラウザがフォルダの選択を許さないので使わない（「開く」は通常の方法で開く）
-const canPickFolder = 'showOpenFilePicker' in window && 'showDirectoryPicker' in window && window.isSecureContext && window.self === window.top;
+// 業務アプリまとめ版のタブ（別の画面の中）では、ブラウザがフォルダの選択を許さないので、
+// まとめ画面に代わりに選んでもらう（portal-fs-bridge.js。まとめ画面が応えなければ「開く」は通常の方法で開く）
+const portalFs = window.self !== window.top ? window.ImageEditPortalFs || null : null;
+let canPickFolder = 'showOpenFilePicker' in window && 'showDirectoryPicker' in window && window.isSecureContext && window.self === window.top;
+const pickFiles = (o) => (portalFs ? portalFs.showOpenFilePicker(o) : window.showOpenFilePicker(o));
+const pickDir = (o) => (portalFs ? portalFs.showDirectoryPicker(o) : window.showDirectoryPicker(o));
 const IMAGE_TYPES = [{ description: '画像', accept: { 'image/*': ['.png', '.jpg', '.jpeg', '.heic', '.heif', '.webp'] } }];
 let openDir = null; // 指定したフォルダ（FileSystemDirectoryHandle）
 
@@ -2379,9 +2383,9 @@ function kvStore(mode, fn) {
     };
   });
 }
-const kvGet = (k) => kvStore('readonly', (st) => st.get(k));
-const kvSet = (k, v) => kvStore('readwrite', (st) => st.put(v, k));
-const kvDel = (k) => kvStore('readwrite', (st) => st.delete(k));
+const kvGet = (k) => (portalFs ? portalFs.kvGet(k) : kvStore('readonly', (st) => st.get(k)));
+const kvSet = (k, v) => (portalFs ? portalFs.kvSet(k, v) : kvStore('readwrite', (st) => st.put(v, k)));
+const kvDel = (k) => (portalFs ? portalFs.kvDel(k) : kvStore('readwrite', (st) => st.delete(k)));
 
 function syncOpenDir() {
   $('openDirName').textContent = openDir ? openDir.name : '指定なし（前回開いた場所）';
@@ -2515,14 +2519,14 @@ async function openWithPicker() {
   let handles;
   let fellBack = false;
   try {
-    handles = await window.showOpenFilePicker(opts);
+    handles = await pickFiles(opts);
   } catch (err) {
     if (err.name === 'AbortError') return; // 選ばずに閉じた
     if (openDir) {
       // 指定したフォルダが移動・削除された場合など
       fellBack = true;
       try {
-        handles = await window.showOpenFilePicker({ multiple: true, types: IMAGE_TYPES, id: 'image-edit-open' });
+        handles = await pickFiles({ multiple: true, types: IMAGE_TYPES, id: 'image-edit-open' });
       } catch (e2) {
         if (e2.name !== 'AbortError') $('fileInput').click();
         return;
@@ -2539,12 +2543,13 @@ async function openWithPicker() {
 
 $('openBtn').addEventListener('click', () => (canPickFolder ? openWithPicker() : $('fileInput').click()));
 $('openDirBtn').hidden = !canPickFolder;
-if (canPickFolder) {
+function setupFolders() {
+  $('openDirBtn').hidden = false;
   kvGet('openDir').then((h) => { openDir = h || null; syncOpenDir(); }).catch(() => syncOpenDir());
   $('openDirBtn').addEventListener('click', () => { syncOpenDir(); $('openDirDlg').showModal(); });
   $('openDirPickBtn').addEventListener('click', async () => {
     try {
-      const h = await window.showDirectoryPicker({ id: 'image-edit-dir', mode: 'read', startIn: openDir || 'pictures' });
+      const h = await pickDir({ id: 'image-edit-dir', mode: 'read', startIn: openDir || 'pictures' });
       openDir = h;
       await kvSet('openDir', h);
       syncOpenDir();
@@ -2564,7 +2569,7 @@ if (canPickFolder) {
   }
   $('saveDirPickBtn').addEventListener('click', async () => {
     try {
-      const h = await window.showDirectoryPicker({ id: 'image-edit-save', mode: 'readwrite', startIn: saveDir || openDir || 'pictures' });
+      const h = await pickDir({ id: 'image-edit-save', mode: 'readwrite', startIn: saveDir || openDir || 'pictures' });
       saveDir = h;
       await kvSet('saveDir', h);
       state.saveTarget = 'dir';
@@ -2582,6 +2587,8 @@ if (canPickFolder) {
     toast('フォルダの指定を解除しました');
   });
 }
+if (canPickFolder) setupFolders();
+else if (portalFs) portalFs.ready.then((ok) => { if (ok) { canPickFolder = true; setupFolders(); } });
 $('fileInput').addEventListener('change', (e) => {
   addFiles(e.target.files);
   e.target.value = '';
