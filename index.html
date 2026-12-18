@@ -700,6 +700,71 @@ nav .reset[hidden]{display:none}
     e.source.postMessage(msg, '*');
   });
 
+  // ---- 画像編集の「開く」「最初に開くフォルダ」「保存先のフォルダ」を代わりに行う（apps/image-edit/portal-fs-bridge.js から呼ばれる） ----
+  // フォルダの記録は画像編集を単独で開いたときと同じ場所（IndexedDB 'image-edit' の kv）に置く。
+  var IMG = { db: 'image-edit', store: 'kv' }, IMG_SUB = '編集済み';
+  var IMG_TYPES = [{ description: '画像', accept: { 'image/*': ['.png', '.jpg', '.jpeg', '.heic', '.heif', '.webp'] } }];
+  function imgWhich(w){ if (w !== 'openDir' && w !== 'saveDir') throw new Error('bad'); return w; }
+  async function imgDir(w){
+    var h = await idb(IMG, 'readonly', function(s){ return s.get(imgWhich(w)); });
+    if (!h || h.kind !== 'directory') { var e = new Error('フォルダが指定されていません'); e.name = 'NotFoundError'; throw e; }
+    return h;
+  }
+  async function imgBase(a, create){
+    var h = await imgDir(a.which);
+    return a.sub ? h.getDirectoryHandle(IMG_SUB, { create: !!create }) : h;
+  }
+  var IMG_OPS = {
+    hello: function(){ return true; },
+    status: async function(){
+      var out = {};
+      for (var w of ['openDir', 'saveDir']) { try { out[w] = (await imgDir(w)).name; } catch(e) { out[w] = null; } }
+      return out;
+    },
+    open: async function(a){
+      var o = { multiple: true, types: IMG_TYPES, excludeAcceptAllOption: false };
+      if (a.useDir) o.startIn = await imgDir('openDir'); else o.id = 'image-edit-open';
+      var hs = await window.showOpenFilePicker(o);
+      return Promise.all(hs.map(function(h){ return h.getFile(); }));
+    },
+    pick: async function(a){
+      var w = imgWhich(a.which), start = 'pictures';
+      try { start = await imgDir(w); } catch(e) { if (w === 'saveDir') { try { start = await imgDir('openDir'); } catch(e2) {} } }
+      var h = await window.showDirectoryPicker({ id: w === 'openDir' ? 'image-edit-dir' : 'image-edit-save', mode: w === 'openDir' ? 'read' : 'readwrite', startIn: start });
+      await idb(IMG, 'readwrite', function(s){ return s.put(h, w); });
+      return { name: h.name };
+    },
+    clear: async function(a){ var w = imgWhich(a.which); await idb(IMG, 'readwrite', function(s){ return s.delete(w); }); return true; },
+    perm: async function(a){
+      var h = await imgDir(a.which), o = { mode: 'readwrite' };
+      var st = await h.queryPermission(o);
+      if (st !== 'granted' && a.request) st = await h.requestPermission(o);
+      return st;
+    },
+    mkdir: async function(a){
+      if (a.name !== IMG_SUB) throw new Error('bad');
+      await imgBase({ which: a.which, sub: true }, true);
+      return true;
+    },
+    exists: async function(a){
+      try { await (await imgBase(a, false)).getFileHandle(String(a.name)); return true; } catch(e) { return false; }
+    },
+    write: async function(a){
+      var fh = await (await imgBase(a, true)).getFileHandle(String(a.name), { create: true });
+      var w = await fh.createWritable(); await w.write(a.data); await w.close();
+      return true;
+    }
+  };
+  window.addEventListener('message', async function(e){
+    var d = e.data;
+    if (!d || d.portalImgFs !== 1 || !IMG_OPS.hasOwnProperty(d.op)) return;
+    if (!frames['image-edit'] || frames['image-edit'].contentWindow !== e.source) return; // 画像編集のタブからだけ受け付ける
+    var msg;
+    try { msg = { portalImgFs: 1, id: d.id, ok: true, v: await IMG_OPS[d.op](d.args || {}) }; }
+    catch(err){ msg = { portalImgFs: 1, id: d.id, ok: false, v: { name: err && err.name, message: err && err.message } }; }
+    e.source.postMessage(msg, '*');
+  });
+
   // ---- 患者マスタ一括取込（各アプリの apps/common/portal-import.js とやり取りする） ----
   var bulk = document.getElementById('bulk'), bulkList = document.getElementById('bulk-list');
   var bulkInput = document.getElementById('bulk-input'), bulkPick = document.getElementById('bulk-pick');
