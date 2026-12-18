@@ -643,3 +643,20 @@ test('まとめて入力: 残薬調整の処方日が空なら患者ごとの次
   assert.ok(L.applyBulk(Object.assign({}, b, { last: '', manual: ['', '', ''] }), { cr: { date: '' } }, '2026-12-18 09:00', []).error);
   assert.equal(L.majorityDate(['2027-01-10', '2027-01-10', '2027-01-08']), '2027-01-10');
 });
+
+test('sortRxItems: 用法の順（同じ用法は服用時点の早い順、用法なしは最後）', () => {
+  const items = [
+    { name: 'A', usage: '', timing: '頓用' },
+    { name: 'B', usage: '3×1', timing: '毎食後' },
+    { name: 'C', usage: '1×1', timing: '就寝前' },
+    { name: 'D', usage: '2×1', timing: '朝夕食後' },
+    { name: 'E', usage: '1×1', timing: '朝食後' },
+    { name: 'F', usage: '1×1', timing: '夕食後' },
+    { name: 'G', usage: '1×1', timing: '朝食後' },
+    { name: 'H', usage: '分2', timing: '' },
+    { name: 'I', usage: '4×1', timing: '毎食後・就寝前' },
+    { name: 'J', usage: '1×1', timing: '起床時' },
+  ];
+  assert.deepStrictEqual(L.sortRxItems(items).map((x) => x.name).join(''), 'JEGFCDHBIA');
+  assert.deepStrictEqual(items.map((x) => x.name).join(''), 'ABCDEFGHIJ'); // 元の配列は変えない
+});

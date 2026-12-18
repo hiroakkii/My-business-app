@@ -794,6 +794,24 @@
     let m = s.match(/^(\d+)[×xX*]\d+/) || s.match(/^分(\d+)$/) || s.match(/^1日(\d+)回/);
     return m ? Number(m[1]) : 0;
   }
+  // 服用時点の1日の中での早さ（並べ替え用）。わからなければ 99
+  function timingOrder(timing) {
+    const s = String(timing == null ? '' : timing).normalize('NFKC').replace(/\s/g, '');
+    if (!s) return 99;
+    const keys = [['起床', 0], ['毎食前', 1], ['毎食直前', 1], ['毎食後', 2], ['毎食直後', 2], ['毎食間', 2.5], ['朝食前', 1], ['朝', 2],
+      ['昼食前', 3], ['昼', 4], ['夕食前', 5], ['夕', 6], ['就寝', 7], ['寝る前', 7], ['食間', 8]];
+    let best = 99;
+    keys.forEach(([k, v]) => { if (s.startsWith(k) && v < best) best = v; });
+    if (best === 99) keys.forEach(([k, v]) => { if (s.includes(k) && v < best) best = v; });
+    return best;
+  }
+  // 処方の薬を用法の順（1×1 → 2×1 → 3×1 → 4×1、用法の無い頓用・外用などは最後）に並べる。
+  // 同じ用法の中は服用時点の早い順（朝 → 昼 → 夕 → 就寝前）、それも同じなら元の順のまま
+  function sortRxItems(items) {
+    const n = (it) => usageTimes(it.usage) || 99;
+    return (items || []).map((it, i) => ({ it, i })).sort((a, b) =>
+      n(a.it) - n(b.it) || timingOrder(a.it.timing) - timingOrder(b.it.timing) || a.i - b.i).map((x) => x.it);
+  }
   function timingsFor(usage) {
     const n = usageTimes(usage);
     return TIMINGS[n] ? TIMINGS[n].slice() : [].concat(TIMINGS[1], TIMINGS[2], TIMINGS[3], TIMINGS[4]);
@@ -1094,7 +1112,7 @@
     majorityDate, prevWorkday, facilityKey, facilityCalc,
     normId, normName, isExcludedPatient, ghFromAddress, resolveGh, parseMasterRows, syncWithMaster, newPatient, masterCheck,
     searchNorm, matches, kanaKey, parseWorkbook, newFacility,
-    parseRx, qtyUnit, withUnit, USAGES, TIMINGS, usageTimes, timingsFor, rxLine, rxEnd, tempState, regularDaysDiff, rxOf, activeTempEnd, itemStart, stockOmamori, stockDupes, safeUrl, OTC_KINDS,
+    parseRx, qtyUnit, withUnit, USAGES, TIMINGS, usageTimes, timingsFor, timingOrder, sortRxItems, rxLine, rxEnd, tempState, regularDaysDiff, rxOf, activeTempEnd, itemStart, stockOmamori, stockDupes, safeUrl, OTC_KINDS,
     projectVisits, facilityIndex, visitsByDay, withNote, NO_PHARM, monthStart, monthEnd, calendarData, dayRows, faxSheets, facilityZanList, visitSchedule,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

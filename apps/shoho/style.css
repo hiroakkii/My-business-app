@@ -390,3 +390,7 @@ fieldset.grp legend button.small { margin-left: 8px; font-weight: normal; }
 .first-info { margin: 0 0 6px; }
 #first .unit-in input { width: 7em; }
 #first .unit-in span { white-space: nowrap; }
+
+/* 処方内容の入力表の下のボタン（行を追加・用法の順に並べる） */
+.rx-ed-btns { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 6px; }
+.rx-ed-btns .hint { margin: 0; }

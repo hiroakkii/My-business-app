@@ -863,6 +863,7 @@
     $('#rx-skipped').hidden = true;
     $('#rx-rows').innerHTML = (items || []).map(rxRow).join('');
     styleRxEnd();
+    $('#rx-sort-msg').textContent = '';
     rxEditRefresh();
     (items && items.length ? $('#rx-edit-save') : $('#rx-text')).focus();
   }
@@ -876,6 +877,16 @@
     $('#rx-skipped').hidden = !r.skipped.length;
     $('#rx-skipped').textContent = '読み取れなかった行（表に入れていません）: ' + r.skipped.join(' ／ ');
     rxEditRefresh();
+  });
+  // 用法の順（1×1 → 2×1 → …）に表の行を並べ替える（行の要素ごと動かすので、候補から選んだ規格なども残る）
+  $('#rx-sort').addEventListener('click', () => {
+    const rows = $$('#rx-rows tr').map((tr) => ({ tr, usage: $('input[data-k="usage"]', tr).value, timing: $('input[data-k="timing"]', tr).value }));
+    if (rows.length < 2) return;
+    const sorted = L.sortRxItems(rows);
+    if (sorted.every((r, i) => r === rows[i])) { $('#rx-sort-msg').textContent = 'すでに用法の順に並んでいます'; return; }
+    sorted.forEach((r) => $('#rx-rows').appendChild(r.tr));
+    rxEditRefresh();
+    $('#rx-sort-msg').textContent = '用法の順に並べました（「保存」を押すと登録されます）';
   });
   $('#rx-add-row').addEventListener('click', () => { $('#rx-rows').insertAdjacentHTML('beforeend', rxRow({ name: '', qty: '', usage: '', timing: '', days: '', times: '' })); styleRxEnd(); $('#rx-rows tr:last-child input').focus(); });
   $('#rx-rows').addEventListener('click', (e) => { const b = e.target.closest('button[data-rowdel]'); if (b) { b.closest('tr').remove(); rxEditRefresh(); } });
