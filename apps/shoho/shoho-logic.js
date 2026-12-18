@@ -814,8 +814,8 @@
   function isPrnItem(it) {
     if (posInt(it.times)) return true;
     const s = [it.usage, it.timing].map((x) => String(x == null ? '' : x).normalize('NFKC').replace(/\s/g, '')).join(' ');
-    // 「就寝時」「起床時」「食事時」などの服用時点は頓用にしない
-    return /頓用|頓服|必要時|とき/.test(s) || /(?<!就寝|起床|食事|食|寝る)時(に|$|\s)/.test(s);
+    // 「就寝時」「起床時」「食事時」などの服用時点や「10時、13時」のような時刻は頓用にしない
+    return /頓用|頓服|必要時|とき/.test(s) || /(?<!\d|就寝|起床|食事|食|寝る)時(に|$|\s)/.test(s);
   }
   // 並べる順の大きなまとまり: 内服（1日の回数 1〜）→ 頓用（100）→ 用法の分からない薬（150）→ 外用（200）
   function rxGroupOrder(it) {
