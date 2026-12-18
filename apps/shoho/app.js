@@ -1047,6 +1047,7 @@
     $('#b-target').innerHTML = groups.map((g) => '<option value="' + esc(g) + '">' + esc(g) + '</option>').join('') +
       '<option value="__home">個人宅（施設なし）</option><option value="__shown">いま一覧に表示している患者</option>';
     $('#bulk-form').reset();
+    crDateAuto = true;
     $('#b-target').value = cur && groups.includes(cur) ? cur : (cur === '__home' ? '__home' : (groups[0] || '__shown'));
     $$('#bulk .date-text').forEach((el) => setDate(el, ''));
     renderBulkPeople();
@@ -1079,19 +1080,35 @@
       v[k] = n; labels.push(nums[k][1]);
     }
     if ($('#b-status').value) { v.status = $('#b-status').value; labels.push('状態'); }
-    // 残薬調整で数え直す（処方日を入れたときだけ）
-    if (v.crzan && !v.crdate) return { error: '「調整後の残薬」を入れたときは「残薬を調整した処方日」も入れてください。' };
-    if (v.crdate) {
-      v.cr = { date: v.crdate, zan: v.crzan || '', memo: $('#b-crmemo').value };
-      ['残薬を調整した処方日', '調整後の残薬'].forEach((x) => { const i = labels.indexOf(x); if (i >= 0) labels.splice(i, 1); });
-      labels.push('残薬調整で数え直す（' + D(v.crdate) + ' の処方）');
+    // 残薬調整で数え直す（チェックを入れたときだけ。処方日が空なら患者ごとの次回処方予定日）
+    ['残薬を調整した処方日', '調整後の残薬'].forEach((x) => { const i = labels.indexOf(x); if (i >= 0) labels.splice(i, 1); });
+    if ($('#b-cr').checked) {
+      v.cr = { date: v.crdate || '', zan: v.crzan || '', memo: $('#b-crmemo').value };
+      labels.push('残薬調整で数え直す（' + (v.crdate ? D(v.crdate) + ' の処方' : '患者ごとの次回処方予定日の処方') + '）');
     }
     delete v.crdate; delete v.crzan;
     if (v.visit && v.visit > today()) return { error: '「処方した日」は今日までの日付にしてください（これからの処方は「次回の処方日（手動）」に入れます）。' };
     if (v.visit && v.last) return { error: '「処方した日を記録する」と「前回処方日」は同時に入れられません。どちらか一方にしてください。' };
     return { v, labels };
   }
+  let crDateAuto = true;   // 残薬を調整した処方日を自動で入れる（手で直したら止める）
+  function fillCrDate() {
+    const on = $('#b-cr').checked;
+    $$('#b-cr-fields input').forEach((el) => { el.disabled = !on; });
+    if (!on || !crDateAuto) return;
+    const r = bulkValues();
+    const v = r.error ? {} : Object.assign({}, r.v);
+    delete v.cr;
+    const ns = nowStr();
+    const nexts = db.patients.filter((p) => bulkSel.has(p.id)).map((p) => { const res = L.applyBulk(p, v, ns); return res.error ? '' : L.calc(res.patient).next; }).filter(Boolean);
+    const uniq = [...new Set(nexts)];
+    const d = uniq.length === 1 ? uniq[0] : '';
+    setDate($('#b-crdate'), d);
+    $('#b-crdate-hint').textContent = !nexts.length ? '次回処方予定日のある患者がいません' : uniq.length === 1 ? '選んだ患者の次回処方予定日です' :
+      '次回処方予定日が患者によって違うので空けています（空なら患者ごとの次回処方予定日。いちばん多いのは ' + DS(L.majorityDate(nexts)) + '）';
+  }
   function renderBulkPreview() {
+    fillCrDate();
     const box = $('#b-preview'), ok = $('#b-ok');
     $('#b-count').textContent = bulkSel.size + '名を選んでいます';
     const r = bulkValues();
@@ -1111,17 +1128,20 @@
       if (res.error) { errs++; return '<tr><td>' + esc(p.name) + '</td><td colspan="' + (cr ? 6 : 4) + '" class="err">' + esc(res.error) + '</td></tr>'; }
       const a = L.calc(p), b = L.calc(res.patient);
       const rs = cr ? res.patient.cumResets[res.patient.cumResets.length - 1] : null;
+      const crDay = rs ? DS(rs.date) + '<br>' : '';
       return '<tr><td>' + esc(p.name) + '</td><td>' + ch(p.last, res.patient.last) + '</td><td>' + ch(a.next, b.next) + '</td><td>' + ch(a.zanNow, b.zanNow) + '</td><td>' + ch(a.zanNext, b.zanNext) + '</td>' +
-        (cr ? '<td>' + esc(cumTxt(p)) + ' → <span class="chg">' + esc(cumTxt(res.patient)) + '</span></td><td>' + (rs && rs.zan ? esc(DS(rs.zan)) + ' まで' + (r.v.cr.zan ? '' : '<small>（計算）</small>') : '<span class="err">わかりません</span>') + '</td>' : '') + '</tr>';
+        (cr ? '<td>' + esc(cumTxt(p)) + ' → <span class="chg">' + esc(cumTxt(res.patient)) + '</span></td><td>' + crDay + (rs && rs.zan ? esc(DS(rs.zan)) + ' まで' + (r.v.cr.zan ? '' : '<small>（計算）</small>') : '<span class="err">わかりません</span>') + '</td>' : '') + '</tr>';
     });
     box.innerHTML = '<p>入れる項目: ' + esc(r.labels.join('・')) + '</p>' +
-      '<table class="list"><thead><tr><th>名前</th><th>前回処方日</th><th>次回処方予定日</th><th>現時点残薬</th><th>次回処方時の残薬</th>' + (cr ? '<th>累積処方日数</th><th>調整後の残薬（記録）</th>' : '') + '</tr></thead><tbody>' + rows.join('') + '</tbody></table>' +
+      '<table class="list"><thead><tr><th>名前</th><th>前回処方日</th><th>次回処方予定日</th><th>現時点残薬</th><th>次回処方時の残薬</th>' + (cr ? '<th>累積処方日数</th><th>調整した処方日<br>調整後の残薬（記録）</th>' : '') + '</tr></thead><tbody>' + rows.join('') + '</tbody></table>' +
       (errs ? '<p class="err">入力できない患者が ' + errs + ' 名います。チェックを外すか、内容を直してください。</p>' : '');
     ok.disabled = !!errs;
     ok.textContent = list.length + '名に入力する';
   }
-  $('#bulk-form').addEventListener('input', renderBulkPreview);
+  $('#bulk-form').addEventListener('input', (e) => { if (e.target.id === 'b-crdate') crDateAuto = false; renderBulkPreview(); });
   $('#bulk-form').addEventListener('change', (e) => {
+    if (e.target.id === 'b-cr' && e.target.checked) crDateAuto = true;
+    if (e.target.id === 'b-crdate') crDateAuto = false;   // 手で直した処方日はそのまま
     if (e.target.id === 'b-m1' || e.target.id === 'b-crdate') {
       const d = getDate(e.target);
       if (d) { const b = L.bumpYear(d, today()); if (b !== d) setDate(e.target, b); }
