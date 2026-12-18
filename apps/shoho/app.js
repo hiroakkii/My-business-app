@@ -328,7 +328,20 @@
   }
   function cumInfo(p) {
     if (!L.cumStarted(p)) return '前回処方時点 残薬を入れると数え始めます（前回処方日に出した日数を含めます）。';
-    return p.cumEdited ? D(p.cumEdited) + ' に手入力した値に、そのあとの処方の日数を足しています。' : D(p.cumSince) + ' から数えています。';
+    if (p.cumEdited) return D(p.cumEdited) + ' に手入力した値に、そのあとの処方の日数を足しています。';
+    if (p.cumAfter) return D(p.cumAfter) + ' の処方で残薬を調整したので、その次の処方から数えています。';
+    return D(p.cumSince) + ' から数えています。';
+  }
+  // 数え直す前の累積（残薬調整の記録）
+  function renderCumHist(p) {
+    const box = $('#e-cum-hist'), list = Array.isArray(p.cumResets) ? p.cumResets : [];
+    box.hidden = !list.length;
+    if (!list.length) { box.innerHTML = ''; return; }
+    box.innerHTML = '<div class="cum-hist"><b>残薬調整の記録</b>（新しい順）<table><thead><tr><th>調整した処方日</th><th>調整後の残薬</th><th>それまでの累積</th><th>メモ</th><th></th></tr></thead><tbody>' +
+      list.map((r, i) => ({ r, i })).reverse().map(({ r, i }) => '<tr><td>' + esc(D(r.date)) + '</td><td>' + esc(r.zan ? D(r.zan) + ' まで' : '－') + '</td><td>' +
+        (r.prevDays === '' ? '（数えていませんでした）' : esc(r.prevDays) + '日分' + (r.prevSince ? '<small>（' + esc(D(r.prevSince)) + ' から）</small>' : '')) + '</td><td>' + esc(r.memo || '') + '</td><td>' +
+        (i === list.length - 1 ? '<button type="button" class="small undo" id="e-cumreset-undo" title="この数え直しを取り消して、前の累積に戻します">取り消す</button>' : '') + '</td></tr>').join('') +
+      '</tbody></table></div>';
   }
   // ---- 腎機能管理の最新の結果（同じ患者IDの採血。腎機能管理が無い・記録が無いときは出さない） ----
   function renalLine(p) {
@@ -382,6 +395,7 @@
     $('#e-memo').value = p.memo || ''; $('#e-note').value = p.note || '';
     $('#e-cum').value = L.cumStarted(p) ? p.cumDays : '';
     $('#e-cum-info').textContent = cumInfo(p);
+    renderCumHist(p);
     $('#e-bump').textContent = '';
     editFirst = p.firstVisit || '';
     showFirstInfo();
@@ -496,6 +510,63 @@
     renderAll();
   });
   $('#e-cancel').addEventListener('click', () => $('#edit').close());
+
+  // ---------- 累積処方日数: 残薬調整で数え直す ----------
+  function crCurrent() {
+    // 入力中の内容（処方日・残薬など）で予定を出す
+    const p = findPatient(editId), v = formValues();
+    return v.error ? p : Object.assign({}, p, v);
+  }
+  function crRender() {
+    const d = getDate($('#cr-date')), q = crCurrent();
+    const z = d ? L.zanAfterPresc(q, d) : '';
+    $('#cr-zan-hint').textContent = z ? 'この処方で残薬が続く日（計算）: ' + D(z) + (getDate($('#cr-zan')) ? '' : '。調整後の残薬が空なら、この日を入れます。') : '';
+    $('#cr-note').textContent = d ? D(d) + ' の処方は数えず、その次の処方から数えます。' : '';
+  }
+  $('#e-cumreset').addEventListener('click', () => {
+    const q = crCurrent(), c = L.calc(q);
+    setDate($('#cr-date'), c.next || q.last || today());
+    setDate($('#cr-zan'), '');
+    $('#cr-memo').value = '';
+    crRender();
+    $('#cumreset').showModal();
+  });
+  $('#cumreset-form').addEventListener('input', crRender);
+  $('#cumreset-form').addEventListener('change', crRender);
+  $('#cr-cancel').addEventListener('click', () => $('#cumreset').close());
+  $('#cumreset-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const d = getDate($('#cr-date')), z0 = getDate($('#cr-zan'));
+    if (d === null || z0 === null) { alert('日付が読み取れない欄があります（赤い欄）。年/月/日 の形で入れてください。'); return; }
+    const zan = z0 || (d ? L.zanAfterPresc(crCurrent(), d) : '');
+    const i = db.patients.findIndex((x) => x.id === editId);
+    const p = db.patients[i];
+    const r = L.resetCum(p, { date: d, zan, memo: $('#cr-memo').value }, today(), db.log);
+    if (r.error) { alert(r.error); return; }
+    if (!confirm(p.name + ' さんの累積処方日数を数え直します。\n' + D(d) + ' の処方で残薬調整' + (zan ? '（残薬 ' + D(zan) + ' まで）' : '') + '。その次の処方から数えます。\n' +
+      '今の累積（' + (L.cumStarted(p) ? p.cumDays + '日分' : '数えていません') + '）は記録に残します。' + (r.logs.length ? '\n※ この日より後の処方 ' + r.logs.length + '件（' + r.days + '日分）は処方履歴にあるので足しておきます。' : '') + '\nよろしいですか?')) return;
+    r.logs.forEach((l) => { l.cum = L.posInt(l.days) || 0; });   // 処方履歴を消したときに累積から引けるように
+    db.patients[i] = r.patient;
+    save();
+    $('#e-cum').value = r.patient.cumDays;
+    $('#e-cum-info').textContent = cumInfo(r.patient);
+    renderCumHist(r.patient);
+    $('#cumreset').close();
+    $('#e-bump').textContent = '※ 累積処方日数を数え直しました（保存済み）。';
+  });
+  $('#e-cum-hist').addEventListener('click', (e) => {
+    if (!e.target.closest('#e-cumreset-undo')) return;
+    const i = db.patients.findIndex((x) => x.id === editId);
+    const p = db.patients[i], last = (p.cumResets || [])[p.cumResets.length - 1];
+    if (!last || !confirm(D(last.date) + ' の残薬調整による数え直しを取り消し、前の累積（' + (last.prevDays === '' ? '数えていない状態' : last.prevDays + '日分') + '）に戻しますか?\n（数え直したあとに足した日数も戻ります）')) return;
+    db.patients[i] = L.undoCumReset(p);
+    save();
+    const q = db.patients[i];
+    $('#e-cum').value = L.cumStarted(q) ? q.cumDays : '';
+    $('#e-cum-info').textContent = cumInfo(q);
+    renderCumHist(q);
+    $('#e-bump').textContent = '※ 数え直しを取り消しました（保存済み）。';
+  });
 
   // ---------- 初診として入力 ----------
   //   初診の日に処方しない（手元の薬を確認して、あとで最初の処方をする）場合も入れられるように
@@ -1201,7 +1272,7 @@
     const oldCum = new Map(db.patients.filter(L.cumStarted).map((p) => [L.normId(p.id), p]));
     db.patients = res.patients.map((p) => {
       const o = oldCum.get(L.normId(p.id));
-      return o ? Object.assign({}, p, { cumDays: o.cumDays, cumSince: o.cumSince, cumEdited: o.cumEdited || '' }) : L.startCumZero(p, today());
+      return o ? Object.assign({}, p, { cumDays: o.cumDays, cumSince: o.cumSince, cumEdited: o.cumEdited || '' }, o.cumAfter ? { cumAfter: o.cumAfter } : {}, o.cumResets ? { cumResets: o.cumResets } : {}) : L.startCumZero(p, today());
     });
     db.log = res.log;
     db.facilities = res.facilities;

@@ -229,6 +229,10 @@
   累積処方日数（患者の `cumDays`・`cumSince`（数え始めた日）・`cumEdited`（手入力した日））: 前回処方時点残薬が初めて入ったら `startCum`
   （前回往診日の処方＝実績の日数を含める。利用者の指定）。機能導入時にいた患者（`db.cumInit` が無いとき1回）と Excel 取込の患者は `startCumZero`（0日）。
   繰り上げ・本日処方・まとめて入力・初診で足し、処方履歴に `cum`（足した日数）を残す。履歴の削除時は確認して `removeCum`。手入力は `setCum`。印刷物には載せない（利用者の指定）。
+  「残薬調整で数え直す」（利用者の指定。累積の欄のボタン → `#cumreset`）: 調整した処方日・調整後の残薬（空なら `zanAfterPresc` の計算値）・メモ → `resetCum`。
+  `cumSince`・`cumAfter` をその処方日にし 0日から（`addCum` は `cumAfter` 以前の処方を数えない＝その次の処方から）。その日より後の処方履歴があれば日数を足す（その履歴に `cum` を付ける）。
+  それまでの累積は `cumResets` [{at,date,zan,memo,prevDays,prevSince,prevAfter,prevEdited}] に残し、欄の下に「残薬調整の記録」。いちばん新しいものは「取り消す」（`undoCumReset`）。
+  調整後の残薬は記録だけで計算は変えない（日数を変えるときは「その回だけの処方日数」）。患者情報閲覧の累積の説明にも出す。
   処方内容（入力欄の「処方内容」→ `#rx`。患者の `rx` = { regular:{items,since}, regHistory:[{items,since,until}], temp:[{id,start,items,done,memo,created}] }）:
   カルテの貼り付けを `parseRx`（タブ区切り「(1) 名前<TAB>1T<TAB>1×1<TAB>夕食後」、日数だけの行「30日間」は直前のまとまりへ、「○回分」は頓用。NFKC で半角に。カルテ以外の「・薬剤名 1錠 1×1 就寝前 91日分」のような空白1つ区切りの1行も読む `splitBySpace`: 先頭の「・」「-」なども番号扱い、薬剤名は量（1錠・1T など）の手前まで）。
   定期の日付は処方管理の日数管理、日数が基本と違えば知らせるだけ（`regularDaysDiff`。利用者の指定）。臨時は開始日を1日目に `rxEnd`、状態 `tempState`（あと3日以内=soon）。

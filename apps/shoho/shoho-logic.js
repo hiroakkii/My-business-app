@@ -184,6 +184,7 @@
   }
   function addCum(p, log, eff) {
     if (!cumStarted(p)) return;
+    if (isISO(p.cumAfter) && log && isISO(log.presc) && log.presc <= p.cumAfter) return;   // 残薬調整した処方（とその前）は数えない
     p.cumDays = (Number(p.cumDays) || 0) + eff;
     log.cum = eff;
   }
@@ -191,6 +192,40 @@
   function setCum(p, n, today) {
     return Object.assign({}, p, { cumDays: n, cumSince: cumStarted(p) ? p.cumSince : today, cumEdited: today });
   }
+  // 残薬調整で数え直す（利用者の指定）: date の処方で残薬を zan（その日まで）に調整した → その次の処方から 0日で数え直す。
+  //   それまでの累積は cumResets に残す（取り消しにも使う）。date より後の処方がもう処方履歴（logs）にあれば、その日数を足しておく
+  //   o = { date: 調整した処方日, zan: 調整後の残薬（その日まで。空可）, memo }
+  function resetCum(p, o, today, logs) {
+    if (!isISO(o && o.date)) return { error: '残薬を調整した処方日を入れてください。' };
+    if (o.zan && !isISO(o.zan)) return { error: '調整後の残薬は 年/月/日 の形で入れてください。' };
+    const id = String(p.id || '').trim();
+    const after = (logs || []).filter((l) => String(l.id || '').trim() === id && isISO(l.presc) && l.presc > o.date);
+    const days = after.reduce((a, l) => a + (posInt(l.days) || 0), 0);
+    const rec = {
+      at: today, date: o.date, zan: o.zan || '', memo: String(o.memo || '').trim(),
+      prevDays: cumStarted(p) ? Number(p.cumDays) || 0 : '', prevSince: p.cumSince || '', prevAfter: p.cumAfter || '', prevEdited: p.cumEdited || '',
+    };
+    const resets = (Array.isArray(p.cumResets) ? p.cumResets : []).concat([rec]);
+    return { patient: Object.assign({}, p, { cumSince: o.date, cumAfter: o.date, cumDays: days, cumEdited: '', cumResets: resets }), logs: after, days };
+  }
+  // いちばん新しい数え直しを取り消す（数え直す前の累積に戻す。そのあとに足した日数も戻る）
+  function undoCumReset(p) {
+    const list = Array.isArray(p.cumResets) ? p.cumResets.slice() : [];
+    const r = list.pop();
+    if (!r) return p;
+    const q = Object.assign({}, p, { cumDays: r.prevDays, cumSince: r.prevSince, cumAfter: r.prevAfter, cumEdited: r.prevEdited, cumResets: list });
+    if (!r.prevAfter) delete q.cumAfter;
+    if (!list.length) delete q.cumResets;
+    return q;
+  }
+  // 処方日 date の処方で残薬が続く日（前回処方日なら現時点残薬、これからの処方なら予定の残薬）。わからなければ ''
+  function zanAfterPresc(p, date) {
+    if (!isISO(date)) return '';
+    if (date === p.last) return calc(p).zanNow || '';
+    const r = plan(p).find((x) => x.date === date);
+    return r ? r.zanAfter || '' : '';
+  }
+
   // 処方履歴を削除したときに累積から引く
   function removeCum(p, log) {
     const n = posInt(log && log.cum);
@@ -1037,7 +1072,7 @@
     DAY, STATUSES, DAYS_CHOICES, YEAR_BUMP_DAYS,
     toISO, parseISO, isISO, addDays, diffDays, localToday, dateFromInput, weekday, fmtDate, fmtShort, excelDate, excelDateTime, posInt,
     autoInterval, visitInterval, isActive, manualOf, mdaysOf, effDays, prevActualDays, plan, calc, flags, shiftManual, firstSetup, rollForward, recordVisit, recordToday, applyBulk, bumpYear,
-    cumStarted, startCum, startCumZero, setCum, removeCum,
+    cumStarted, startCum, startCumZero, setCum, removeCum, resetCum, undoCumReset, zanAfterPresc,
     majorityDate, prevWorkday, facilityKey, facilityCalc,
     normId, normName, isExcludedPatient, ghFromAddress, resolveGh, parseMasterRows, syncWithMaster, newPatient, masterCheck,
     searchNorm, matches, kanaKey, parseWorkbook, newFacility,

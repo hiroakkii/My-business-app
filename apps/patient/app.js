@@ -372,7 +372,7 @@
       kvi('zanNow', '現時点の残薬', d(c.zanNow, f.zanPast) + (f.zanSoon ? ' <span class="caution">3日以内</span>' : '')) +
       kvi('zanNext', '次回処方時の残薬', c.zanNext ? esc(S.fmtDate(c.zanNext)) : '－') +
       (S.cumStarted && S.cumStarted(x) ? kvi('cum', '累積処方日数', '<b>' + esc(x.cumDays) + '日分</b>　<small>' +
-        (x.cumEdited ? esc(S.fmtDate(x.cumEdited)) + ' に手入力した値から' : esc(S.fmtDate(x.cumSince)) + ' から') + '</small>') : '') +
+        (x.cumEdited ? esc(S.fmtDate(x.cumEdited)) + ' に手入力した値から' : x.cumAfter ? esc(S.fmtDate(x.cumAfter)) + ' の処方で残薬調整、その次から' : esc(S.fmtDate(x.cumSince)) + ' から') + '</small>') : '') +
       '</div>' +
       (x.memo || x.note ? '<p class="sub"' + pk('shoho.memo') + '>' + esc([x.memo, x.note ? '付記: ' + x.note : ''].filter(Boolean).join('　')) + '</p>' : '') +
       rxHtml(S, x);

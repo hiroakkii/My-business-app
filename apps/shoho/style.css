@@ -374,6 +374,14 @@ button.subtle:hover { background: var(--accent-weak, #eef4fb); color: inherit; }
 .set-grid .panel.wide { grid-column: 1 / -1; }
 table.set-faxto td input.w-m { min-width: 14em; } table.set-faxto td input.w-s { min-width: 10em; }
 
+/* 累積処方日数: 残薬調整で数え直す */
+.cum-reset-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 6px; }
+.cum-hist { margin-top: 6px; font-size: 12px; }
+.cum-hist table { border-collapse: collapse; width: 100%; }
+.cum-hist th, .cum-hist td { border-bottom: 1px solid var(--line); padding: 3px 6px; text-align: left; }
+.cum-hist th { color: var(--muted); font-weight: normal; }
+.cum-hist .undo { margin-left: 8px; }
+
 /* 初診として入力 */
 fieldset.grp legend button.small { margin-left: 8px; font-weight: normal; }
 #first fieldset.grp { display: flex; flex-direction: column; gap: 6px; }

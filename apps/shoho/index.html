@@ -281,6 +281,8 @@
         <p class="hint" id="e-cum-info"></p>
       </div>
       <p class="hint">わかる場合は直接書き換えてください。書き換えると、その値に次の処方からの日数を足していきます（処方日が進んだとき・本日処方を記録・まとめて入力）。</p>
+      <div class="cum-reset-row"><button type="button" id="e-cumreset">残薬調整で数え直す</button><span class="hint">残薬を調整した処方の、次の処方から 0日で数え直します。それまでの累積は下に残ります。</span></div>
+      <div id="e-cum-hist" hidden></div>
     </fieldset>
     <div class="form-grid">
       <label class="f">状態<select id="e-status"><option>在籍</option><option>休止</option><option>終了</option></select></label>
@@ -424,6 +426,20 @@
     </div>
     <div class="calc-box" id="f-calc"></div>
     <div class="dlg-btns"><span class="spacer"></span><button type="button" id="f-cancel">キャンセル</button><button type="submit" class="primary">入力欄に入れる</button></div>
+  </form>
+</dialog>
+
+<!-- 累積処方日数: 残薬調整で数え直す -->
+<dialog id="cumreset" class="dlg small">
+  <form method="dialog" id="cumreset-form">
+    <h2>残薬調整で数え直す</h2>
+    <p class="hint">残薬を調整した処方を記録し、その次の処方から累積処方日数を 0日で数え直します。それまでの累積（日数と数え始めた日）は記録に残ります。</p>
+    <label class="f">残薬を調整した処方日<span class="date-in" data-id="cr-date"></span></label>
+    <label class="f">調整後の残薬（この日まで）<span class="date-in" data-id="cr-zan"></span></label>
+    <p class="hint" id="cr-zan-hint"></p>
+    <label class="f">メモ<input id="cr-memo" autocomplete="off" placeholder="例: 残薬が多いため日数を調整"></label>
+    <p class="calc-note" id="cr-note"></p>
+    <div class="dlg-btns"><span class="spacer"></span><button type="button" id="cr-cancel">キャンセル</button><button type="submit" class="primary">数え直す</button></div>
   </form>
 </dialog>
 
