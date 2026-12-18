@@ -688,3 +688,18 @@ test('sortRxItems: 逆の順（4×1 → … → 1×1 → 頓用 → 外用）', 
   assert.strictEqual(L.sortRxItems(items, true).map((x) => x.name).join(','), '試験錠A,試験錠C,試験錠D,試験錠B,試験頓用錠,試験テープ');
   assert.strictEqual(L.sortRxItems(items).map((x) => x.name).join(','), '試験錠C,試験錠D,試験錠B,試験錠A,試験頓用錠,試験テープ');
 });
+
+test('sortRxItems: 時刻を指定した内服（10時、13時…）は頓用にしない', () => {
+  assert.strictEqual(L.isPrnItem({ usage: '4×1', timing: '10時、13時、16時、19時' }), false);
+  assert.strictEqual(L.isPrnItem({ usage: '1×1', timing: '20時' }), false);
+  assert.strictEqual(L.isPrnItem({ usage: '', timing: '発熱時' }), true);
+  const items = [
+    { name: '試験錠A', usage: '3×1', timing: '毎食後(2-2-1)' },
+    { name: '試験錠B', usage: '3×1', timing: '毎食後' },
+    { name: '試験錠C', usage: '1×1', timing: '起床時' },
+    { name: '試験錠D', usage: '1×1', timing: '朝食後' },
+    { name: '試験錠E', usage: '4×1', timing: '10時、13時、16時、19時' },
+  ];
+  assert.strictEqual(L.sortRxItems(items, true).map((x) => x.name).join(','), '試験錠E,試験錠A,試験錠B,試験錠C,試験錠D');
+  assert.strictEqual(L.sortRxItems(items).map((x) => x.name).join(','), '試験錠C,試験錠D,試験錠A,試験錠B,試験錠E');
+});
