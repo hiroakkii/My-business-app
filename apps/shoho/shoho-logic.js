@@ -794,6 +794,43 @@
     let m = s.match(/^(\d+)[×xX*]\d+/) || s.match(/^分(\d+)$/) || s.match(/^1日(\d+)回/);
     return m ? Number(m[1]) : 0;
   }
+  // 服用時点の1日の中での早さ（並べ替え用）。わからなければ 99
+  function timingOrder(timing) {
+    const s = String(timing == null ? '' : timing).normalize('NFKC').replace(/\s/g, '');
+    if (!s) return 99;
+    const keys = [['起床', 0], ['毎食前', 1], ['毎食直前', 1], ['毎食後', 2], ['毎食直後', 2], ['毎食間', 2.5], ['朝食前', 1], ['朝', 2],
+      ['昼食前', 3], ['昼', 4], ['夕食前', 5], ['夕', 6], ['就寝', 7], ['寝る前', 7], ['食間', 8]];
+    let best = 99;
+    keys.forEach(([k, v]) => { if (s.startsWith(k) && v < best) best = v; });
+    if (best === 99) keys.forEach(([k, v]) => { if (s.includes(k) && v < best) best = v; });
+    return best;
+  }
+  // 外用薬らしいか（薬剤名・用法・使い方から）
+  const EXTERNAL_RE = /軟膏|クリーム|ローション|ゲル|ゼリー|テープ|パップ|貼付|湿布|プラスター|パッチ|点眼|眼軟膏|点鼻|点耳|吸入|エアゾール|スプレー|坐剤|坐薬|膣錠|外用|塗布|塗る|貼る|うがい|含嗽|トローチ|口腔用|浣腸|挿入|噴霧/;
+  function isExternalItem(it) {
+    return EXTERNAL_RE.test([it.name, it.usage, it.timing].map((x) => String(x == null ? '' : x).normalize('NFKC')).join(' '));
+  }
+  // 頓用らしいか（回分がある、または用法・使い方に「頓用」「○○時」）
+  function isPrnItem(it) {
+    if (posInt(it.times)) return true;
+    const s = [it.usage, it.timing].map((x) => String(x == null ? '' : x).normalize('NFKC').replace(/\s/g, '')).join(' ');
+    // 「就寝時」「起床時」「食事時」などの服用時点は頓用にしない
+    return /頓用|頓服|必要時|とき/.test(s) || /(?<!就寝|起床|食事|食|寝る)時(に|$|\s)/.test(s);
+  }
+  // 並べる順の大きなまとまり: 内服（1日の回数 1〜）→ 頓用（100）→ 用法の分からない薬（150）→ 外用（200）
+  function rxGroupOrder(it) {
+    if (isExternalItem(it)) return 200;
+    const n = usageTimes(it.usage);
+    if (n && !isPrnItem(it)) return n;
+    return isPrnItem(it) ? 100 : 150;
+  }
+  // 処方の薬を用法の順（1×1 → 2×1 → 3×1 → 4×1 → 頓用 → 外用）に並べる。
+  // 同じ用法の中は服用時点の早い順（朝 → 昼 → 夕 → 就寝前）、それも同じなら元の順のまま
+  function sortRxItems(items) {
+    const n = rxGroupOrder;
+    return (items || []).map((it, i) => ({ it, i })).sort((a, b) =>
+      n(a.it) - n(b.it) || timingOrder(a.it.timing) - timingOrder(b.it.timing) || a.i - b.i).map((x) => x.it);
+  }
   function timingsFor(usage) {
     const n = usageTimes(usage);
     return TIMINGS[n] ? TIMINGS[n].slice() : [].concat(TIMINGS[1], TIMINGS[2], TIMINGS[3], TIMINGS[4]);
@@ -1094,7 +1131,7 @@
     majorityDate, prevWorkday, facilityKey, facilityCalc,
     normId, normName, isExcludedPatient, ghFromAddress, resolveGh, parseMasterRows, syncWithMaster, newPatient, masterCheck,
     searchNorm, matches, kanaKey, parseWorkbook, newFacility,
-    parseRx, qtyUnit, withUnit, USAGES, TIMINGS, usageTimes, timingsFor, rxLine, rxEnd, tempState, regularDaysDiff, rxOf, activeTempEnd, itemStart, stockOmamori, stockDupes, safeUrl, OTC_KINDS,
+    parseRx, qtyUnit, withUnit, USAGES, TIMINGS, usageTimes, timingsFor, timingOrder, sortRxItems, isExternalItem, isPrnItem, rxLine, rxEnd, tempState, regularDaysDiff, rxOf, activeTempEnd, itemStart, stockOmamori, stockDupes, safeUrl, OTC_KINDS,
     projectVisits, facilityIndex, visitsByDay, withNote, NO_PHARM, monthStart, monthEnd, calendarData, dayRows, faxSheets, facilityZanList, visitSchedule,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
